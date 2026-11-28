@@ -118,4 +118,17 @@ struct AppNavigationModelTests {
         #expect(root.selectedSectionID == NavigationSectionPreference.librariesID)
         #expect(root.paths[NavigationSectionPreference.librariesID] == [.channelGuide])
     }
+
+    #if os(macOS)
+        @Test("opening native Settings preserves the browser stack")
+        func nativeSettingsPreservesBrowserStack() {
+            let root = RootNavigationState()
+            let downloaded = NavigationSectionPreference.downloadedID
+            root.selectSection(downloaded)
+            root.paths[downloaded] = [.screen(.downloads)]
+            root.adopt(.settings)
+            #expect(root.selectedSectionID == downloaded)
+            #expect(root.paths[downloaded] == [.screen(.downloads)])
+        }
+    #endif
 }

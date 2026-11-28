@@ -289,7 +289,12 @@ private struct SplitRootView: View {
     @Environment(SessionStore.self) private var session
     @Environment(NavigationPreferencesStore.self) private var preferences
     private var sections: [ResolvedNavigationSection] {
-        RootSections.resolve(preferences, state: state, session: session)
+        let sections = RootSections.resolve(preferences, state: state, session: session)
+        #if os(macOS)
+            return sections.filter { $0.id != NavigationSectionPreference.settingsID }
+        #else
+            return sections
+        #endif
     }
 
     var body: some View {

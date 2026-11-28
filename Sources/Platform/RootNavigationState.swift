@@ -620,7 +620,12 @@ final class RootNavigationState {
             if paths[section]?.last != .channelGuide {
                 paths[section, default: []].append(.channelGuide)
             }
-        case .settings: selectSection(NavigationSectionPreference.settingsID)
+        case .settings:
+            #if os(macOS)
+                break // The native Settings scene observes this route.
+            #else
+                selectSection(NavigationSectionPreference.settingsID)
+            #endif
         case .search:
             selectSection(Self.searchID)
         }
