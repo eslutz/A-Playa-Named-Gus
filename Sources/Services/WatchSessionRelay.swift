@@ -69,7 +69,7 @@
             }
             if WCSession.default.activationState == .activated {
                 sendOffer()
-            } else {
+            } else if WCSession.default.activationState == .notActivated {
                 activate()
             }
         }
@@ -123,6 +123,7 @@
                   lastRequest.map({ $0.id != request.id && $0.createdAt < request.createdAt }) ?? true else { return }
             lastRequest = request
             approvalTask?.cancel()
+            approvalFailed = false
             decline()
             pendingRequest = request
             let remaining = max(0, WatchLinkRequest.lifetime - Date().timeIntervalSince(request.createdAt))
@@ -145,7 +146,8 @@
         }
 
         private func sendOffer() {
-            guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+            guard WCSession.isSupported(), WCSession.default.activationState == .activated,
+                  WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
             let data = offer.flatMap { try? JSONEncoder().encode($0) }
             let payload: [String: Any] = data.map { [WatchLinkOffer.contextKey: $0] } ?? [:]
             do {
@@ -199,10 +201,22 @@
             }
         }
 
+        nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+            Task { @MainActor [weak self] in
+                self?.sendOffer()
+            }
+        }
+
         nonisolated func sessionDidBecomeInactive(_ session: WCSession) {
             Task { @MainActor [weak self] in
-                self?.decline()
-                self?.approvalTask?.cancel()
+                guard let self else { return }
+                // The outgoing Watch's requests must not carry over to the
+                // next active Watch on a phone with multiple pairings.
+                let signedIn = offeredSession
+                discardOffer()
+                if let signedIn {
+                    publishOffer(for: signedIn)
+                }
             }
         }
 

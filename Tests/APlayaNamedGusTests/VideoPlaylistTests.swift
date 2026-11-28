@@ -60,18 +60,20 @@ struct VideoPlaylistTests {
         #expect(restored.envelope.records == before.records)
     }
 
-    @MainActor @Test func enabledSyncStillIsolatesCloudAccountNotification() async throws {
+    @MainActor @Test func aCloudNotificationDoesNotEraseTheJournalBeforeActivation() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let scope = AccountScope(serverID: "s", userID: "u")
         let store = SavedMediaStore(directory: directory, syncEnabled: true)
-        #expect(store.registerServerPlaylist(id: UUID(), scope: scope))
+        let playlistID = UUID()
+        #expect(store.registerServerPlaylist(id: playlistID, scope: scope))
+        let priorIdentity = store.identityKey
+        let priorRevision = store.identityRevision
         NotificationCenter.default.post(name: .CKAccountChanged, object: nil)
         try await Task.sleep(for: .milliseconds(50))
-        #expect(store.identityKey.hasPrefix("signed-out-"))
-        #expect(store.identityRevision > 0)
-        #expect(!store.envelope.records.values.contains { $0.kind == .playlist })
-        #expect(store.envelope.pending.isEmpty)
+        #expect(store.identityKey == priorIdentity)
+        #expect(store.identityRevision == priorRevision)
+        #expect(store.playlist(id: playlistID, scope: scope) != nil)
     }
 
     @Test func concurrentSupplementalFieldsMergeIndependently() throws {

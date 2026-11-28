@@ -613,7 +613,7 @@ struct UILayoutMetricsTests {
         #expect(!visionEntitlements.contains("com.apple.developer.declared-age-range"))
     }
 
-    @Test("tvOS App Group and Top Shelf entitlement wiring are restored")
+    @Test("tvOS retains Top Shelf signing and ships the static fallback")
     func tvOSAppGroupAndTopShelfEntitlementWiringAreRestored() throws {
         let tvOSEntitlements = try sourceFile(named: "Gus-tvOS.entitlements", under: "Config")
         let topShelfEntitlements = try sourceFile(named: "GusTopShelf.entitlements", under: "Config")
@@ -629,7 +629,9 @@ struct UILayoutMetricsTests {
         #expect(!topShelfEntitlements.contains("com.apple.developer.associated-domains"))
         #expect(projectSource.contains("CODE_SIGN_ENTITLEMENTS: Config/GusTopShelf.entitlements"))
         #expect(snapshotSource.contains("containerURL(forSecurityApplicationGroupIdentifier"))
-        #expect(homeStoreSource.contains("TopShelfSnapshot(items: Array(shelfItems), serverID: session.server.id, userID: session.user.id, restrictionRevision: restriction).save()"))
+        let providerSource = try sourceFile(named: "TopShelfContentProvider.swift", under: "Sources/TopShelf")
+        #expect(homeStoreSource.contains("TopShelfSnapshot.clear()"))
+        #expect(!providerSource.contains("TopShelfSnapshot.load()"))
     }
 
     private func iconLayerPixels(_ data: Data, width: Int, height: Int) throws -> [UInt8] {

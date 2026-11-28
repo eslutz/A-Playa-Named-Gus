@@ -55,11 +55,13 @@ media titles, server addresses, credentials and raw error messages.
 
 ## Apple Watch
 
-When you link the Apple Watch companion, Gus shares the server connection and
-one-time Quick Connect approval code between your paired devices using Apple
-WatchConnectivity. You approve the sign-in on iPhone. Apple Watch connects
-directly to your Jellyfin server to obtain its own session credential and stores
-it in the Watch Keychain. You can also sign in directly on Apple Watch.
+When Gus is signed in on a paired iPhone, it uses Apple WatchConnectivity to
+share the active Jellyfin server connection and account identifier with Apple
+Watch so the companion can offer **Link with iPhone**. If you choose to link,
+Apple Watch sends the one-time Quick Connect code to iPhone for approval.
+Apple Watch then obtains its own session credential directly from your
+Jellyfin server and stores it in the Watch Keychain. You can also sign in
+directly on Apple Watch.
 
 ## Content Restrictions and Age Range
 
