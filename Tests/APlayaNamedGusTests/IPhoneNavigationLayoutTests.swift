@@ -62,7 +62,7 @@ struct IPhoneNavigationLayoutTests {
     @Test("promotion from More to a direct tab or sidebar preserves the section's path")
     func overflowPromotion() {
         let root = RootNavigationState()
-        root.adopt(.settings)
+        root.selectSection("settings")
         root.paths["settings"] = [.screen(.downloads)]
         root.rememberOverflowSelection(in: ["settings", "libraries"])
         let previous = root.morePathBinding(overflowIDs: ["settings", "libraries"])
