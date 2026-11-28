@@ -4124,7 +4124,6 @@
 				PRODUCT_NAME = GusWatch;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = Debug;
@@ -4186,7 +4185,6 @@
 				PRODUCT_NAME = GusRemoteNowPlaying;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -4226,7 +4224,6 @@
 				PRODUCT_NAME = GusWatch;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = Release;
@@ -4372,7 +4369,6 @@
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
-				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -4461,7 +4457,6 @@
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) GUS_WIDGET_EXTENSION";
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = Release;
@@ -4526,7 +4521,6 @@
 				PRODUCT_NAME = GusRemoteNowPlaying;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -4552,7 +4546,6 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator macosx";
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) GUS_WIDGET_EXTENSION";
-				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -4657,13 +4650,6 @@
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator macosx";
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				"SWIFT_VERSION[sdk=appletvos*]" = 6.0;
-				"SWIFT_VERSION[sdk=appletvsimulator*]" = 6.0;
-				"SWIFT_VERSION[sdk=iphoneos*]" = 6.0;
-				"SWIFT_VERSION[sdk=iphonesimulator*]" = 6.0;
-				"SWIFT_VERSION[sdk=macosx*]" = 6.0;
-				"SWIFT_VERSION[sdk=xros*]" = 6.0;
-				"SWIFT_VERSION[sdk=xrsimulator*]" = 6.0;
 			};
 			name = Debug;
 		};
@@ -4679,13 +4665,6 @@
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator macosx";
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				"SWIFT_VERSION[sdk=appletvos*]" = 6.0;
-				"SWIFT_VERSION[sdk=appletvsimulator*]" = 6.0;
-				"SWIFT_VERSION[sdk=iphoneos*]" = 6.0;
-				"SWIFT_VERSION[sdk=iphonesimulator*]" = 6.0;
-				"SWIFT_VERSION[sdk=macosx*]" = 6.0;
-				"SWIFT_VERSION[sdk=xros*]" = 6.0;
-				"SWIFT_VERSION[sdk=xrsimulator*]" = 6.0;
 			};
 			name = Release;
 		};
@@ -4710,7 +4689,6 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator macosx";
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) GUS_WIDGET_EXTENSION";
-				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -4773,7 +4751,6 @@
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) GUS_WIDGET_EXTENSION";
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = Debug;
@@ -4837,7 +4814,6 @@
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
-				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};

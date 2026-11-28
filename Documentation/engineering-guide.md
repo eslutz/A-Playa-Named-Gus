@@ -62,9 +62,10 @@ State objects are `@Observable @MainActor` classes (Observation framework — no
 
 ### Swift concurrency boundaries
 
-The main app uses Swift 6 language mode for each SDK. Watch, Top Shelf and
-the extension targets retain their own existing language settings, and complete
-concurrency checking remains enabled.
+Use the Swift 6.4 compiler included with Xcode 27.2. Gus uses Swift 6
+language mode and complete concurrency checking across its targets through
+`Config/Shared.xcconfig`. Swift packages retain the language modes declared
+by their manifests.
 
 - The iOS EPUB loader opens publications through an `@concurrent` function
   and transfers ownership of the resulting publication with `sending`.
