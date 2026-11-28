@@ -1459,7 +1459,7 @@
             ]
             app.launch()
             defer { app.terminate() }
-            let book = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", "Fixture Printed Book")).firstMatch
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Fixture Printed Book")).firstMatch
             XCTAssertTrue(book.waitForExistence(timeout: 25))
             book.tap()
             let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue Reading"])).firstMatch

@@ -260,20 +260,21 @@ struct ItemRestartPreparationTests {
 @MainActor struct PlayerWindowRequestTests {
     @Test func sameItemSourceAndTimestampCommandsReplaceTheActiveWindowPlayer() throws {
         let requests = PlayerWindowRequests()
+        let lease = SessionLease(credential: .init(serverID: "s", userID: "u"))
         var ref = ItemRef(item: MediaItem(id: "movie", type: .movie), serverID: "s", userID: "u")
-        let window = requests.request(ref)
+        let window = requests.request(ref, lease: lease)
         requests.activate(window)
         let original = try #require(requests.requests[window]?.id)
         ref.playbackRequest = PlaybackRequest(item: ref.item, streamSelection: .init(audioStreamIndex: nil, subtitleStreamIndex: nil, mediaSourceID: "alternate"), startPositionTicks: 90_000_000)
-        #expect(requests.request(ref) == window)
+        #expect(requests.request(ref, lease: lease) == window)
         let sourceChange = try #require(requests.requests[window])
         #expect(sourceChange.id != original)
         #expect(sourceChange.ref.resolvedPlaybackRequest.streamSelection.mediaSourceID == "alternate")
         #expect(sourceChange.ref.resolvedPlaybackRequest.requestedStartTicks == 90_000_000)
-        _ = requests.request(ref)
+        _ = requests.request(ref, lease: lease)
         #expect(requests.requests[window]?.id == sourceChange.id)
         ref.playbackRequest?.startPositionTicks = 120_000_000
-        _ = requests.request(ref)
+        _ = requests.request(ref, lease: lease)
         #expect(requests.requests[window]?.id != sourceChange.id)
     }
 
@@ -293,21 +294,22 @@ struct ItemRestartPreparationTests {
 
     @Test func repeatedRestartIssuesFreshCommandsWhileNormalOpenFocusesActiveWindow() throws {
         let requests = PlayerWindowRequests()
+        let lease = SessionLease(credential: .init(serverID: "s", userID: "u"))
         var ref = ItemRef(item: MediaItem(id: "movie", type: .movie), serverID: "s", userID: "u")
         ref.playbackRequest = PlaybackRequest(item: ref.item, start: .fromBeginning)
-        let window = requests.request(ref)
+        let window = requests.request(ref, lease: lease)
         let first = try #require(requests.requests[window])
         requests.activate(window)
-        #expect(requests.request(ref) == window)
+        #expect(requests.request(ref, lease: lease) == window)
         let second = try #require(requests.requests[window])
         #expect(first.id != second.id)
         #expect(second.ref.resolvedPlaybackRequest.start == .fromBeginning)
         ref.playbackRequest = PlaybackRequest(item: ref.item)
-        #expect(requests.request(ref) == window)
+        #expect(requests.request(ref, lease: lease) == window)
         #expect(requests.requests[window]?.id == second.id)
         requests.deactivate(window)
         #expect(requests.requests[window] == nil)
-        _ = requests.request(ref)
+        _ = requests.request(ref, lease: lease)
         #expect(requests.requests[window]?.id != second.id)
     }
 }
