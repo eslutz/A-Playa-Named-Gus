@@ -4,6 +4,11 @@ Record the candidate commit, signed build, OS, device, and fixture for each
 scenario. Use synthetic media and separate test profiles with distinct titles
 so account leaks are obvious. Keep captures and results outside Git. Mark a
 scenario as passed only on the platform and surface where it was observed.
+For Guide layout, start the local fixture with
+`python3 Scripts/book-details-fixture.py --live-tv`. Verify **Fixture Crossing**
+and **Fixture Five Minute** can both be opened from the schedule list, then
+return to the timeline and check the same day and pinned channel names.
+
 Follow the [local validation guide](../local-validation.md#manual-and-release-handoffs)
 and [signing capability guide](../AppStore/signing-capabilities.md) for the
 candidate and its extensions.
