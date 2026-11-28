@@ -11,6 +11,7 @@
     /// readium/swift-toolkit compiles for the native xrOS SDK (see the ADR).
     struct BookReaderScreen: View {
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.colorScheme) private var colorScheme
         @Environment(OfflineDownloadStore.self) private var downloads
         @State private var openedDownload: OfflineDownloadRecord?
         let item: MediaItem
@@ -115,12 +116,14 @@
                         item: item,
                         fileURL: fileURL,
                         provider: provider,
-                        accountScope: accountScope
+                        accountScope: accountScope,
+                        colorScheme: colorScheme
                     )
                     self.model = model
                 }
                 await model?.activate()
             }
+            .onChange(of: colorScheme) { _, scheme in model?.updateAppAppearance(scheme) }
             .onDisappear {
                 model?.flushProgress()
                 // Presenting the chapter browser does not close the reader.
@@ -270,6 +273,8 @@
         private let provider: (any MediaProviderSession)?
         private let accountScope: AccountScope
         private let progressWriterToken: UUID
+        private let progressItemWriterToken: UUID?
+        private var appColorScheme: ColorScheme
         private let progressStore = BookProgressStore.shared
         weak var navigator: EPUBNavigatorViewController?
 
@@ -283,6 +288,7 @@
             fileURL: URL,
             provider: (any MediaProviderSession)?,
             accountScope: AccountScope,
+            colorScheme: ColorScheme = .light,
             chapterTimeout: Duration = .seconds(30),
             navigate: @escaping @MainActor (EPUBNavigatorViewController, ReadiumShared.Link) async -> Bool = { navigator, link in
                 await navigator.go(to: link, options: NavigatorGoOptions(animated: true))
@@ -296,12 +302,37 @@
             self.accountScope = accountScope
             preferences = EPUBReaderPreferences.load(scope: accountScope)
             progressWriterToken = OfflinePlaybackProgressStore.shared.writerToken(for: accountScope)
+            progressItemWriterToken = item.id.map {
+                OfflinePlaybackProgressStore.shared.itemWriterToken(for: $0, scope: accountScope)
+            }
+            appColorScheme = colorScheme
         }
 
         /// Use the visible end of the final reading-order resource, not a 90% guess
         /// or the locator at the beginning of the current page.
         var isAtEnd: Bool {
-            OfflinePlaybackProgressStore.shared.writerToken(for: accountScope) == progressWriterToken && finalPageVisible
+            canRecordProgress && finalPageVisible
+        }
+
+        private var canRecordProgress: Bool {
+            guard let itemID = item.id, let progressItemWriterToken else { return false }
+            return OfflinePlaybackProgressStore.shared.acceptsWriter(
+                itemID: itemID, scope: accountScope, accountToken: progressWriterToken, itemToken: progressItemWriterToken
+            )
+        }
+
+        var navigatorPreferences: EPUBPreferences {
+            preferences.effectivePreferences(
+                appColorScheme: appColorScheme, isFixedLayout: publication?.metadata.layout == .fixed
+            )
+        }
+
+        func updateAppAppearance(_ colorScheme: ColorScheme) {
+            guard appColorScheme != colorScheme else { return }
+            appColorScheme = colorScheme
+            if preferences.theme == nil, publication?.metadata.layout != .fixed {
+                navigator?.submitPreferences(navigatorPreferences)
+            }
         }
 
         var readerProgress: ReaderProgress {
@@ -321,7 +352,7 @@
             updated.save(scope: accountScope)
             if updated.layout == old.layout {
                 if updated.theme != old.theme {
-                    navigator?.submitPreferences(updated.effectivePreferences)
+                    navigator?.submitPreferences(navigatorPreferences)
                 }
                 return
             }
@@ -473,13 +504,16 @@
                 return
             }
 
-            let locatorJSON = item.id.flatMap {
+            let resetAccepted = item.id.flatMap {
+                OfflinePlaybackProgressStore.shared.pendingReadingStatus(itemID: $0, scope: accountScope)?.resetAccepted
+            } == true
+            let locatorJSON = resetAccepted ? nil : item.id.flatMap {
                 progressStore.locatorJSON(forItemID: $0, scope: accountScope)
             }
             switch await Self.openPublication(
                 at: url,
                 locatorJSON: locatorJSON,
-                provider: syncEnabled ? provider : nil,
+                provider: syncEnabled && !resetAccepted ? provider : nil,
                 itemID: item.id,
                 resourceFailure: { [weak self] failure in
                     Task { @MainActor [weak self] in
@@ -557,7 +591,7 @@
         func saveLocation(_ locator: Locator) {
             initialLocation = locator
             if !navigatorReady, let navigator {
-                usesPositions = navigator.editor(of: preferences.effectivePreferences).layout != .fixed
+                usesPositions = navigator.editor(of: navigatorPreferences).layout != .fixed
             }
             navigatorReady = true
             if let request = chapterRequest {
@@ -571,15 +605,13 @@
             if let navigator {
                 updateViewport(navigator)
             }
-            guard OfflinePlaybackProgressStore.shared.writerToken(for: accountScope) == progressWriterToken,
-                  let itemID = item.id,
-                  OfflinePlaybackProgressStore.shared.acceptsCheckpoint(itemID: itemID, scope: accountScope) else { return }
+            guard canRecordProgress, let itemID = item.id else { return }
             if let json = try? locator.jsonString() {
                 progressStore.save(locatorJSON: json, forItemID: itemID, scope: accountScope)
             }
             if provider == nil || syncEnabled, let fraction = locator.locations.totalProgression {
                 OfflinePlaybackProgressStore.shared.checkpoint(
-                    itemID: itemID, positionTicks: JellyfinBookProgress.ticks(forFraction: fraction), scope: accountScope, writerToken: progressWriterToken, item: item
+                    itemID: itemID, positionTicks: JellyfinBookProgress.ticks(forFraction: fraction), scope: accountScope, writerToken: progressWriterToken, itemToken: progressItemWriterToken, item: item
                 )
             }
             scheduleRemoteReport(fraction: locator.locations.totalProgression)
@@ -600,6 +632,7 @@
         /// Flushes any pending position immediately — call when the reader closes.
         func flushProgress() {
             progressStore.flush()
+            OfflinePlaybackProgressStore.shared.flush()
             reportTask?.cancel()
             Task { await sendReport() }
         }
@@ -688,7 +721,7 @@
                       publication: publication,
                       initialLocation: model.initialLocation,
                       config: EPUBNavigatorViewController.Configuration(
-                          preferences: model.preferences.effectivePreferences,
+                          preferences: model.navigatorPreferences,
                           disablePageTurnsWhileScrolling: true
                       )
                   )
@@ -818,8 +851,13 @@
             return layout
         }
 
-        var effectivePreferences: EPUBPreferences {
+        func effectivePreferences(appColorScheme: ColorScheme, isFixedLayout: Bool) -> EPUBPreferences {
             var effective = appearance
+            if isFixedLayout {
+                effective.theme = nil
+            } else if effective.theme == nil {
+                effective.theme = appColorScheme == .dark ? .dark : .light
+            }
             if effective.publisherStyles != false {
                 effective.lineHeight = nil
             }
@@ -871,10 +909,11 @@
                                 Text("Serif").tag(FontFamily.serif as FontFamily?)
                                 Text("Sans Serif").tag(FontFamily.sansSerif as FontFamily?)
                             }
-                            Picker("Page Appearance", selection: setting(\.theme, default: editor.theme.effectiveValue)) {
-                                Text("Light").tag(Theme.light)
-                                Text("Dark").tag(Theme.dark)
-                                Text("Sepia").tag(Theme.sepia)
+                            Picker("Page Appearance", selection: $preferences.appearance.theme) {
+                                Text("Match App Appearance").tag(nil as Theme?)
+                                Text("Light").tag(Theme.light as Theme?)
+                                Text("Dark").tag(Theme.dark as Theme?)
+                                Text("Sepia").tag(Theme.sepia as Theme?)
                             }
                             rangeStepper("Page Margins", \.pageMargins, editor.pageMargins)
                         }

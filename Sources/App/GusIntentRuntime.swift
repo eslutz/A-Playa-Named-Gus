@@ -243,14 +243,14 @@ enum GusIntentRuntime {
         return ItemRef(item: request.item, localOnly: true, serverID: session.server.id, userID: session.user.id, playbackRequest: request)
     }
 
-    static func playDownloadedAlbum(for link: ContentLink, in session: SessionStore, audio: AudioPlaybackCoordinator, after error: Error) -> Bool {
+    static func playDownloadedAlbum(for link: ContentLink, in session: SessionStore, audio: AudioPlaybackCoordinator, after error: Error, presentationSceneID: UUID?) -> Bool {
         guard DownloadsAvailability.isSupported, canUseDownload(after: error), case .play = link, link.accepts(server: session.server),
               link.playbackRequest?.item.type == nil || link.playbackRequest?.item.type == .musicAlbum,
               let records = try? completedDownloads(in: session),
               DownloadedLibrary.albums(in: records).contains(where: { $0.id == link.itemID }) else { return false }
         let tracks = DownloadedLibrary.tracks(in: records, albumID: link.itemID)
         guard let first = tracks.first else { return false }
-        audio.play(tracks: tracks.map(\.playbackItem), localOnly: true, request: first.playbackRequest, session: session, downloads: .shared)
+        audio.play(tracks: tracks.map(\.playbackItem), localOnly: true, request: first.playbackRequest, session: session, downloads: .shared, presentationSceneID: presentationSceneID)
         return true
     }
 
@@ -273,6 +273,29 @@ enum GusIntentRuntime {
         try validate(session)
         let total = page.totalRecordCount ?? (page.items.count == query.limit ? query.limit + 1 : page.items.count)
         return MediaItemPage(items: MediaPageLoader.unique(ContentRatingGate.filter(page.items)).filter { $0.id != nil && $0.providerKind == session.server.providerKind }, totalRecordCount: total)
+    }
+
+    static func searchAudio(_ text: String, type: MediaItemType, in session: SessionStore) async throws -> [MediaItem] {
+        let terms = AudioIntentSearch(text)
+        guard !terms.queries.isEmpty else { return [] }
+        var candidates: [MediaItem] = []
+        for term in terms.queries {
+            try Task.checkCancellation()
+            let page = try await search(term, in: session, types: [type], includeOffline: true)
+            candidates.append(contentsOf: page.items)
+        }
+        try validate(session)
+        let policy = ContentRatingGate.storedPolicy()
+        if DownloadsAvailability.isSupported, let records = try? completedDownloads(in: session) {
+            let admitted = records.filter { $0.isAdmitted(by: policy.admits) }
+            candidates += admitted.map(\.playbackItem) + DownloadedLibrary.albums(in: admitted)
+        }
+        let eligible = MediaPageLoader.unique(candidates).filter {
+            $0.id != nil && $0.type == type && $0.providerKind == session.server.providerKind && policy.admits($0)
+        }
+        // Keep plausible ties for the system's entity disambiguation.
+        let ranked = eligible.compactMap { item in terms.score(item).map { (item: item, score: $0) } }
+        return ranked.sorted { $0.score > $1.score }.prefix(15).map(\.item)
     }
 
     static func channels(in session: SessionStore, limit: Int? = nil) async throws -> [MediaItem] {
@@ -318,7 +341,7 @@ enum GusIntentRuntime {
         }
     }
 
-    static func playlistPlayer(_ item: MediaItem, in session: SessionStore, audio: AudioPlaybackCoordinator) async throws -> ItemRef? {
+    static func playlistPlayer(_ item: MediaItem, in session: SessionStore, audio: AudioPlaybackCoordinator, presentationSceneID: UUID?) async throws -> ItemRef? {
         if item.type == .musicAlbum, let id = item.id {
             let query = MediaItemQuery(parentID: id, includeTypes: [.audio], startIndex: 0, limit: 100, sort: .trackOrder)
             let page = try await session.mediaProvider.items(query: query)
@@ -328,7 +351,7 @@ enum GusIntentRuntime {
             guard !tracks.isEmpty else { throw GusError.notFound }
             let more = total.map { page.items.count < $0 } ?? (page.items.count == query.limit)
             let continuation = more ? AudioQueueContinuation(query: query, nextStartIndex: page.items.count, totalRecordCount: total) : nil
-            audio.play(tracks: tracks, continuation: continuation, session: session, downloads: .shared)
+            audio.play(tracks: tracks, continuation: continuation, session: session, downloads: .shared, presentationSceneID: presentationSceneID)
             return nil
         }
         guard item.type == .playlist, let playlistID = item.id.flatMap(ServerMediaListID.uuid) else { throw GusError.notFound }
@@ -348,7 +371,7 @@ enum GusIntentRuntime {
         if entries.allSatisfy(\.isAudioPlayable) {
             let admitted = entries.enumerated().filter { ContentRatingGate.admitsStored($0.element) }
             guard let start = admitted.firstIndex(where: { $0.offset == index }) else { throw GusError.notFound }
-            audio.play(tracks: admitted.map(\.element), startIndex: start, session: session, downloads: .shared)
+            audio.play(tracks: admitted.map(\.element), startIndex: start, session: session, downloads: .shared, presentationSceneID: presentationSceneID)
             return nil
         }
         if entries.allSatisfy({ [.movie, .episode, .video].contains($0.type) }) {
@@ -356,5 +379,72 @@ enum GusIntentRuntime {
         }
         guard canPresentPlayer(for: first), first.type != .playlist else { throw GusError.notFound }
         return ItemRef(item: first, serverID: scope.serverID, userID: scope.userID)
+    }
+}
+
+/// Bounds catalog requests and compares titles and credits independently.
+struct AudioIntentSearch {
+    let queries: [String]
+    private let phrase: String
+    private let title: String
+    private let creator: String?
+
+    init(_ input: String) {
+        let query = String(input.prefix(160)).trimmingCharacters(in: .whitespacesAndNewlines)
+        phrase = Self.normalized(query)
+        if let split = query.range(of: " by ", options: [.caseInsensitive, .backwards]),
+           split.lowerBound > query.startIndex, split.upperBound < query.endIndex
+        {
+            let rawTitle = String(query[..<split.lowerBound])
+            title = Self.normalized(rawTitle)
+            creator = Self.normalized(String(query[split.upperBound...]))
+            queries = rawTitle == query ? [query] : [rawTitle, query]
+        } else {
+            title = phrase
+            creator = nil
+            let words = query.split(whereSeparator: \.isWhitespace)
+            let shorter = words.count > 1 ? [words.dropLast().joined(separator: " "), String(words[0])] : []
+            queries = phrase.isEmpty ? [] : ([query] + shorter).reduce(into: []) { result, value in
+                if !result.contains(value) {
+                    result.append(value)
+                }
+            }
+        }
+    }
+
+    func score(_ item: MediaItem) -> Int? {
+        let name = Self.normalized(item.displayTitle)
+        guard !name.isEmpty else { return nil }
+        let credits = (item.artists + [item.albumArtist, item.bookAuthorText].compactMap { $0 } + item.people.compactMap(\.name)).map(Self.normalized)
+        if let creator, !creator.isEmpty {
+            if name == title, credits.contains(creator) {
+                return 120
+            }
+            if name.contains(title), credits.contains(where: { $0.contains(creator) }) {
+                return 105
+            }
+            if name == phrase {
+                return 90
+            }
+            return nil
+        }
+        if name == title {
+            return 100
+        }
+        let titleWords = Set(name.split(separator: " "))
+        let requestedWords = Set(phrase.split(separator: " "))
+        let details = Set((credits + [item.album.map(Self.normalized) ?? ""]).flatMap { $0.split(separator: " ") })
+        if !titleWords.isDisjoint(with: requestedWords), requestedWords.isSubset(of: titleWords.union(details)) {
+            return 80
+        }
+        if name.contains(title) {
+            return 70
+        }
+        return nil
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
+            .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
     }
 }

@@ -15,8 +15,11 @@ actor DownloadFilePreparation {
         try files.readRecord(forRecordID: id)
     }
 
-    func finalize(_ url: URL, expected: OfflineDownloadRecord, ownership: DownloadCompletionOwnership, in files: OfflineDownloadFileStore) throws -> OfflineDownloadRecord? {
-        try files.finalizeDownloadedFile(url, expected: expected, ownership: ownership)
+    func finalize(
+        _ url: URL, expected: OfflineDownloadRecord, ownership: DownloadCompletionOwnership,
+        in files: OfflineDownloadFileStore, accountStorageLimit: Int64? = nil
+    ) throws -> OfflineDownloadRecord? {
+        try files.finalizeDownloadedFile(url, expected: expected, ownership: ownership, accountStorageLimit: accountStorageLimit)
     }
 
     func fail(expected: OfflineDownloadRecord, ownership: DownloadCompletionOwnership, message: String, in files: OfflineDownloadFileStore) throws -> OfflineDownloadRecord? {

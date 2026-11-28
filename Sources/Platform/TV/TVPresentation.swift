@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(tvOS)
+    import UIKit
+#endif
 
 /// Toolbar symbols remain native, with their full spoken names retained.
 /// Other platforms keep the original Label presentation.
@@ -182,11 +185,38 @@ extension View {
 
     /// Share focus order across the primary action, common icons, overflow and synopsis.
     func gusTVDetailActionFocus(id: String, item: MediaItem, initial: Bool = false) -> some View {
-        gusTVFocus(id: id, section: "detail:" + ItemRef(item: item).id, ids: TVDetailActionOrder.ids, initial: initial, item: item)
+        #if os(tvOS)
+            modifier(TVDetailActionFocus(id: id, item: item, initial: initial))
+        #else
+            self
+        #endif
     }
 }
 
 #if os(tvOS)
+    private struct TVDetailActionsKey: EnvironmentKey {
+        static let defaultValue = TVDetailActionOrder.ids
+    }
+
+    extension EnvironmentValues {
+        var gusTVDetailActions: [String] {
+            get { self[TVDetailActionsKey.self] }
+            set { self[TVDetailActionsKey.self] = newValue }
+        }
+    }
+
+    private struct TVDetailActionFocus: ViewModifier {
+        @Environment(\.gusTVDetailActions) private var actions
+        let id: String
+        let item: MediaItem
+        let initial: Bool
+
+        func body(content: Content) -> some View {
+            let ids = actions.contains(id) ? actions : actions + [id]
+            content.gusTVFocus(id: id, section: "detail:" + ItemRef(item: item).id, ids: ids, initial: initial || ids.first == id, item: item)
+        }
+    }
+
     private struct TVFocusNamespaceKey: EnvironmentKey {
         static var defaultValue: Namespace.ID? {
             nil
@@ -343,3 +373,157 @@ private struct ArtworkProgressModifier: ViewModifier {
         }
     }
 }
+
+#if os(tvOS)
+    enum TVPageDirection: CaseIterable {
+        case up, down
+
+        var step: Int {
+            self == .up ? -1 : 1
+        }
+
+        var pressType: UIPress.PressType {
+            self == .up ? .pageUp : .pageDown
+        }
+    }
+
+    enum TVLiveChannelNavigation {
+        static func adjacentChannel(
+            to currentID: String, direction: TVPageDirection, in channels: [MediaItem],
+            provider: MediaProviderKind, policy: ContentRatingGate.Policy
+        ) -> MediaItem? {
+            var seen = Set<String>()
+            let eligible = channels.filter { channel in
+                guard let id = channel.id, channel.type == .liveChannel, channel.providerKind == provider,
+                      policy.admits(channel) else { return false }
+                return seen.insert(id).inserted
+            }
+            guard let current = eligible.firstIndex(where: { $0.id == currentID }) else { return nil }
+            let target = current - direction.step
+            guard eligible.indices.contains(target) else { return nil }
+            return eligible[target]
+        }
+    }
+
+    final class TVPagePressRecognizer: UITapGestureRecognizer {
+        let direction: TVPageDirection
+
+        init(direction: TVPageDirection, target: Any, action: Selector) {
+            self.direction = direction
+            super.init(target: target, action: action)
+            allowedPressTypes = [NSNumber(value: direction.pressType.rawValue)]
+            allowedTouchTypes = []
+        }
+    }
+
+    /// Keeps the SwiftUI Guide's native List and grid scrolling. The anchor
+    /// matches the visible Guide viewport and observes the two physical buttons.
+    struct TVGuidePageInput: UIViewRepresentable {
+        let isEnabled: Bool
+
+        func makeUIView(context _: Context) -> Target {
+            Target()
+        }
+
+        func updateUIView(_ view: Target, context _: Context) {
+            view.canPage = isEnabled
+        }
+
+        static func dismantleUIView(_ view: Target, coordinator _: Void) {
+            view.detach()
+        }
+
+        final class Target: UIView, UIGestureRecognizerDelegate {
+            var canPage = false
+            private weak var observedWindow: UIWindow?
+            private lazy var pageRecognizers = TVPageDirection.allCases.map {
+                let recognizer = TVPagePressRecognizer(direction: $0, target: self, action: #selector(receivePagePress(_:)))
+                recognizer.delegate = self
+                return recognizer
+            }
+
+            init() {
+                super.init(frame: .zero)
+                isUserInteractionEnabled = false
+                accessibilityElementsHidden = true
+            }
+
+            @available(*, unavailable)
+            required init?(coder _: NSCoder) {
+                fatalError()
+            }
+
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                guard window !== observedWindow else { return }
+                detach()
+                guard let window else { return }
+                observedWindow = window
+                for recognizer in pageRecognizers {
+                    window.addGestureRecognizer(recognizer)
+                }
+            }
+
+            func detach() {
+                if let observedWindow {
+                    for recognizer in pageRecognizers {
+                        observedWindow.removeGestureRecognizer(recognizer)
+                    }
+                }
+                observedWindow = nil
+            }
+
+            override func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
+                activeScrollView() != nil
+            }
+
+            @objc private func receivePagePress(_ recognizer: TVPagePressRecognizer) {
+                guard let scroll = activeScrollView() else { return }
+                let insets = scroll.adjustedContentInset
+                let viewport = max(0, scroll.bounds.height - insets.top - insets.bottom)
+                let top = -insets.top
+                let bottom = max(top, scroll.contentSize.height - scroll.bounds.height + insets.bottom)
+                let target = scroll.contentOffset.y + CGFloat(recognizer.direction.step) * viewport
+                let offset = CGPoint(x: scroll.contentOffset.x, y: min(max(top, target), bottom))
+                scroll.setContentOffset(offset, animated: !UIAccessibility.isReduceMotionEnabled)
+            }
+
+            private func activeScrollView() -> UIScrollView? {
+                guard canPage, !bounds.isEmpty, let window else { return nil }
+                var presented = window.rootViewController
+                while let next = presented?.presentedViewController, !next.isBeingDismissed {
+                    presented = next
+                }
+                guard let container = presented?.viewIfLoaded, isDescendant(of: container) else { return nil }
+
+                let viewport = convert(bounds, to: window)
+                let viewportArea = viewport.width * viewport.height
+                func matchingScrollView(in view: UIView) -> UIScrollView? {
+                    guard !view.isHidden, view.alpha > 0 else { return nil }
+                    if let scroll = view as? UIScrollView, scroll.isScrollEnabled {
+                        let frame = scroll.convert(scroll.bounds, to: window)
+                        let intersect = viewport.intersection(frame)
+                        if !intersect.isNull, intersect.width * intersect.height >= viewportArea * 0.9,
+                           scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height
+                        {
+                            return scroll
+                        }
+                    }
+                    return view.subviews.lazy.compactMap { matchingScrollView(in: $0) }.first
+                }
+
+                var host = superview
+                while let view = host {
+                    if let scroll = matchingScrollView(in: view) {
+                        return scroll
+                    }
+                    if view === container {
+                        break
+                    }
+                    host = view.superview
+                }
+                return nil
+            }
+        }
+    }
+#endif

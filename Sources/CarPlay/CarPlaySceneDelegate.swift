@@ -136,6 +136,7 @@
         }
 
         private func resetLibrary() {
+            CPNowPlayingTemplate.shared.updateNowPlayingButtons([])
             playbackChoiceGeneration += 1
             libraryTask?.cancel()
             libraryTask = nil
@@ -203,7 +204,7 @@
                     if allowed {
                         await setLibraryRoot(session: session)
                     } else {
-                        let status = statusTemplate("Open Gus to check your age range.")
+                        let status = statusTemplate("Audio is unavailable for this account.")
                         await performTemplateOperation("set age range status") { controller in
                             try await controller.setRootTemplate(status, animated: false)
                         }
@@ -286,7 +287,7 @@
             guard isCurrent(session: session, lease: session.lease) else { return }
             let records = downloads.completedRecords(serverID: session.server.id, userID: session.user.id)
             let audio = DownloadedLibrary.sections(records: records, filter: .audio, search: "").flatMap(\.records)
-            let size = pageSize
+            let size = max(1, pageSize - 1)
             let start = min(offset, max(0, (max(0, audio.count - 1) / size) * size))
             var rows = audio.dropFirst(start).prefix(size).map { record in
                 actionItem(record.item.displayTitle, detail: record.item.runtimeText) { [weak self, weak template] in
@@ -299,6 +300,9 @@
                     let request = record.playbackRequest
                     await self.play(tracks: [request.item], startIndex: 0, request: request, origin: template, continuation: nil, session: session, localOnly: true)
                 }
+            }
+            if start == 0, let resume = resumeItem(origin: template, session: session) {
+                rows.insert(resume, at: 0)
             }
             if start > 0 {
                 rows.append(pageItem("Previous Page") { [weak self, weak template] in
@@ -342,7 +346,7 @@
             let key = ObjectIdentifier(template)
             guard isCurrent(session: session, lease: session.lease), loadingTemplates.insert(key).inserted else { return }
             defer { loadingTemplates.remove(key) }
-            let size = CarPlayPaging.pageSize(capacity: CPListTemplate.maximumItemCount)
+            let size = max(1, CarPlayPaging.pageSize(capacity: CPListTemplate.maximumItemCount) - 1)
             do {
                 let page = try await session.mediaProvider.items(query: .init(includeTypes: types, startIndex: offset, limit: size, isRecursive: true, sort: .name))
                 try Task.checkCancellation()
@@ -365,7 +369,8 @@
                         await self.loadLibraryPage(template: template, types: types, offset: next, previousOffsets: previousOffsets + [offset], previousTotal: total, session: session)
                     })
                 }
-                let sections = [content] + (controls.isEmpty ? [] : [CPListSection(items: controls)])
+                let resume = offset == 0 ? resumeItem(origin: template, session: session) : nil
+                let sections = [CPListSection(items: [resume].compactMap { $0 } + content.items)] + (controls.isEmpty ? [] : [CPListSection(items: controls)])
                 template.userInfo = sections
                 updateSections(sections, on: template)
             } catch {
@@ -377,6 +382,22 @@
                     await self.loadLibraryPage(template: template, types: types, offset: offset, previousOffsets: previousOffsets, previousTotal: previousTotal, session: session)
                 }
                 updateSections((template.userInfo as? [CPListSection] ?? []) + [CPListSection(items: [retry])], on: template)
+            }
+        }
+
+        private func resumeItem(origin: CPListTemplate, session: SessionStore) -> CPListItem? {
+            guard session.systemSurfacePreferences.personalHistoryEnabled,
+                  let player = playback.store, player.state == .loaded, player.hasPreparedContent,
+                  let track = player.currentTrack, ContentRatingGate.admitsStored(track) else { return nil }
+            return pageItem("Resume Audio", detail: track.displayTitle) { [weak self, weak origin, weak player] in
+                guard let self, let origin, let player,
+                      self.isCurrent(session: session, lease: session.lease), self.isVisible(origin),
+                      self.playback.store === player, player.currentTrack?.id == track.id,
+                      session.systemSurfacePreferences.personalHistoryEnabled, ContentRatingGate.admitsStored(track) else { return }
+                if !player.isPlaying {
+                    player.playPause()
+                }
+                await self.presentPlayback(player, origin: origin, session: session, restoringSections: origin.sections)
             }
         }
 
@@ -461,6 +482,7 @@
 
         private func selectPlayback(tracks: [MediaItem], startIndex: Int, origin: CPListTemplate, continuation: AudioQueueContinuation?, session: SessionStore) async {
             guard isCurrent(session: session, lease: session.lease), tracks.indices.contains(startIndex) else { return }
+            CPNowPlayingTemplate.shared.updateNowPlayingButtons([])
             playbackChoiceGeneration += 1
             let generation = playbackChoiceGeneration
             let lease = session.lease
@@ -471,15 +493,10 @@
                 var currentTracks = tracks
                 currentTracks[startIndex] = item
                 let request = CarPlayPlaybackChoices.initialRequest(for: item)
-                guard CarPlayPlaybackChoices.requiresSelection(item) else {
-                    await play(tracks: currentTracks, startIndex: startIndex, request: request, origin: origin, continuation: continuation, session: session)
-                    return
-                }
-                let choices = PlaybackChoices(request: request, tracks: currentTracks, startIndex: startIndex, continuation: continuation, session: session, generation: generation)
-                let template = CPListTemplate(title: String(localized: "Playback Choices"), sections: [])
-                choices.template = template
-                showPlaybackChoices(choices)
-                await performTemplateOperation("push playback choices") { controller in try await controller.pushTemplate(template, animated: true) }
+                await play(tracks: currentTracks, startIndex: startIndex, request: request, origin: origin, continuation: continuation, session: session)
+                guard isCurrent(session: session, lease: lease), generation == playbackChoiceGeneration,
+                      playback.store?.currentTrack?.id == item.id, CarPlayPlaybackChoices.requiresSelection(item) else { return }
+                installPlaybackChoices(request: request, tracks: currentTracks, startIndex: startIndex, continuation: continuation, session: session, generation: generation)
             } catch {
                 let failure = GusError(from: error)
                 guard !failure.isCancellation, isCurrent(session: session, lease: lease), generation == playbackChoiceGeneration, isVisible(origin) else { return }
@@ -491,6 +508,26 @@
                 }
                 updateSections((origin.userInfo as? [CPListSection] ?? []) + [CPListSection(items: [retry])], on: origin)
             }
+        }
+
+        private func installPlaybackChoices(request: PlaybackRequest, tracks: [MediaItem], startIndex: Int, continuation: AudioQueueContinuation?, session: SessionStore, generation: Int) {
+            let more = CPNowPlayingMoreButton { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.isCurrent(session: session, lease: session.lease),
+                          self.playbackChoiceGeneration == generation,
+                          self.playback.store?.currentTrack?.id == request.item.id,
+                          ContentRatingGate.admitsStored(request.item) else { return }
+                    let choices = PlaybackChoices(request: request, tracks: tracks, startIndex: startIndex, continuation: continuation, session: session, generation: generation)
+                    let template = CPListTemplate(title: String(localized: "Playback Choices"), sections: [])
+                    choices.template = template
+                    self.showPlaybackChoices(choices)
+                    await self.performTemplateOperation("push playback choices") { controller in
+                        guard controller.topTemplate === CPNowPlayingTemplate.shared, controller.templates.count < 5 else { return }
+                        try await controller.pushTemplate(template, animated: true)
+                    }
+                }
+            }
+            CPNowPlayingTemplate.shared.updateNowPlayingButtons([more])
         }
 
         private func isCurrent(_ choices: PlaybackChoices) -> Bool {

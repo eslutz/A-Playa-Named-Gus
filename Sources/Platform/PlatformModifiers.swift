@@ -6,12 +6,12 @@ import SwiftUI
 extension Scene {
     /// Menu-bar commands where SwiftUI exposes them; no-op on tvOS.
     @SceneBuilder
-    func gusCommands(appModel: AppModel, navigation: AppNavigationModel) -> some Scene {
-        #if os(tvOS)
+    func gusCommands(appModel: AppModel) -> some Scene {
+        #if os(tvOS) || os(macOS)
             self
         #else
             commands {
-                GusCommands(appModel: appModel, navigation: navigation)
+                GusCommands(appModel: appModel)
             }
         #endif
     }
@@ -248,7 +248,7 @@ struct DownloadsSearchField: ViewModifier {
     }
 
     private func searchableContent(_ content: Content) -> some View {
-        content.gusSearchable(text: $text, isPresented: $isPresented, isFocused: isFocused, prompt: Text("Search Downloads"))
+        content.gusSearchable(text: $text, isPresented: $isPresented, isFocused: isFocused, prompt: Text("Search Downloads")).submitScope()
     }
 }
 

@@ -23,6 +23,9 @@ Jellyfin/Seerr, iCloud sync/recovery, and accessibility or physical-device
 acceptance as explicit follow-up where relevant; do not treat them as ordinary
 authorized local validation or claim success from simulator evidence.
 
+See the [platform remediation acceptance checklist](platform-remediation-acceptance.md)
+for iPhone Duo continuity, system privacy, and the Sketch handoff.
+
 ## Release workflow
 
 Follow the [pipeline policy](../AppStore/pipeline-policy.md) for current

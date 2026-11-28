@@ -18,6 +18,11 @@ enum TVDetailActionOrder {
     private static let leadingIDs = ["play", "version", "nextUp", "favorite"]
     static let moreID = "more"
     static let ids = leadingIDs + [moreID, "synopsis"]
+
+    static func visible(plays: Bool, hasVersions: Bool, hasFavorite: Bool, hasMore: Bool, hasSynopsis: Bool) -> [String] {
+        let available = [plays, hasVersions, true, hasFavorite, hasMore, hasSynopsis]
+        return zip(ids, available).compactMap { $0.1 ? $0.0 : nil }
+    }
 }
 
 /// Focus history belongs to each screen context, not the most recently pushed child.
@@ -67,6 +72,17 @@ struct TVFocusMemory {
     /// An explicit opener is a return preference, not an observed focus change.
     mutating func requestRestoration(context: String, section: String, bookmark: TVFocusBookmark) {
         returning[context] = Frame(context: context, section: section, bookmark: bookmark, request: UUID())
+    }
+
+    /// A vanished shelf cannot acknowledge its bookmark. Retire it and let
+    /// native focus select a destination in the currently visible screen.
+    mutating func reconcile(sections: Set<String>, context: String) {
+        if let frame = returning[context], !sections.contains(frame.section) {
+            returning.removeValue(forKey: context)
+        }
+        if let section = sectionsByContext[context], !sections.contains(section) {
+            sectionsByContext.removeValue(forKey: context)
+        }
     }
 
     func restorationRequest(context: String) -> UUID? {

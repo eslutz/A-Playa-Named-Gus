@@ -74,4 +74,48 @@ struct AppNavigationModelTests {
 
         #expect(model.route == .home)
     }
+
+    @Test("queued external requests reach one active scene and each scene retains its routes")
+    func focusedSceneRouting() {
+        let broker = AppNavigationModel()
+        let first = AppNavigationModel(sceneID: UUID())
+        let second = AppNavigationModel(sceneID: UUID())
+        let account = SessionCredential(serverID: "server", userID: "user")
+        let lease = SessionLease(credential: account)
+        let link = ContentLink.item(id: "item", serverID: "server", provider: .jellyfin)
+        broker.open(link, account: account)
+        broker.setActive(true, scene: first)
+        broker.setActive(true, scene: second)
+        #expect(first.consumeContentLink(for: lease) == link)
+        #expect(second.consumeContentLink(for: lease) == nil)
+        broker.focused(second)
+        broker.open(.settings)
+        #expect(second.route == .settings)
+        #expect(first.route == .home)
+        first.open(.libraries)
+        #expect(second.route == .settings)
+        broker.unregister(second)
+        broker.open(.search)
+        #expect(first.consumeSearchFocus())
+        #expect(!second.consumeSearchFocus())
+    }
+
+    @Test("an external detail opened from compact More survives the sidebar transition")
+    func moreLinkKeepsItsDetail() {
+        let root = RootNavigationState()
+        root.selectMoreTab(overflowIDs: ["optional"])
+        root.pushExternalDetail(MediaItem(id: "media", type: .movie))
+        root.useSidebar()
+        #expect(root.selectedSectionID == NavigationSectionPreference.homeID)
+        #expect(root.paths[NavigationSectionPreference.homeID]?.count == 1)
+    }
+
+    @Test("the channel guide opens in Libraries with a Back destination")
+    func guideRouteIsStable() {
+        let root = RootNavigationState()
+        root.adopt(.channelGuide)
+        root.adopt(.channelGuide)
+        #expect(root.selectedSectionID == NavigationSectionPreference.librariesID)
+        #expect(root.paths[NavigationSectionPreference.librariesID] == [.channelGuide])
+    }
 }

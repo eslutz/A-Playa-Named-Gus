@@ -55,11 +55,11 @@ media titles, server addresses, credentials and raw error messages.
 
 ## Apple Watch
 
-If you use the Apple Watch companion, A Playa Named Gus may transfer your active server
-connection and Jellyfin session token from your iPhone to your paired Apple Watch over
-Apple's encrypted device-to-device WatchConnectivity channel, so the watch is signed in
-without re-entering your credentials. This transfer stays between your own devices; it is
-not sent to the developer or any third party. The watch can also sign in on its own.
+When you link the Apple Watch companion, Gus shares the server connection and
+one-time Quick Connect approval code between your paired devices using Apple
+WatchConnectivity. You approve the sign-in on iPhone. Apple Watch connects
+directly to your Jellyfin server to obtain its own session credential and stores
+it in the Watch Keychain. You can also sign in directly on Apple Watch.
 
 ## Content Restrictions and Age Range
 

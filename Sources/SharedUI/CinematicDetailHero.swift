@@ -6,6 +6,7 @@ struct CinematicDetailHero<Accessory: View>: View {
     @Environment(SessionStore.self) private var session
     let item: MediaItem
     var bookProgress: BookDetailProgress? = nil
+    var showsInlineReadAction = true
     var primaryPlayEnabled = true
     var playbackHasProgress = false
     var startFromBeginning: (() -> Void)? = nil
@@ -100,7 +101,7 @@ struct CinematicDetailHero<Accessory: View>: View {
     private var actionStack: some View {
         VStack(alignment: .leading, spacing: 12) {
             playButton
-            if item.type == .book {
+            if item.type == .book, showsInlineReadAction {
                 // Primary reading actions must stay realized when a short landscape
                 // viewport scrolls the secondary lazy grid in and out of view.
                 BookActionButtons(item: item, progress: bookProgress)

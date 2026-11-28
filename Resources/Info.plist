@@ -49,6 +49,7 @@
 	<array>
 		<string>dev.ericslutz.gus.item-detail</string>
 		<string>dev.ericslutz.gus.playback</string>
+		<string>TVUserActivityTypeBrowsingChannelGuide</string>
 	</array>
 
 	<!-- Export-compliance: no non-exempt encryption. -->

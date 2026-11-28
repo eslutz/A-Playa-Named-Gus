@@ -141,6 +141,56 @@ struct VideoPlaylistTests {
         #expect(store.envelope.pending == originalPending)
     }
 
+    @MainActor @Test func unclaimedDeviceChangesSurviveRepeatedTransitionsAndRequireExplicitMerge() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let scope = AccountScope(serverID: "s", userID: "u")
+        let otherScope = AccountScope(serverID: "s", userID: "different")
+        let id = UUID(), entryID = UUID()
+        let store = SavedMediaStore(directory: directory, syncEnabled: false)
+        try store.selectIdentity("account-a", scope: scope)
+        let existing = MediaReference(item: MediaItem(id: "existing", type: .movie), scope: scope)
+        store.setSavedIntent(id: UUID(), reference: existing, queued: true, activityAt: nil, scope: scope)
+
+        store.isolateAccount(scope: scope)
+        let deviceKey = store.identityKey
+        #expect(store.savedIntents(scope: scope).isEmpty)
+        let unclaimed = MediaReference(item: MediaItem(id: "unclaimed", type: .movie), scope: scope)
+        store.setSavedIntent(id: UUID(), reference: unclaimed, queued: true, activityAt: nil, scope: scope)
+        #expect(store.setServerPlaylistState(
+            id: id, cursor: PlaylistCursor(entryID: entryID, positionTicks: 42, finished: false),
+            queued: true, activityAt: nil, scope: scope
+        ))
+        store.isolateAccount(scope: scope)
+        #expect(store.identityKey == deviceKey)
+
+        let restored = SavedMediaStore(directory: directory, syncEnabled: false)
+        try restored.selectIdentity("account-a", scope: scope)
+        #expect(restored.savedIntents(scope: scope).map(\.reference.item.id) == ["existing"])
+        #expect(restored.serverPlaylistState(id: id, scope: scope).cursor == nil)
+        #expect(restored.canRecoverDeviceChanges)
+        restored.keepChangesOnDevice(scope: scope)
+        #expect(restored.deviceRecoveryWasDeferred)
+
+        restored.isolateAccount(scope: otherScope)
+        try restored.selectIdentity("account-b", scope: otherScope)
+        #expect(!restored.canRecoverDeviceChanges)
+        #expect(restored.savedIntents(scope: otherScope).isEmpty)
+
+        let nextSession = SavedMediaStore(directory: directory, syncEnabled: false)
+        try nextSession.selectIdentity("account-b", scope: scope)
+        #expect(nextSession.savedIntents(scope: scope).isEmpty)
+        #expect(nextSession.canRecoverDeviceChanges)
+        #expect(nextSession.deviceRecoveryWasDeferred)
+        nextSession.mergeDeviceChanges(scope: scope)
+        #expect(nextSession.savedIntents(scope: scope).map(\.reference.item.id) == ["unclaimed"])
+        #expect(nextSession.serverPlaylistState(id: id, scope: scope).cursor?.positionTicks == 42)
+        #expect(!nextSession.canRecoverDeviceChanges)
+        try nextSession.selectIdentity("account-a", scope: scope)
+        #expect(nextSession.savedIntents(scope: scope).map(\.reference.item.id) == ["existing"])
+        #expect(!nextSession.canRecoverDeviceChanges)
+    }
+
     @MainActor @Test func failedPersistenceDoesNotPublishMutation() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data("not a directory".utf8).write(to: directory)

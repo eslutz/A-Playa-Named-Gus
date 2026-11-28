@@ -123,6 +123,9 @@ targets:
         INFOPLIST_FILE: Resources/Info.plist
         # Cloud onboarding detects the explicit target identity, not only xcconfig.
         PRODUCT_BUNDLE_IDENTIFIER: dev.ericslutz.gus
+        SWIFT_VERSION[sdk=iphoneos*]: "6.0"
+        SWIFT_VERSION[sdk=iphonesimulator*]: "6.0"
+        SWIFT_VERSION[sdk=macosx*]: "6.0"
         SWIFT_VERSION[sdk=appletvos*]: "6.0"
         SWIFT_VERSION[sdk=appletvsimulator*]: "6.0"
         SWIFT_VERSION[sdk=xros*]: "6.0"

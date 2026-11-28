@@ -8,6 +8,9 @@ import SwiftUI
 /// Account, known servers, sign-out, and version info.
 struct SettingsView: View {
     @Environment(AppModel.self) private var appModel
+    #if os(macOS)
+        @Environment(MacSignOutRequest.self) private var signOutRequest
+    #endif
     @Environment(RootNavigationState.self) private var navigationState
     @Environment(SessionStore.self) private var session
     @Environment(OfflineDownloadStore.self) private var downloads
@@ -154,6 +157,19 @@ struct SettingsView: View {
                     Text(videoPlaylists.syncStatus)
                         .accessibilityIdentifier("Settings.resumeSyncStatus")
                 }
+                if videoPlaylists.canRecoverDeviceChanges {
+                    if videoPlaylists.deviceRecoveryWasDeferred {
+                        Text("Resume and Next Up changes are kept on this device.")
+                    } else {
+                        Text("Resume and Next Up changes from this device are ready to sync.")
+                        Button("Keep Changes on This Device") {
+                            videoPlaylists.keepChangesOnDevice(scope: session.references.scope)
+                        }
+                    }
+                    Button("Merge Changes into iCloud") {
+                        videoPlaylists.mergeDeviceChanges(scope: session.references.scope)
+                    }
+                }
             }
 
             Section {
@@ -209,9 +225,12 @@ struct SettingsView: View {
 
             Section {
                 Button("Sign Out", role: .destructive) {
-                    Task { await appModel.signOut() }
+                    #if os(macOS)
+                        signOutRequest.request(for: session)
+                    #else
+                        Task { await appModel.signOut() }
+                    #endif
                 }
-                .gusKeyboardShortcut("q", modifiers: [.command, .shift])
             }
 
             Section("Integrations") {
@@ -465,3 +484,87 @@ private struct DownloadsSettingsSection: View {
         }
     }
 }
+
+#if os(macOS)
+    @MainActor @Observable
+    final class MacSignOutRequest {
+        struct Target {
+            let lease: SessionLease
+            let accountName: String
+        }
+
+        var target: Target?
+
+        func request(for session: SessionStore) {
+            guard session.isActive else { return }
+            target = Target(lease: session.lease, accountName: session.user.name)
+        }
+
+        func confirm(_ target: Target, app: AppModel) async {
+            guard app.currentSession?.lease == target.lease else { return }
+            await app.signOut()
+        }
+    }
+
+    struct MacSettingsRoot: View {
+        @Environment(AppModel.self) private var app
+        @Environment(MacSignOutRequest.self) private var signOut
+        @AppStorage(AppearanceSetting.defaultsKey) private var appearance = AppearanceSetting.system.rawValue
+
+        var body: some View {
+            Group {
+                if let session = app.currentSession {
+                    MacAccountSettings(session: session)
+                        .id(session.lease)
+                } else {
+                    Form {
+                        Picker("Appearance", selection: $appearance) {
+                            ForEach(AppearanceSetting.allCases) { value in
+                                Text(value.title).tag(value.rawValue)
+                            }
+                        }
+                        Section("About") {
+                            LabeledContent("Version", value: DeviceIdentity.appVersion)
+                            LabeledContent("Client", value: DeviceIdentity.clientName)
+                        }
+                    }
+                    .formStyle(.grouped)
+                }
+            }
+            .frame(minWidth: 530, idealWidth: 620, minHeight: 400, idealHeight: 680)
+            .alert("Sign Out?", isPresented: Binding(get: { signOut.target != nil }, set: {
+                if !$0 {
+                    signOut.target = nil
+                }
+            }), presenting: signOut.target) { target in
+                Button("Sign Out", role: .destructive) { Task { await signOut.confirm(target, app: app) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { target in
+                Text("Sign out of \(target.accountName)? Downloads and saved playback progress for this account will be removed from this Mac.")
+            }
+        }
+    }
+
+    private struct MacAccountSettings: View {
+        let session: SessionStore
+        @State private var navigation: RootNavigationState
+
+        init(session: SessionStore) {
+            self.session = session
+            _navigation = State(initialValue: RootNavigationState(searchHistory: session.searchHistory))
+        }
+
+        var body: some View {
+            NavigationStack {
+                SettingsView().gusItemDestinations()
+            }
+            .sheet(isPresented: Bindable(navigation).isProfilePresented) {
+                NavigationStack { UserProfileView() }
+            }
+            .environment(navigation)
+            .environment(session)
+            .environment(session.seerr)
+            .gusArtworkTransport(session.artworkTransport)
+        }
+    }
+#endif

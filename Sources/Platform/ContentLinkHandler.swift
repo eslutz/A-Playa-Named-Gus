@@ -112,13 +112,13 @@ private struct ContentLinkHandler: ViewModifier {
             switch link {
             case .item:
                 #if os(tvOS)
-                    rootState.paths[rootState.selectedSectionID, default: []].append(.item(.init(item: item)))
+                    rootState.pushExternalDetail(item)
                 #elseif os(iOS)
                     if DeviceIdentity.usesIPadPresentation {
                         if item.type == .photo {
                             rootState.playerItem = ItemRef(item: item, serverID: session.server.id, userID: session.user.id)
                         } else {
-                            rootState.paths[rootState.selectedSectionID, default: []].append(.item(.init(item: item)))
+                            rootState.pushExternalDetail(item)
                         }
                     } else {
                         rootState.presentDetail(.init(item: item))
@@ -128,7 +128,7 @@ private struct ContentLinkHandler: ViewModifier {
                 #endif
             case .play:
                 if item.type == .playlist || item.type == .musicAlbum {
-                    let nextPlayer = try await GusIntentRuntime.playlistPlayer(item, in: session, audio: audio)
+                    let nextPlayer = try await GusIntentRuntime.playlistPlayer(item, in: session, audio: audio, presentationSceneID: navigation.sceneID)
                     try Task.checkCancellation()
                     guard session.isActive else { return }
                     playerItem = nextPlayer
@@ -143,7 +143,7 @@ private struct ContentLinkHandler: ViewModifier {
             guard session.isActive, !gusError.isCancellation else { return }
             if let local = GusIntentRuntime.localPlayback(for: link, in: session, after: error) {
                 playerItem = local
-            } else if GusIntentRuntime.playDownloadedAlbum(for: link, in: session, audio: audio, after: error) {
+            } else if GusIntentRuntime.playDownloadedAlbum(for: link, in: session, audio: audio, after: error, presentationSceneID: navigation.sceneID) {
                 playerItem = nil
             } else {
                 errorMessage = gusError.localizedDescription

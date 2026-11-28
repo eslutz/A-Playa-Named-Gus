@@ -67,32 +67,42 @@ struct HomeView: View {
             await upNext.refresh(session: session)
         }
         .modifier(NextUpUpdates(store: store))
-        .task(id: playbackRefresh.revision) {
-            guard playbackRefresh.revision > 0, let store else { return }
-            await store.refreshAfterPlayback(revision: playbackRefresh.revision)
-        }
         #if os(tvOS)
-        .task(id: syncedShelfRefresh) {
-            guard let store, syncedShelfRefresh.isActive, shelfContext.recommendationsEnabled else { return }
-            let context = shelfContext
-            while !Task.isCancelled, session.isActive {
-                await store.forYou.load(context, session: session)
-                do {
-                    try await Task.sleep(for: .seconds(60))
-                } catch {
-                    return
+            .onChange(of: availableHomeFocusSections, initial: true) { _, sections in
+                guard let sections else { return }
+                rootState.tvFocus.reconcile(sections: sections, context: rootState.selectedSectionID)
+            }
+            .onChange(of: rootState.tvFocus.restorationRequest(context: rootState.selectedSectionID)) {
+                guard let sections = availableHomeFocusSections else { return }
+                rootState.tvFocus.reconcile(sections: sections, context: rootState.selectedSectionID)
+            }
+        #endif
+            .task(id: playbackRefresh.revision) {
+                guard playbackRefresh.revision > 0, let store else { return }
+                await store.refreshAfterPlayback(revision: playbackRefresh.revision)
+            }
+        #if os(tvOS)
+            .task(id: syncedShelfRefresh) {
+                guard let store, syncedShelfRefresh.isActive, shelfContext.recommendationsEnabled else { return }
+                let context = shelfContext
+                while !Task.isCancelled, session.isActive {
+                    await store.forYou.load(context, session: session)
+                    do {
+                        try await Task.sleep(for: .seconds(60))
+                    } catch {
+                        return
+                    }
                 }
             }
-        }
         #endif
-        .task(id: sharedWithYou.revision) {
-            guard let store else { return }
-            await store.loadSharedWithYou(links: sharedWithYou.links, title: sharedWithYou.collectionTitle)
-        }
-        .task(id: store != nil) {
-            guard let store else { return }
-            await store.loadSharedWithYou(links: sharedWithYou.links, title: sharedWithYou.collectionTitle)
-        }
+            .task(id: sharedWithYou.revision) {
+                guard let store else { return }
+                await store.loadSharedWithYou(links: sharedWithYou.links, title: sharedWithYou.collectionTitle)
+            }
+            .task(id: store != nil) {
+                guard let store else { return }
+                await store.loadSharedWithYou(links: sharedWithYou.links, title: sharedWithYou.collectionTitle)
+            }
     }
 
     private var shelfContext: ForYouShelfState.Context {
@@ -114,6 +124,23 @@ struct HomeView: View {
                 isActive: scenePhase == .active,
                 iCloudAccountRevision: session.forYouShelf.iCloudAccountRevision
             )
+        }
+    #endif
+
+    #if os(tvOS)
+        private var availableHomeFocusSections: Set<String>? {
+            guard let store, store.state == .loaded, rootState.selectedSectionID == NavigationSectionPreference.homeID else { return nil }
+            var sections = Set(store.latestSections.filter { !$0.items.isEmpty }.flatMap { [$0.id, $0.id + ":control"] })
+            if !store.unifiedNextUp.isEmpty {
+                sections.formUnion(["home.next", "home.next.control"])
+            }
+            if showsForYou(store), !store.forYou.picks.isEmpty {
+                sections.insert("home.forYou")
+            }
+            if !store.sharedWithYouItems.isEmpty {
+                sections.insert("home.shared")
+            }
+            return sections
         }
     #endif
 
@@ -236,7 +263,7 @@ struct HomeView: View {
                         if store.sharedWithYouItems.isEmpty {
                             BrowseShelfPlaceholder(backdrop: false).hidden()
                         } else {
-                            MediaRail(title: store.sharedWithYouTitle, items: store.sharedWithYouItems).id("shared")
+                            MediaRail(title: store.sharedWithYouTitle, items: store.sharedWithYouItems, focusKey: "home.shared").id("shared")
                         }
                     }
                     ProgressTransferView()

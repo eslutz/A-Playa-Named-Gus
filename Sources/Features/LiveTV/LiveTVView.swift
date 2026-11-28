@@ -7,9 +7,13 @@ struct LiveTVView: View {
     @Environment(SessionStore.self) private var session
     @State private var store: LiveTVStore?
     @State private var playerItem: ItemRef?
-    @State private var section: LiveTVSection = .channels
+    @State private var section: LiveTVSection
     @State private var guideDay: Date?
     @State private var guideReset = 0
+
+    init(initialSection: LiveTVSection = .channels) {
+        _section = State(initialValue: initialSection)
+    }
 
     var body: some View {
         Group {

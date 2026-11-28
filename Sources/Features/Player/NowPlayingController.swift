@@ -23,7 +23,9 @@ final class NowPlayingController {
     private var chapterTimes: [Double] = []
 
     func bindChapters(audio: AudioPlayerStore? = nil, video: PlaybackStore? = nil, session: SessionStore) {
-        Self.chapterOwner = self
+        #if !os(macOS)
+            Self.chapterOwner = self
+        #endif
         chapterAudio = audio
         chapterVideo = video
         chapterLease = session.lease
@@ -36,7 +38,21 @@ final class NowPlayingController {
 
     private weak var player: AVPlayer?
     private var timeObserver: Any?
+    private var seekableObservation: NSKeyValueObservation?
+    private var isLive = false
     private var artworkTask: Task<Void, Never>?
+    #if os(macOS)
+        private var macActivation: (() -> Void)?
+        private var macPlaybackObservation: NSKeyValueObservation?
+    #endif
+
+    static func makePlayer(item: AVPlayerItem? = nil) -> AVPlayer {
+        #if os(macOS)
+            return MacOwnedPlayer(playerItem: item)
+        #else
+            return AVPlayer(playerItem: item)
+        #endif
+    }
 
     nonisolated static func mediaType(for item: MediaItem) -> MPNowPlayingInfoMediaType {
         item.isAudioPlayable ? .audio : .video
@@ -45,15 +61,67 @@ final class NowPlayingController {
     func start(
         player: AVPlayer,
         item: MediaItem,
+        isLive: Bool = false,
         artworkURL: URL?,
         fallbackArtworkURLs: [URL] = [],
         artworkSession: URLSession = .shared,
         onNextTrack: (() -> Void)? = nil,
         onPreviousTrack: (() -> Void)? = nil
     ) {
+        #if os(macOS)
+            let wasCurrentOwner = Self.activeController === self
+            removeTimeObserver()
+            (self.player as? MacOwnedPlayer)?.willRequestPlayback = nil
+            self.player = player
+            macActivation = { [weak self, weak player] in
+                guard let self, let player else { return }
+                let previous = Self.activeController
+                Self.activeController = self
+                Self.chapterOwner = self
+                if previous !== self {
+                    previous?.player?.pause()
+                    previous?.artworkTask?.cancel()
+                    previous?.removeTimeObserver()
+                }
+                self.publish(player: player, item: item, isLive: isLive, artworkURL: artworkURL, fallbackArtworkURLs: fallbackArtworkURLs, artworkSession: artworkSession, onNextTrack: onNextTrack, onPreviousTrack: onPreviousTrack)
+            }
+            (player as? MacOwnedPlayer)?.willRequestPlayback = { [weak self] in self?.claimMacPlayback() }
+            // AVKit may request playback off the main thread. Observe its request as well.
+            macPlaybackObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self, weak player] _, _ in
+                Task { @MainActor in
+                    guard let self, let player, self.player === player, player.timeControlStatus != .paused else { return }
+                    self.claimMacPlayback()
+                }
+            }
+            if wasCurrentOwner {
+                macActivation?()
+            }
+        #else
+            publish(player: player, item: item, isLive: isLive, artworkURL: artworkURL, fallbackArtworkURLs: fallbackArtworkURLs, artworkSession: artworkSession, onNextTrack: onNextTrack, onPreviousTrack: onPreviousTrack)
+        #endif
+    }
+
+    #if os(macOS)
+        private func claimMacPlayback() {
+            guard Self.activeController !== self else { return }
+            macActivation?()
+        }
+    #endif
+
+    private func publish(
+        player: AVPlayer,
+        item: MediaItem,
+        isLive: Bool,
+        artworkURL: URL?,
+        fallbackArtworkURLs: [URL],
+        artworkSession: URLSession,
+        onNextTrack: (() -> Void)?,
+        onPreviousTrack: (() -> Void)?
+    ) {
         removeTimeObserver()
         Self.activeController = self
         self.player = player
+        self.isLive = isLive
         artworkTask?.cancel()
 
         chapterTimes = PlaybackChapter.seekTargets(for: item).map(\.seconds)
@@ -71,16 +139,23 @@ final class NowPlayingController {
         if let album = item.album {
             info[MPMediaItemPropertyAlbumTitle] = album
         }
-        if let ticks = item.runTimeTicks, ticks > 0 {
+        if !isLive, let ticks = item.runTimeTicks, ticks > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = Double(ticks) / 10_000_000
         }
+        info[MPNowPlayingInfoPropertyIsLiveStream] = isLive
         info[MPNowPlayingInfoPropertyMediaType] = Self.mediaType(for: item).rawValue
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = player.currentTime().seconds.isFinite ? player.currentTime().seconds : 0
         info[MPNowPlayingInfoPropertyPlaybackRate] = player.timeControlStatus == .playing ? Double(player.rate) : 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         loadArtwork(from: [artworkURL].compactMap { $0 } + fallbackArtworkURLs, session: artworkSession)
 
-        configureRemoteCommands(for: player, onNextTrack: onNextTrack, onPreviousTrack: onPreviousTrack)
+        configureRemoteCommands(for: player, isLive: isLive, onNextTrack: onNextTrack, onPreviousTrack: onPreviousTrack)
+        seekableObservation = player.currentItem?.observe(\.seekableTimeRanges, options: [.initial, .new]) { [weak self, weak player] item, _ in
+            Task { @MainActor in
+                guard let self, let player, self.player === player, player.currentItem === item else { return }
+                self.updateElapsed(player.currentTime().seconds, rate: Double(player.rate))
+            }
+        }
 
         let interval = CMTime(seconds: 1, preferredTimescale: 1)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self, weak player] time in
@@ -91,6 +166,12 @@ final class NowPlayingController {
     }
 
     func stop() {
+        #if os(macOS)
+            macPlaybackObservation?.invalidate()
+            macPlaybackObservation = nil
+            macActivation = nil
+            (player as? MacOwnedPlayer)?.willRequestPlayback = nil
+        #endif
         if Self.chapterOwner === self {
             Self.chapterOwner = nil
         }
@@ -113,6 +194,9 @@ final class NowPlayingController {
         center.skipForwardCommand.removeTarget(nil)
         center.skipBackwardCommand.removeTarget(nil)
         center.changePlaybackPositionCommand.removeTarget(nil)
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
+        center.changePlaybackPositionCommand.isEnabled = false
         center.nextTrackCommand.removeTarget(nil)
         center.previousTrackCommand.removeTarget(nil)
         center.nextTrackCommand.isEnabled = false
@@ -120,6 +204,8 @@ final class NowPlayingController {
     }
 
     private func removeTimeObserver() {
+        seekableObservation?.invalidate()
+        seekableObservation = nil
         if let timeObserver {
             player?.removeTimeObserver(timeObserver)
         }
@@ -127,13 +213,26 @@ final class NowPlayingController {
     }
 
     private func updateElapsed(_ seconds: Double, rate: Double) {
-        guard seconds.isFinite, Self.activeController === self else { return }
+        guard Self.activeController === self else { return }
+        let ranges = isLive ? player?.currentItem.map(Self.seekableRanges) ?? [] : []
+        updateSeekCommands(enabled: !isLive || !ranges.isEmpty)
+        guard seconds.isFinite else { return }
         var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
         if !chapterTimes.isEmpty {
             info[MPNowPlayingInfoPropertyChapterNumber] = chapterTimes.lastIndex { $0 <= seconds } ?? 0
         }
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = seconds
-        info[MPNowPlayingInfoPropertyPlaybackRate] = rate
+        if isLive {
+            if let start = ranges.first?.lowerBound, let end = ranges.map(\.upperBound).max() {
+                info[MPMediaItemPropertyPlaybackDuration] = end - start
+                info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = min(max(0, seconds - start), end - start)
+            } else {
+                info[MPMediaItemPropertyPlaybackDuration] = nil
+                info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = 0
+            }
+        } else {
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = seconds
+        }
+        info[MPNowPlayingInfoPropertyPlaybackRate] = player?.timeControlStatus == .playing ? rate : 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
@@ -168,6 +267,7 @@ final class NowPlayingController {
 
     private func configureRemoteCommands(
         for player: AVPlayer,
+        isLive: Bool,
         onNextTrack: (() -> Void)?,
         onPreviousTrack: (() -> Void)?
     ) {
@@ -198,34 +298,26 @@ final class NowPlayingController {
             return .success
         }
 
+        updateSeekCommands(enabled: !isLive || !(player.currentItem.map(Self.seekableRanges) ?? []).isEmpty)
         center.skipForwardCommand.preferredIntervals = [15]
         center.skipForwardCommand.removeTarget(nil)
         center.skipForwardCommand.addTarget { [weak player] event in
             guard let player, let event = event as? MPSkipIntervalCommandEvent else { return .commandFailed }
-            let target = player.currentTime() + CMTime(seconds: event.interval, preferredTimescale: 1)
-            player.seek(to: target)
-            return .success
+            return Self.seek(player, seconds: player.currentTime().seconds + event.interval, isLive: isLive)
         }
 
         center.skipBackwardCommand.preferredIntervals = [15]
         center.skipBackwardCommand.removeTarget(nil)
         center.skipBackwardCommand.addTarget { [weak player] event in
             guard let player, let event = event as? MPSkipIntervalCommandEvent else { return .commandFailed }
-            let target = player.currentTime() - CMTime(seconds: event.interval, preferredTimescale: 1)
-            player.seek(to: target)
-            return .success
+            return Self.seek(player, seconds: player.currentTime().seconds - event.interval, isLive: isLive)
         }
 
         // Lock screen / Control Center scrubber.
         center.changePlaybackPositionCommand.removeTarget(nil)
         center.changePlaybackPositionCommand.addTarget { [weak player] event in
             guard let player, let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            player.seek(
-                to: CMTime(seconds: event.positionTime, preferredTimescale: 600),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            )
-            return .success
+            return Self.seek(player, seconds: event.positionTime, isLive: isLive, relativeToLiveWindow: true)
         }
 
         setNextTrackCommand(onNextTrack)
@@ -233,11 +325,58 @@ final class NowPlayingController {
         center.previousTrackCommand.removeTarget(nil)
         center.previousTrackCommand.isEnabled = onPreviousTrack != nil
         if let onPreviousTrack {
-            center.previousTrackCommand.addTarget { _ in
-                Task { @MainActor in onPreviousTrack() }
+            center.previousTrackCommand.addTarget { [weak self, weak player] _ in
+                Task { @MainActor in
+                    guard let self, let player, Self.activeController === self, self.player === player else { return }
+                    onPreviousTrack()
+                }
                 return .success
             }
         }
+    }
+
+    private func updateSeekCommands(enabled: Bool) {
+        let center = MPRemoteCommandCenter.shared()
+        center.skipForwardCommand.isEnabled = enabled
+        center.skipBackwardCommand.isEnabled = enabled
+        center.changePlaybackPositionCommand.isEnabled = enabled
+    }
+
+    nonisolated static func seekableRanges(_ item: AVPlayerItem) -> [ClosedRange<Double>] {
+        item.seekableTimeRanges.compactMap { value in
+            let range = value.timeRangeValue
+            let start = range.start.seconds
+            let end = range.end.seconds
+            guard start.isFinite, end.isFinite, start < end else { return nil }
+            return start ... end
+        }.sorted { $0.lowerBound < $1.lowerBound }
+    }
+
+    nonisolated static func clampedLiveSeek(_ seconds: Double, to ranges: [ClosedRange<Double>]) -> Double? {
+        guard seconds.isFinite else { return nil }
+        return ranges.map { min(max(seconds, $0.lowerBound), $0.upperBound) }
+            .min { abs($0 - seconds) < abs($1 - seconds) }
+    }
+
+    private nonisolated static func seek(
+        _ player: AVPlayer,
+        seconds: Double,
+        isLive: Bool,
+        relativeToLiveWindow: Bool = false
+    ) -> MPRemoteCommandHandlerStatus {
+        guard let item = player.currentItem, seconds.isFinite else { return .noActionableNowPlayingItem }
+        let target: Double
+        if isLive {
+            let ranges = seekableRanges(item)
+            let origin = relativeToLiveWindow ? ranges.first?.lowerBound ?? 0 : 0
+            guard let clamped = clampedLiveSeek(seconds + origin, to: ranges) else { return .commandFailed }
+            target = clamped
+        } else {
+            let duration = item.duration.seconds
+            target = max(0, duration.isFinite && duration >= 0 ? min(seconds, duration) : seconds)
+        }
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        return .success
     }
 
     /// A late eligibility update from a video window must never replace a newer
@@ -258,3 +397,39 @@ final class NowPlayingController {
         }
     }
 }
+
+#if os(macOS)
+    /// Keeps AVPlayerView controls, keyboard commands and Picture in Picture on the
+    /// same ownership path as the app's audio controls and AVPlayer rate changes.
+    private final nonisolated class MacOwnedPlayer: AVPlayer {
+        @MainActor var willRequestPlayback: (() -> Void)?
+
+        override func play() {
+            requestOwnershipOnMainThread()
+            super.play()
+        }
+
+        override func playImmediately(atRate rate: Float) {
+            if rate != 0 {
+                requestOwnershipOnMainThread()
+            }
+            super.playImmediately(atRate: rate)
+        }
+
+        override var rate: Float {
+            get { super.rate }
+            set {
+                if newValue != 0 {
+                    requestOwnershipOnMainThread()
+                }
+                super.rate = newValue
+            }
+        }
+
+        private func requestOwnershipOnMainThread() {
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { willRequestPlayback?() }
+            }
+        }
+    }
+#endif

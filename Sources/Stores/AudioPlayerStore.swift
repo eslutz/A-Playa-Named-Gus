@@ -198,7 +198,7 @@ final class AudioPlayerStore {
     private let progressWriterToken: UUID
     private var isLocalPlayback = false
     private var playingDownload: OfflineDownloadRecord?
-    private var completedRepeats: [String: OfflineDownloadRecord] = [:]
+    private var completedRepeats: [String: (record: OfflineDownloadRecord, itemToken: UUID)] = [:]
     private let nowPlaying = NowPlayingController()
     private let logger = Logger(category: .playback)
     private let playerFactory: @MainActor () -> AVPlayer
@@ -227,11 +227,13 @@ final class AudioPlayerStore {
     private var mediaSelectionObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
     private var preparationGeneration = 0
+    private var audioSelectionRequest = UUID()
     private var reportContext: PlaybackReportContext?
+    private var reportItemWriterToken: UUID?
     private var lastProgressReportTime: Double = 0
 
     convenience init(session: SessionStore, tracks: [MediaItem], startIndex: Int = 0, request: PlaybackRequest? = nil, continuation: AudioQueueContinuation? = nil, downloads: OfflineDownloadStore? = nil, localOnly: Bool = false, localProgress: OfflinePlaybackProgressStore? = nil, activateAudioSession: @escaping @MainActor (Bool) async throws -> Void = { try await PlaybackAudioSession.activate(video: $0) }) {
-        self.init(session: session, tracks: tracks, startIndex: startIndex, request: request, continuation: continuation, downloads: downloads, localOnly: localOnly, localProgress: localProgress, activateAudioSession: activateAudioSession, playerFactory: { AVPlayer() })
+        self.init(session: session, tracks: tracks, startIndex: startIndex, request: request, continuation: continuation, downloads: downloads, localOnly: localOnly, localProgress: localProgress, activateAudioSession: activateAudioSession, playerFactory: { NowPlayingController.makePlayer() })
     }
 
     init(session: SessionStore, tracks: [MediaItem], startIndex: Int = 0, request: PlaybackRequest? = nil, continuation: AudioQueueContinuation? = nil, downloads: OfflineDownloadStore? = nil, localOnly: Bool = false, localProgress: OfflinePlaybackProgressStore? = nil, activateAudioSession: @escaping @MainActor (Bool) async throws -> Void = { try await PlaybackAudioSession.activate(video: $0) }, playerFactory: @escaping @MainActor () -> AVPlayer) {
@@ -522,39 +524,52 @@ final class AudioPlayerStore {
 
     func selectAudioStream(index: Int?) async {
         guard session.isActive, let track = currentTrack else { return }
+        let requestID = UUID()
+        audioSelectionRequest = requestID
+        let generation = preparationGeneration
+        let lease = session.lease
         var intent = request ?? PlaybackRequest(item: track)
         let requestedMenuSelection = index.map(PlaybackTrackMenuSelection.stream) ?? .automatic
-        let source = track.mediaSources.first(where: { $0.id == selectedMediaSourceID }) ?? track.mediaSources.first
+        let sourceID = selectedMediaSourceID
+        let source = track.mediaSources.first(where: { $0.id == sourceID }) ?? track.mediaSources.first
         let effectiveChanged = audioSelection.audioStreamIndex != index
         guard PlaybackTrackMenuSelection.audio(for: intent, source: source) != requestedMenuSelection || effectiveChanged else { return }
+
         intent.streamSelection.audioStreamIndex = index
         intent.audioTrack = source?.mediaStreams.first { $0.type == .audio && $0.index == index }
-        intent.startPositionTicks = PlaybackTime.ticks(fromSeconds: currentTime)
-        playbackIntent = intent
-        guard effectiveChanged else { return }
-        guard player != nil else { audioSelection.audioStreamIndex = index; return }
-        if !usingTranscoding, let nativeItem = player?.currentItem,
-           let group = try? await nativeItem.asset.loadMediaSelectionGroup(for: .audible)
-        {
-            guard session.isActive, player?.currentItem === nativeItem, !Task.isCancelled else { return }
+        guard effectiveChanged, let nativeItem = player?.currentItem else {
+            playbackIntent = intent
+            if effectiveChanged {
+                audioSelection.audioStreamIndex = index
+            }
+            return
+        }
+
+        let group = usingTranscoding ? nil : try? await nativeItem.asset.loadMediaSelectionGroup(for: .audible)
+        guard !Task.isCancelled, session.isActive, session.lease == lease, preparationGeneration == generation,
+              audioSelectionRequest == requestID, player?.currentItem === nativeItem, selectedMediaSourceID == sourceID else { return }
+        if let group {
             if let index {
                 let candidates = group.options.enumerated().map { MediaSelectionCandidate(position: $0.offset, languageTag: $0.element.extendedLanguageTag) }
-                if let position = PlaybackMediaSelectionMatcher.candidatePosition(forStreamIndex: index, kind: .audio, streams: track.mediaSources.first?.mediaStreams ?? [], candidates: candidates), group.options.indices.contains(position) {
+                if let position = PlaybackMediaSelectionMatcher.candidatePosition(forStreamIndex: index, kind: .audio, streams: source?.mediaStreams ?? [], candidates: candidates), group.options.indices.contains(position) {
                     nativeItem.select(group.options[position], in: group)
+                    playbackIntent = intent
                     audioSelection.audioStreamIndex = index
                     reportContext?.streamSelection = audioSelection
                     return
                 }
             } else {
                 nativeItem.selectMediaOptionAutomatically(in: group)
+                playbackIntent = intent
                 audioSelection.audioStreamIndex = nil
                 reportContext?.streamSelection = audioSelection
                 return
             }
         }
         guard !isLocalPlayback else { return }
-        let startsPlaying = isPlaybackRequested
-        await playCurrentTrack(resume: false, startsPlaying: startsPlaying)
+        intent.startPositionTicks = PlaybackTime.ticks(fromSeconds: currentTime)
+        playbackIntent = intent
+        await playCurrentTrack(resume: false, startsPlaying: isPlaybackRequested)
     }
 
     var mediaSourceOptions: [MediaSource] {
@@ -670,6 +685,8 @@ final class AudioPlayerStore {
         preparationGeneration += 1
         let generation = preparationGeneration
         reportStopped()
+        let originalTrackID = trackID
+        let originalItemWriterToken = localProgress.itemWriterToken(for: trackID, scope: accountScope)
         startupRequestedAt = .now
         didObservePlaying = false
         finishFirstPlayingInterval()
@@ -767,6 +784,9 @@ final class AudioPlayerStore {
                 streamSelection: audioSelection
             )
             reportContext = context
+            reportItemWriterToken = trackID == originalTrackID
+                ? originalItemWriterToken
+                : localProgress.itemWriterToken(for: trackID, scope: accountScope)
             reportContext?.liveStreamID = audioResolution?.resource?.liveStreamID
 
             let checkpointSourceID = playingDownload?.mediaSourceID ?? audioResolution?.mediaSourceID ?? requestedSourceID
@@ -861,14 +881,17 @@ final class AudioPlayerStore {
         }
         preparationGeneration += 1
         let generation = preparationGeneration
+        let completedItemToken = reportItemWriterToken
         reportStopped()
-        if let playingDownload {
+        if let playingDownload, let completedItemToken, let itemID = playingDownload.item.id,
+           canWriteProgress(for: itemID, itemToken: completedItemToken)
+        {
             let neededAgain = playingDownload.item.id.map(queue.hasUpcomingOccurrence(of:)) ?? false
             if queue.repeatMode == .off, !neededAgain, queueContinuation == nil {
                 downloads?.deleteAfterCompletion(playingDownload)
                 completedRepeats.removeValue(forKey: playingDownload.id)
             } else {
-                completedRepeats[playingDownload.id] = playingDownload
+                completedRepeats[playingDownload.id] = (playingDownload, completedItemToken)
             }
         }
         playingDownload = nil
@@ -888,8 +911,10 @@ final class AudioPlayerStore {
     }
 
     private func cleanUpCompletedRepeats() {
-        for record in completedRepeats.values {
-            downloads?.deleteAfterCompletion(record)
+        for completion in completedRepeats.values {
+            if let itemID = completion.record.item.id, canWriteProgress(for: itemID, itemToken: completion.itemToken) {
+                downloads?.deleteAfterCompletion(completion.record)
+            }
         }
         completedRepeats.removeAll()
     }
@@ -1051,34 +1076,59 @@ final class AudioPlayerStore {
         let unavailableTrack: Bool
     }
 
+    private func canWriteProgress(for itemID: String, itemToken: UUID) -> Bool {
+        localProgress.acceptsWriter(itemID: itemID, scope: accountScope, accountToken: progressWriterToken, itemToken: itemToken)
+    }
+
+    private func reportingGate(itemID: String, itemToken: UUID) -> @MainActor () throws -> Void {
+        let progress = localProgress
+        let scope = accountScope
+        let accountToken = progressWriterToken
+        return {
+            guard progress.acceptsWriter(itemID: itemID, scope: scope, accountToken: accountToken, itemToken: itemToken) else {
+                throw CancellationError()
+            }
+        }
+    }
+
     private func reportStart() {
-        guard var context = reportContext, !hasReportedStart else { return }
+        guard var context = reportContext, !hasReportedStart,
+              let itemToken = reportItemWriterToken, canWriteProgress(for: context.itemID, itemToken: itemToken)
+        else { return }
         context.canSeek = !(player?.currentItem?.seekableTimeRanges.isEmpty ?? true)
         reportContext = context
         hasReportedStart = true
         let ticks = PlaybackTime.ticks(fromSeconds: currentTime)
-        localProgress.checkpoint(itemID: context.itemID, positionTicks: ticks, scope: accountScope, writerToken: progressWriterToken, item: currentTrack, mediaSourceID: context.mediaSourceID)
+        localProgress.checkpoint(itemID: context.itemID, positionTicks: ticks, scope: accountScope, writerToken: progressWriterToken, itemToken: itemToken, item: currentTrack, mediaSourceID: context.mediaSourceID)
         if isLocalPlayback {
             return
         }
         let snapshot = context
         let provider = session.mediaProvider
-        session.playbackReports.enqueue(.start, sessionID: context.reportID, onFailure: handleReportFailure) {
+        let gate = reportingGate(itemID: context.itemID, itemToken: itemToken)
+        let readingItemID = currentTrack?.isBookFormat == true ? context.itemID : nil
+        session.playbackReports.enqueue(.start, sessionID: context.reportID, readingItemID: readingItemID, onFailure: handleReportFailure) {
+            try gate()
             try await provider.reportPlaybackStart(context: snapshot, positionTicks: ticks, isPaused: false)
         }
     }
 
     private func reportProgress(force: Bool) {
-        guard session.isActive, hasReportedStart, let context = reportContext, force || currentTime - lastProgressReportTime >= 10 else { return }
+        guard session.isActive, hasReportedStart, let context = reportContext,
+              let itemToken = reportItemWriterToken, canWriteProgress(for: context.itemID, itemToken: itemToken),
+              force || currentTime - lastProgressReportTime >= 10 else { return }
         lastProgressReportTime = currentTime
         let ticks = PlaybackTime.ticks(fromSeconds: currentTime)
         let paused = !isPlaybackRequested
-        localProgress.checkpoint(itemID: context.itemID, positionTicks: ticks, scope: accountScope, writerToken: progressWriterToken, item: currentTrack, mediaSourceID: context.mediaSourceID)
+        localProgress.checkpoint(itemID: context.itemID, positionTicks: ticks, scope: accountScope, writerToken: progressWriterToken, itemToken: itemToken, item: currentTrack, mediaSourceID: context.mediaSourceID)
         if isLocalPlayback {
             return
         }
         let provider = session.mediaProvider
-        session.playbackReports.enqueue(.progress, sessionID: context.reportID, onFailure: handleReportFailure) {
+        let gate = reportingGate(itemID: context.itemID, itemToken: itemToken)
+        let readingItemID = currentTrack?.isBookFormat == true ? context.itemID : nil
+        session.playbackReports.enqueue(.progress, sessionID: context.reportID, readingItemID: readingItemID, onFailure: handleReportFailure) {
+            try gate()
             try await provider.reportPlaybackProgress(context: context, positionTicks: ticks, isPaused: paused)
         }
     }
@@ -1086,6 +1136,8 @@ final class AudioPlayerStore {
     private func reportStopped(failed: Bool = false) {
         let resource = playbackResource
         playbackResource = nil
+        let itemToken = reportItemWriterToken
+        reportItemWriterToken = nil
         guard var context = reportContext, hasReportedStart else {
             reportContext = nil
             if let resource {
@@ -1096,16 +1148,29 @@ final class AudioPlayerStore {
         reportContext = nil
         hasReportedStart = false
         lastProgressReportTime = 0
+        guard let itemToken, canWriteProgress(for: context.itemID, itemToken: itemToken) else {
+            session.playbackReports.abandon(sessionID: context.reportID)
+            if let resource, resource.liveStreamID == nil {
+                let provider = session.mediaProvider
+                Task { await Self.release(resource, provider: provider) }
+            } else if resource != nil {
+                DiagnosticsHub.shared.record(.playbackResourceCleanupUnconfirmed)
+            }
+            return
+        }
         context.isFailed = failed
         let ticks = PlaybackTime.ticks(fromSeconds: currentTime)
-        localProgress.checkpoint(itemID: context.itemID, positionTicks: ticks, scope: accountScope, writerToken: progressWriterToken, item: currentTrack, mediaSourceID: context.mediaSourceID)
+        localProgress.checkpoint(itemID: context.itemID, positionTicks: ticks, scope: accountScope, writerToken: progressWriterToken, itemToken: itemToken, item: currentTrack, mediaSourceID: context.mediaSourceID)
+        localProgress.flush()
         if isLocalPlayback {
             return
         }
         let snapshot = context
         let session = self.session
         let provider = session.mediaProvider
-        session.playbackReports.enqueue(.stop, sessionID: context.reportID, onFailure: handleReportFailure, completion: { reportSucceeded in
+        let gate = reportingGate(itemID: context.itemID, itemToken: itemToken)
+        let readingItemID = currentTrack?.isBookFormat == true ? context.itemID : nil
+        session.playbackReports.enqueue(.stop, sessionID: context.reportID, readingItemID: readingItemID, onFailure: handleReportFailure, completion: { reportSucceeded in
             // Successful Stop owns the live-stream consumer release. Raw Close
             // is reserved for unstarted resources. A lost Stop response may have
             // already released this consumer, so cannot safely trigger raw Close.
@@ -1115,6 +1180,7 @@ final class AudioPlayerStore {
                 DiagnosticsHub.shared.record(.playbackResourceCleanupUnconfirmed)
             }
         }) {
+            try gate()
             try await provider.reportPlaybackStopped(context: snapshot, positionTicks: ticks)
             session.libraryIntelligence.invalidateTasteSignals()
         }

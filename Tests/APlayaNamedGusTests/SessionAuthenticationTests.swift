@@ -7,14 +7,14 @@ import Testing
 @MainActor @Suite("Authenticated transport recovery")
 struct SessionAuthenticationTests {
     enum Activation: CaseIterable, Sendable {
-        case password, quickConnect, restore, savedAccount, handoff
+        case password, quickConnect, restore, savedAccount, pairedWatch
     }
 
     @Test("every activation path recovers a transport 401 without deleting saved account data", arguments: Activation.allCases)
     func activationRecovery(_ activation: Activation) async throws {
         let authentication = AuthenticationResult(accessToken: "fixture-token", user: UserDto(id: "user", name: "Gus"))
         let replies: [AuthenticationReply] = switch activation {
-        case .password, .quickConnect: try [.http(200, JSONEncoder().encode(authentication)), .http(401, Data())]
+        case .password, .quickConnect, .pairedWatch: try [.http(200, JSONEncoder().encode(authentication)), .http(401, Data())]
         default: [.http(401, Data())]
         }
         let fixture = try AuthenticationFixture(replies: replies)
@@ -23,7 +23,7 @@ struct SessionAuthenticationTests {
         case .quickConnect: try await fixture.app.signIn(to: fixture.server, quickConnectSecret: "fixture-secret")
         case .restore: await fixture.app.restoreLastSession()
         case .savedAccount: try await fixture.app.switchToStoredUser(fixture.user)
-        case .handoff: await fixture.app.adoptHandedOffSession(server: fixture.server, user: fixture.user, token: "fixture-token")
+        case .pairedWatch: try await fixture.app.signIn(to: fixture.server, quickConnectSecret: "fixture-secret", expectedUserID: fixture.user.id)
         }
         let session = try #require(fixture.app.currentSession)
         await session.profile.load()
@@ -94,17 +94,58 @@ struct SessionAuthenticationTests {
 
     @Test("a background failure probes the rotated credential without expiring it")
     func backgroundProbeAfterRotation() async throws {
-        let fixture = try AuthenticationFixture(replies: [.http(200, JSONEncoder().encode(UserDto(id: "user", name: "Gus")))])
+        let profile = UserDto(id: "user", name: "Gus")
+        let auth = AuthenticationResult(accessToken: "replacement", user: profile)
+        let fixture = try AuthenticationFixture(replies: [
+            .http(200, JSONEncoder().encode(auth)), .http(200, JSONEncoder().encode(profile)),
+        ])
         await fixture.app.restoreLastSession()
-        await fixture.app.adoptHandedOffSession(server: fixture.server, user: fixture.user, token: "replacement")
+        try await fixture.app.signIn(to: fixture.server, quickConnectSecret: "fixture-secret")
         let replacement = try #require(fixture.app.currentSession)
         await fixture.app.verifyAuthentication(for: replacement.references.scope)
         #expect(fixture.app.currentSession === replacement)
         #expect(fixture.app.reauthentication == nil)
     }
+
+    @Test("paired Quick Connect preserves the previous account if Jellyfin approves a different user")
+    func quickConnectRejectsUnexpectedAccount() async throws {
+        let auth = AuthenticationResult(accessToken: "unrelated", user: UserDto(id: "someone-else", name: "Other"))
+        let fixture = try AuthenticationFixture(replies: [.http(200, JSONEncoder().encode(auth))])
+        await fixture.app.restoreLastSession()
+        let previous = try #require(fixture.app.currentSession)
+        await #expect(throws: AppModel.ConnectError.self) {
+            try await fixture.app.signIn(to: fixture.server, quickConnectSecret: "fixture-secret", expectedUserID: fixture.user.id)
+        }
+        #expect(fixture.app.currentSession === previous)
+        #expect(fixture.app.users == [fixture.user])
+    }
+
+    @Test("the local account retires and Jellyfin receives one authenticated logout request", arguments: [true, false])
+    func serverSignOut(confirmed: Bool) async throws {
+        let reply: AuthenticationReply = confirmed ? .http(204, Data()) : .failure(.notConnectedToInternet)
+        let fixture = try AuthenticationFixture(replies: [reply])
+        await fixture.app.restoreLastSession()
+        await fixture.app.signOut()
+
+        #expect(fixture.app.currentSession == nil)
+        #expect(!fixture.app.hasStoredToken(for: fixture.user))
+        for _ in 0 ..< 200 {
+            if !fixture.state.requests.isEmpty, confirmed || fixture.app.signOutNotice != nil {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        let request = try #require(fixture.state.requests.first)
+        #expect(fixture.state.requests.count == 1)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/Sessions/Logout")
+        #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("fixture-token") == true)
+        #expect((fixture.app.signOutNotice == nil) == confirmed)
+    }
 }
 
-private enum AuthenticationReply: Sendable {
+enum AuthenticationReply: Sendable {
     case http(Int, Data)
     case failure(URLError.Code)
 }
@@ -123,11 +164,7 @@ private final class AuthenticationFixture {
     init(replies: [AuthenticationReply]) throws {
         let responseState = AuthenticationResponseState(replies: replies)
         state = responseState
-        let id = UUID().uuidString
-        AuthenticationURLProtocol.states.withLock { $0[id] = responseState }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [AuthenticationURLProtocol.self]
-        configuration.httpAdditionalHeaders = [AuthenticationURLProtocol.header: id]
+        let configuration = AuthenticationURLProtocol.configuration(for: responseState)
         server = try ServerConnection(id: "server", name: "Server", url: #require(URL(string: "https://authentication.example.invalid")))
         user = StoredUser(id: "user", name: "Gus", serverID: "server")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -142,7 +179,7 @@ private final class AuthenticationFixture {
         deletionCounter = counter
         app = AppModel(
             serverStore: store, tokenStore: tokens, userDefaults: defaults,
-            accountCleanup: .init(clearSearchIndex: { _, _ in }, clearTopShelf: {}, clearBookState: { _ in counter.count += 1 }, clearDownloads: { _ in counter.count += 1 }, clearWatchCredential: { _, _ in }),
+            accountCleanup: .init(clearSearchIndex: { _, _ in }, clearTopShelf: {}, clearBookState: { _ in counter.count += 1 }, clearDownloads: { _ in counter.count += 1 }, cancelWatchApproval: { _, _ in }),
             clientFactory: { url, token, delegate in
                 JellyfinClient(configuration: .init(url: url, accessToken: token, client: "GusTests", deviceName: "Tests", deviceID: "device", version: "1"), delegate: delegate, sessionConfiguration: configuration)
             }
@@ -182,11 +219,20 @@ private final class AuthenticationTokenStore: TokenStore {
     }
 }
 
-private final class AuthenticationURLProtocol: URLProtocol {
+final class AuthenticationURLProtocol: URLProtocol {
     static let header = "X-Gus-Authentication-Fixture"
     static let states = OSAllocatedUnfairLock(initialState: [String: AuthenticationResponseState]())
+    static func configuration(for state: AuthenticationResponseState) -> URLSessionConfiguration {
+        let id = UUID().uuidString
+        states.withLock { $0[id] = state }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Self.self]
+        configuration.httpAdditionalHeaders = [header: id]
+        return configuration
+    }
+
     override class func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "authentication.example.invalid"
+        true
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -212,12 +258,16 @@ private final class AuthenticationURLProtocol: URLProtocol {
     }
 }
 
-private final class AuthenticationResponseState: @unchecked Sendable {
+final class AuthenticationResponseState: @unchecked Sendable {
     private let lock = NSLock()
     private var replies: [AuthenticationReply]
     private var recorded: [URLRequest] = []
     init(replies: [AuthenticationReply]) {
         self.replies = replies
+    }
+
+    func append(_ reply: AuthenticationReply) {
+        lock.withLock { replies.append(reply) }
     }
 
     var requests: [URLRequest] {

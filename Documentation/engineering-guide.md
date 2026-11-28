@@ -62,14 +62,13 @@ State objects are `@Observable @MainActor` classes (Observation framework — no
 
 ### Swift concurrency boundaries
 
-The app uses complete concurrency checking. Watch, Top Shelf, tvOS and visionOS use
-Swift 6 language mode; iOS and macOS remain in Swift 5 mode pending the boundaries
-below. Configuration alone does not prove a warning-free build.
+The main app uses Swift 6 language mode for each SDK. Watch, Top Shelf and
+the extension targets retain their own existing language settings, and complete
+concurrency checking remains enabled.
 
-- Readium's asynchronous asset retrieval, publication opening and navigation APIs
-  use non-Sendable objects in the MainActor reader model. Resolve upstream isolation
-  or introduce a reviewed confined service before migrating the iOS target; an
-  unchecked conformance alone is not proof of safety.
+- The iOS EPUB loader opens publications through an `@concurrent` function
+  and transfers ownership of the resulting publication with `sending`.
+  The reader model and navigator use that publication on the main actor.
 - SwiftUI's `DeclaredAgeRangeAction` has an unannotated asynchronous boundary on
   iOS/macOS. Each session serializes requests across Settings and post-sign-in
   presentation. The effective rating gate combines manual preferences and the

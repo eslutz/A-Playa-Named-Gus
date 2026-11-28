@@ -44,18 +44,6 @@ enum AboutCardMetrics {
     }
 }
 
-enum VisionEnvironmentControlPlacement: Equatable {
-    case leadingSceneOrnament
-}
-
-enum VisionSidebarLayout {
-    static let environmentControlPlacement: VisionEnvironmentControlPlacement = .leadingSceneOrnament
-    static let environmentControlSystemImage = "mountain.2"
-    static let environmentControlTopPadding: CGFloat = 116
-    static let environmentControlTrailingPadding: CGFloat = 116
-    static let environmentControlDiameter: CGFloat = 56
-}
-
 /// Portraits must remain legible at television viewing distance.
 enum CastCardMetrics {
     #if os(tvOS)

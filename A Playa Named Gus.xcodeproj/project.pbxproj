@@ -4659,6 +4659,9 @@
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				"SWIFT_VERSION[sdk=appletvos*]" = 6.0;
 				"SWIFT_VERSION[sdk=appletvsimulator*]" = 6.0;
+				"SWIFT_VERSION[sdk=iphoneos*]" = 6.0;
+				"SWIFT_VERSION[sdk=iphonesimulator*]" = 6.0;
+				"SWIFT_VERSION[sdk=macosx*]" = 6.0;
 				"SWIFT_VERSION[sdk=xros*]" = 6.0;
 				"SWIFT_VERSION[sdk=xrsimulator*]" = 6.0;
 			};
@@ -4678,6 +4681,9 @@
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				"SWIFT_VERSION[sdk=appletvos*]" = 6.0;
 				"SWIFT_VERSION[sdk=appletvsimulator*]" = 6.0;
+				"SWIFT_VERSION[sdk=iphoneos*]" = 6.0;
+				"SWIFT_VERSION[sdk=iphonesimulator*]" = 6.0;
+				"SWIFT_VERSION[sdk=macosx*]" = 6.0;
 				"SWIFT_VERSION[sdk=xros*]" = 6.0;
 				"SWIFT_VERSION[sdk=xrsimulator*]" = 6.0;
 			};

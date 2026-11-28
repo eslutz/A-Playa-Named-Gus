@@ -53,10 +53,45 @@ struct PlaybackActionTests {
         #expect(PlayerWindowRef(other) != PlayerWindowRef(normal))
         other = restart; other.localOnly = true
         #expect(PlayerWindowRef(other) != PlayerWindowRef(normal))
-        let restored = try JSONDecoder().decode(PlayerWindowRef.self, from: JSONEncoder().encode(PlayerWindowRef(first)))
-        #expect(restored.fallback.resolvedPlaybackRequest.start == .automatic)
-        #expect(restored.fallback.playlistEntryID == nil)
-        #expect(restored.fallback.playlistFromBeginning == nil)
+        first.playbackRequest = PlaybackRequest(item: first.item, streamSelection: .init(mediaSourceID: "cut"))
+        let encoded = try JSONEncoder().encode(PlayerWindowRef(first))
+        let restored = try JSONDecoder().decode(PlayerWindowRef.self, from: encoded)
+        #expect(restored.itemID == "movie")
+        #expect(restored.mediaSourceID == "cut")
+        #expect(restored.playlistID == playlist)
+        #expect(restored.serverID == "server")
+        #expect(restored.userID == "user")
+        let fields = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(Set(fields.keys) == ["itemID", "mediaSourceID", "playlistID", "serverID", "userID", "localOnly"])
+
+        struct LegacyWindow: Encodable { let fallback: ItemRef }
+        let legacy = try JSONEncoder().encode(LegacyWindow(fallback: first))
+        let migrated = try JSONDecoder().decode(PlayerWindowRef.self, from: legacy)
+        #expect(migrated == restored)
+        #expect(migrated.mediaSourceID == "cut")
+    }
+
+    @MainActor @Test func directPlaybackCommandActivatesRestoredWindow() {
+        let requests = PlayerWindowRequests()
+        let ref = ItemRef(item: MediaItem(id: "movie", type: .movie), serverID: "server", userID: "user")
+        let credential = SessionCredential(providerKind: .jellyfin, serverID: "server", userID: "user")
+        let initialLease = SessionLease(credential: credential)
+        let restored = PlayerWindowRef(ref)
+        requests.activate(restored)
+        #expect(requests.matchingRequest(for: restored, lease: initialLease) == nil)
+
+        #expect(requests.request(ref, lease: initialLease) == restored)
+        let command = requests.matchingRequest(for: restored, lease: initialLease)?.id
+        #expect(command != nil)
+        _ = requests.request(ref, lease: initialLease)
+        #expect(requests.matchingRequest(for: restored, lease: initialLease)?.id == command)
+
+        let replacementLease = SessionLease(credential: credential)
+        #expect(requests.matchingRequest(for: restored, lease: replacementLease) == nil)
+        requests.discardStaleRequest(for: restored, retaining: replacementLease)
+        #expect(requests.requests[restored] == nil)
+        _ = requests.request(ref, lease: replacementLease)
+        #expect(requests.matchingRequest(for: restored, lease: replacementLease)?.id != nil)
     }
 
     @Test func restartWindowIntentRoundTripsAndIsNotEqualToResume() throws {

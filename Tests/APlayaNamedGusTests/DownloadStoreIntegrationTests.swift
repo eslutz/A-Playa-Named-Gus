@@ -93,6 +93,100 @@ struct DownloadStoreIntegrationTests {
         #expect(keeper.records(serverID: "s", userID: "u").count == 32)
     }
 
+    @Test("account quota reserves concurrently, survives new handles, and releases paused or deleted work")
+    func quotaReservationsFollowAccount() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = OfflineDownloadFileStore(directory: directory)
+        func transfer(_ id: String, user: String = "u") -> OfflineDownloadRecord {
+            files.prepareDownloadRecord(
+                item: MediaItem(id: id), serverID: "s", userID: user, fileExtension: "mp3", status: .queued, progress: 0
+            )
+        }
+
+        let complete = OfflineDownloadRecord(id: "s:u:complete", item: MediaItem(id: "complete"), filePath: "", byteCount: 50, serverID: "s", userID: "u", downloadedAt: .now)
+        try files.persist(complete)
+        let first = transfer("first")
+        let second = transfer("second")
+        let contenders = [first, second]
+        let reserved = await withTaskGroup(of: OfflineDownloadRecord?.self, returning: [OfflineDownloadRecord].self) { group in
+            for var candidate in contenders {
+                candidate.status = .downloading(0)
+                let proposed = candidate
+                group.addTask {
+                    let reopened = OfflineDownloadFileStore(directory: directory)
+                    return try? reopened.reserveStorage(for: proposed, estimatedBytes: 30, accountStorageLimit: 100)
+                }
+            }
+            var reservations: [OfflineDownloadRecord] = []
+            for await record in group {
+                if let record {
+                    reservations.append(record)
+                }
+            }
+            return reservations
+        }
+        #expect(reserved.count == 1)
+        var winner = try #require(reserved.first)
+        #expect(winner.reservedStorageBytes == 30)
+
+        var unknown = transfer("unknown")
+        unknown.status = .downloading(0)
+        let unknownReservation = try files.reserveStorage(for: unknown, estimatedBytes: 0, accountStorageLimit: 100)
+        let remainder = try #require(unknownReservation)
+        #expect(remainder.reservedStorageBytes == 20)
+
+        var otherAccount = transfer("other", user: "other")
+        otherAccount.status = .downloading(0)
+        #expect(try files.reserveStorage(for: otherAccount, estimatedBytes: 100, accountStorageLimit: 100)?.reservedStorageBytes == 100)
+
+        winner.status = .paused
+        winner.reservedStorageBytes = nil
+        try files.persist(winner)
+        let reopened = OfflineDownloadFileStore(directory: directory)
+        let loser = try #require(contenders.first(where: { $0.id != winner.id }))
+        var resumedWinner = winner
+        resumedWinner.status = .downloading(0)
+        #expect(try reopened.reserveStorage(for: resumedWinner, estimatedBytes: 30, accountStorageLimit: 100)?.reservedStorageBytes == 30)
+        var retry = loser
+        retry.status = .downloading(0)
+        #expect(throws: (any Error).self) {
+            try reopened.reserveStorage(for: retry, estimatedBytes: 1, accountStorageLimit: 100)
+        }
+        try files.delete(remainder)
+        #expect(try reopened.reserveStorage(for: retry, estimatedBytes: 20, accountStorageLimit: 100)?.reservedStorageBytes == 20)
+    }
+
+    @Test("finalization uses actual size and never spends another transfer’s reservation")
+    func finalizationChecksActualQuota() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = OfflineDownloadFileStore(directory: directory)
+        func transfer(_ id: String, bytes: Int64) throws -> OfflineDownloadRecord {
+            var record = files.prepareDownloadRecord(
+                item: MediaItem(id: id), serverID: "s", userID: "u", fileExtension: "mp3", status: .queued, progress: 0
+            )
+            record.status = .downloading(0)
+            let reserved = try files.reserveStorage(for: record, estimatedBytes: bytes, accountStorageLimit: 100)
+            return try #require(reserved)
+        }
+        let candidate = try transfer("candidate", bytes: 30)
+        let pending = try transfer("pending", bytes: 60)
+        let staged = directory.appendingPathComponent("staged.mp3")
+        try Data(repeating: 1, count: 50).write(to: staged)
+
+        #expect(throws: (any Error).self) {
+            try files.finalizeDownloadedFile(staged, expected: candidate, ownership: DownloadCompletionOwnership(), accountStorageLimit: 100)
+        }
+        #expect(FileManager.default.fileExists(atPath: staged.path))
+        #expect(files.record(forRecordID: candidate.id)?.status.isActive == true)
+        try files.delete(pending)
+        let finalized = try files.finalizeDownloadedFile(staged, expected: candidate, ownership: DownloadCompletionOwnership(), accountStorageLimit: 100)
+        let completed = try #require(finalized)
+        #expect(completed.byteCount == 50)
+        #expect(completed.reservedStorageBytes == nil)
+    }
+
     @Test("unknown existing source remains usable automatically but cannot satisfy explicit source intent")
     func explicitOfflineSourceIdentity() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

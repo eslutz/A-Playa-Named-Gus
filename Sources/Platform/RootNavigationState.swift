@@ -595,11 +595,31 @@ final class RootNavigationState {
         }
     }
 
+    func reconcileSidebarSelection(sectionIDs: [String], librariesLoaded: Bool) {
+        guard librariesLoaded, selectedSectionID != Self.searchID,
+              !sectionIDs.contains(selectedSectionID) else { return }
+        paths.removeValue(forKey: selectedSectionID)
+        selectSection(sectionIDs.first ?? NavigationSectionPreference.homeID)
+    }
+
+    func pushExternalDetail(_ item: MediaItem) {
+        if selectedSectionID == Self.moreID {
+            selectSection(NavigationSectionPreference.homeID)
+        }
+        paths[selectedSectionID, default: []].append(.item(.init(item: item)))
+    }
+
     func adopt(_ route: AppRoute) {
         switch route {
         case .home: selectSection(NavigationSectionPreference.homeID)
         case .libraries: selectSection(NavigationSectionPreference.librariesID)
         case .downloaded: selectSection(NavigationSectionPreference.downloadedID)
+        case .channelGuide:
+            let section = NavigationSectionPreference.librariesID
+            selectSection(section)
+            if paths[section]?.last != .channelGuide {
+                paths[section, default: []].append(.channelGuide)
+            }
         case .settings: selectSection(NavigationSectionPreference.settingsID)
         case .search:
             selectSection(Self.searchID)

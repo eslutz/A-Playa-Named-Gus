@@ -116,6 +116,7 @@ struct DiscoverBrowseView: View {
             searchPresented = true
             searchFocused = true
         }
+        .submitScope()
         .onSubmit(of: .search) {
             guard hasSearchAccess else { return }
             if session.intelligenceAccess.usesNaturalSearch {
