@@ -39,6 +39,7 @@ struct GusApp: App {
     private let launchRouteURL: URL?
 
     #if os(macOS)
+        static let browsingWindowID = "Gus.Browser"
         @State private var macSignOut = MacSignOutRequest()
     #endif
 
@@ -110,19 +111,21 @@ struct GusApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            browsingScene
-        }
         #if os(macOS)
-        .defaultSize(width: 1100, height: 760)
-        .windowResizability(.contentMinSize)
-        #elseif os(visionOS)
-        .defaultSize(width: 1200, height: 820)
-        #endif
-        #if os(macOS)
-        .commands { GusCommands(appModel: appModel, signOutRequest: macSignOut) }
+            Window("Gus", id: Self.browsingWindowID) {
+                browsingScene
+            }
+            .defaultSize(width: 1100, height: 760)
+            .windowResizability(.contentMinSize)
+            .commands { GusCommands(appModel: appModel, signOutRequest: macSignOut) }
         #else
-        .gusCommands(appModel: appModel)
+            WindowGroup {
+                browsingScene
+            }
+            #if os(visionOS)
+            .defaultSize(width: 1200, height: 820)
+            #endif
+            .gusCommands(appModel: appModel)
         #endif
 
         #if os(macOS)

@@ -1459,11 +1459,22 @@
             ]
             app.launch()
             defer { app.terminate() }
-            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Fixture Printed Book")).firstMatch
-            XCTAssertTrue(book.waitForExistence(timeout: 25))
-            book.tap()
-            let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue Reading"])).firstMatch
+            let books = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Fixture Printed Book"))
+            XCTAssertTrue(books.firstMatch.waitForExistence(timeout: 25))
+            // Move Home's rail above its tab bar before entering detail. The
+            // assertion below never scrolls the destination.
+            func visibleBook() -> XCUIElement? {
+                books.allElementsBoundByIndex.first { book in
+                    book.isHittable && book.frame.midY < app.frame.maxY - 90
+                }
+            }
+            for _ in 0 ..< 5 where visibleBook() == nil {
+                app.swipeUp()
+            }
+            try XCTUnwrap(visibleBook()).tap()
+            let read = app.buttons["Detail.read"].firstMatch
             XCTAssertTrue(read.waitForExistence(timeout: 15))
+            XCTAssertTrue(["Read", "Continue Reading"].contains(read.label))
             XCTAssertTrue(read.isHittable)
             read.tap()
             XCTAssertTrue(app.buttons["BookReader.settings"].waitForExistence(timeout: 25))

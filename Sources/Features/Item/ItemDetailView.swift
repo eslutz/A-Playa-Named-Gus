@@ -57,6 +57,7 @@ struct ItemDetailView: View {
                     guard session.isActive, ContentRatingGate.admitsStored(store.item) else { return }
                     playerItem = ItemRef(item: store.item)
                 }
+                .accessibilityIdentifier("Detail.read")
                 .padding(.horizontal)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)

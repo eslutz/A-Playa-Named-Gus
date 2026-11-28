@@ -465,6 +465,10 @@ private struct PlaybackHelpButton: View {
 }
 
 private struct DownloadsSettingsSection: View {
+    #if os(macOS)
+        @Environment(\.openWindow) private var openWindow
+        @Environment(AppNavigationModel.self) private var navigation
+    #endif
     let byteCount: Int64
     let isUnavailable: Bool
 
@@ -474,9 +478,18 @@ private struct DownloadsSettingsSection: View {
 
     var body: some View {
         Section {
-            NavigationLink(value: GusRoute.screen(.downloads)) {
-                LabeledContent("Downloaded Media", value: formattedByteCount)
-            }
+            #if os(macOS)
+                Button {
+                    navigation.open(.downloaded)
+                    openWindow(id: GusApp.browsingWindowID)
+                } label: {
+                    LabeledContent("Downloaded Media", value: formattedByteCount)
+                }
+            #else
+                NavigationLink(value: GusRoute.screen(.downloads)) {
+                    LabeledContent("Downloaded Media", value: formattedByteCount)
+                }
+            #endif
         } header: {
             Text("Downloads")
         } footer: {
