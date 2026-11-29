@@ -185,7 +185,7 @@ struct BrowseRefinementTests {
         provider.liveTVAvailabilityHandler = { .enabled }
         provider.liveTVChannelsHandler = { _, _ in .init(items: [.init(id: "channel", name: "Channel", type: .liveChannel)], totalRecordCount: 1) }
         provider.liveTVTimersHandler = { throw GusError.offline }
-        let store = try LiveTVStore(session: session(provider))
+        let store = try LiveTVStore(session: session(provider), contentPolicy: { .init(manual: .off, hideUnrated: false) })
         await store.load()
         #expect(store.state == .loaded)
         #expect(store.channels.map(\.id) == ["channel"])
@@ -201,7 +201,7 @@ struct BrowseRefinementTests {
     func liveTVCapabilityFailure() async throws {
         let provider = FakeMediaProviderSession(capabilities: .init())
         provider.liveTVAvailabilityHandler = { throw GusError.offline }
-        let store = try LiveTVStore(session: session(provider))
+        let store = try LiveTVStore(session: session(provider), contentPolicy: { .init(manual: .off, hideUnrated: false) })
         await store.load()
         guard case .failed = store.state else { Issue.record("Capability failure was collapsed"); return }
         #expect(store.availability == nil)
@@ -216,7 +216,7 @@ struct BrowseRefinementTests {
             offsets.append(offset)
             return .init(items: (offset ..< min(offset + size, 201)).map { .init(id: "channel-\($0)", type: .liveChannel) }, totalRecordCount: 201)
         }
-        let store = try LiveTVStore(session: session(provider))
+        let store = try LiveTVStore(session: session(provider), contentPolicy: { .init(manual: .off, hideUnrated: false) })
         await store.load()
         #expect(offsets == [0, 200])
         #expect(store.channels.count == 201)
@@ -329,9 +329,10 @@ struct BrowseRefinementTests {
                 .init(id: "video", name: "Cafe", type: .movie),
                 .init(id: "different", name: "Cafeteria", type: .audio),
             ]
-            #expect(SiriMediaHandler.matches(items, title: "CAFE", artist: nil, identifier: nil, types: [.audio]).compactMap(\.id) == ["one", "two"])
-            #expect(SiriMediaHandler.matches(items, title: "Cafe", artist: "second", identifier: nil, types: [.audio]).compactMap(\.id) == ["two"])
-            #expect(SiriMediaHandler.matches(items, title: "Cafe", artist: nil, identifier: "one", types: [.audio]).compactMap(\.id) == ["one"])
+            #expect(SiriMediaHandler.matches(items, title: "CAFE", artist: nil, identifier: nil, types: [.audio], policy: .init(manual: .off, hideUnrated: false)).compactMap(\.id) == ["one", "two"])
+            #expect(SiriMediaHandler.matches(items, title: "Cafe", artist: "second", identifier: nil, types: [.audio], policy: .init(manual: .off, hideUnrated: false)).compactMap(\.id) == ["two"])
+            #expect(SiriMediaHandler.matches(items, title: "Cafe", artist: nil, identifier: "one", types: [.audio], policy: .init(manual: .off, hideUnrated: false)).compactMap(\.id) == ["one"])
+            #expect(SiriMediaHandler.matches(items, title: "Cafe", artist: nil, identifier: "one", types: [.audio], policy: .init(manual: .off, hideUnrated: false, awaitingRequiredRange: true)).isEmpty)
         }
     #endif
 
@@ -389,7 +390,7 @@ struct BrowseRefinementTests {
             provider.liveTVAvailabilityHandler = { availability }
             var channelLoads = 0
             provider.liveTVChannelsHandler = { _, _ in channelLoads += 1; return .init(items: [], totalRecordCount: 0) }
-            let store = try LiveTVStore(session: session(provider))
+            let store = try LiveTVStore(session: session(provider), contentPolicy: { .init(manual: .off, hideUnrated: false) })
             await store.load()
             #expect(store.availability == availability)
             #expect(store.state == .loaded)
@@ -404,7 +405,7 @@ struct BrowseRefinementTests {
         var canceled = false
         provider.liveTVTimersHandler = { canceled ? [] : [.init(id: "timer", name: "Show", channelName: nil, startDate: nil)] }
         provider.cancelLiveTVTimerHandler = { _ in canceled = true }
-        let store = try LiveTVStore(session: session(provider))
+        let store = try LiveTVStore(session: session(provider), contentPolicy: { .init(manual: .off, hideUnrated: false) })
         await store.load()
         await store.cancelTimer(id: "timer")
         #expect(store.timers.isEmpty)
@@ -418,7 +419,7 @@ struct BrowseRefinementTests {
         provider.liveTVTimersHandler = { [.init(id: "timer", name: "Show", channelName: nil, startDate: nil)] }
         var writes = 0
         provider.cancelLiveTVTimerHandler = { _ in writes += 1; throw GusError.timeout }
-        let store = try LiveTVStore(session: session(provider))
+        let store = try LiveTVStore(session: session(provider), contentPolicy: { .init(manual: .off, hideUnrated: false) })
         await store.load()
         await store.cancelTimer(id: "timer")
         await store.cancelTimer(id: "timer")
