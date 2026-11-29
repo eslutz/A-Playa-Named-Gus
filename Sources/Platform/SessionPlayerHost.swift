@@ -83,16 +83,8 @@ extension View {
         #endif
     }
 
-    @ViewBuilder func gusAudioHost(coordinator: AudioPlaybackCoordinator, enabled: Bool = true) -> some View {
-        #if os(macOS)
-            sheet(isPresented: audioPresentation(coordinator, enabled: enabled)) {
-                SessionAudioPlayer()
-                    // GeometryReader has no intrinsic height for AppKit sheet sizing.
-                    .frame(minWidth: 640, idealWidth: 720, minHeight: 420, idealHeight: 520)
-            }
-        #else
-            fullScreenCover(isPresented: audioPresentation(coordinator, enabled: enabled)) { SessionAudioPlayer() }
-        #endif
+    func gusAudioHost(coordinator: AudioPlaybackCoordinator, enabled: Bool = true) -> some View {
+        modifier(SessionAudioHost(coordinator: coordinator, enabled: enabled))
     }
 
     @ViewBuilder func gusNowPlaying(coordinator: AudioPlaybackCoordinator, usesTabAccessory: Bool = true, enabled: Bool = true) -> some View {
@@ -127,14 +119,29 @@ extension View {
     }
 }
 
-@MainActor private func audioPresentation(_ coordinator: AudioPlaybackCoordinator, enabled: Bool) -> Binding<Bool> {
-    Binding(get: { enabled && coordinator.isPresented }, set: { isPresented in
-        if isPresented {
-            coordinator.isPresented = true
-        } else {
-            coordinator.close()
-        }
-    })
+private struct SessionAudioHost: ViewModifier {
+    @Environment(AppNavigationModel.self) private var navigation
+    let coordinator: AudioPlaybackCoordinator
+    let enabled: Bool
+
+    private var presentation: Binding<Bool> {
+        Binding(get: { enabled && coordinator.isPresented(in: navigation.sceneID) }, set: { isPresented in
+            if !isPresented, enabled, coordinator.isPresented(in: navigation.sceneID) {
+                coordinator.close()
+            }
+        })
+    }
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+            content.sheet(isPresented: presentation) {
+                SessionAudioPlayer()
+                    .frame(minWidth: 640, idealWidth: 720, minHeight: 420, idealHeight: 520)
+            }
+        #else
+            content.fullScreenCover(isPresented: presentation) { SessionAudioPlayer() }
+        #endif
+    }
 }
 
 #if !os(macOS)
@@ -150,10 +157,17 @@ extension View {
 #endif
 
 private struct SessionAudioPlayer: View {
+    @Environment(AppNavigationModel.self) private var navigation
     @Environment(AudioPlaybackCoordinator.self) private var audio
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var widthClass
     #endif
+    private func close() {
+        if audio.isPresented(in: navigation.sceneID) {
+            audio.close()
+        }
+    }
+
     var body: some View {
         #if os(tvOS)
             Group {
@@ -176,7 +190,7 @@ private struct SessionAudioPlayer: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        GusCloseButton { audio.close() }
+                        GusCloseButton { close() }
                             .accessibilityIdentifier("AudioPlayer.close")
                     }
                     #if os(iOS)
@@ -192,20 +206,21 @@ private struct SessionAudioPlayer: View {
                         ToolbarItem { Button("Stop", systemImage: "stop.fill") { audio.stop() } }
                     #endif
                 }
-                .accessibilityAction(.escape) { audio.close() }
+                .accessibilityAction(.escape) { close() }
             }
             .background {
                 Rectangle().fill(.background).ignoresSafeArea()
             }
             .gusTVCanvas()
             #if os(tvOS)
-                .onExitCommand { audio.close() }
+                .onExitCommand { close() }
             #endif
         #endif
     }
 }
 
 private struct NowPlayingReturnView: View {
+    @Environment(AppNavigationModel.self) private var navigation
     @Environment(SessionStore.self) private var session
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var widthClass
@@ -214,7 +229,7 @@ private struct NowPlayingReturnView: View {
     let store: AudioPlayerStore
     var body: some View {
         HStack {
-            Button { coordinator.reopen() } label: {
+            Button { coordinator.reopen(in: navigation.sceneID) } label: {
                 returnLabel
             }
             .gusPhonePlainButtonStyle()
@@ -271,6 +286,7 @@ private struct NowPlayingReturnView: View {
 
 /// Feature bindings express an intent; the session host owns the actual presentation.
 struct SessionPlayerRequest: ViewModifier {
+    @Environment(AppNavigationModel.self) private var appNavigation
     @Environment(RootNavigationState.self) private var navigation
     @Environment(AudioPlaybackCoordinator.self) private var audio
     @Environment(SessionStore.self) private var session
@@ -283,7 +299,7 @@ struct SessionPlayerRequest: ViewModifier {
             guard ref.serverID == nil || ref.serverID == session.server.id,
                   ref.userID == nil || ref.userID == session.user.id else { item = nil; return }
             if ref.item.isAudioPlayable, ContentRatingGate.admitsStored(ref.item) {
-                audio.play(tracks: [ref.item], localOnly: ref.localOnly == true, request: ref.resolvedPlaybackRequest, session: session, downloads: downloads)
+                audio.play(tracks: [ref.item], localOnly: ref.localOnly == true, request: ref.resolvedPlaybackRequest, session: session, downloads: downloads, presentationSceneID: appNavigation.sceneID)
             } else {
                 audio.stop()
                 navigation.playerItem = ref
@@ -295,12 +311,13 @@ struct SessionPlayerRequest: ViewModifier {
 
 #if os(iOS)
     private struct IOSNowPlaying: ViewModifier {
+        @Environment(AppNavigationModel.self) private var navigation
         @Environment(\.horizontalSizeClass) private var widthClass
         let coordinator: AudioPlaybackCoordinator
         let usesTabAccessory: Bool
         let enabled: Bool
         private var isVisible: Bool {
-            enabled && coordinator.store != nil && !coordinator.isPresented
+            enabled && coordinator.store != nil && !coordinator.isPresented(in: navigation.sceneID)
         }
 
         func body(content: Content) -> some View {

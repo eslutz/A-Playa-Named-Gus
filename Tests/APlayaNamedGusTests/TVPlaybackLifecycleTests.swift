@@ -29,6 +29,23 @@ struct TVPlaybackLifecycleTests {
         return (store, provider)
     }
 
+    #if os(tvOS)
+        @Test("Channel buttons follow the eligible lineup in either direction")
+        func adjacentLiveChannelNavigation() {
+            let first = MediaItem(id: "first", officialRating: "TV-G", type: .liveChannel)
+            let restricted = MediaItem(id: "restricted", officialRating: "TV-MA", type: .liveChannel)
+            let unrelated = MediaItem(id: "movie", officialRating: "TV-G", type: .movie)
+            let last = MediaItem(id: "last", officialRating: "TV-G", type: .liveChannel)
+            let channels = [first, restricted, unrelated, first, last]
+            let policy = ContentRatingGate.Policy(manual: .general, hideUnrated: true)
+
+            #expect(TVLiveChannelNavigation.adjacentChannel(to: "first", direction: .up, in: channels, provider: first.providerKind, policy: policy)?.id == "last")
+            #expect(TVLiveChannelNavigation.adjacentChannel(to: "last", direction: .down, in: channels, provider: first.providerKind, policy: policy)?.id == "first")
+            #expect(TVLiveChannelNavigation.adjacentChannel(to: "last", direction: .up, in: channels, provider: first.providerKind, policy: policy) == nil)
+            #expect(TVLiveChannelNavigation.adjacentChannel(to: "restricted", direction: .up, in: channels, provider: first.providerKind, policy: policy) == nil)
+        }
+    #endif
+
     @Test("stall notifications are recorded only for the active player item")
     func stallsAreCapturedAndObserverIsRemoved() async throws {
         let store = try fixture().store

@@ -301,6 +301,50 @@ struct ItemDetailActionTests {
         #expect(store.actionOutcome == nil)
     }
 
+    @Test("an accepted book reset survives session invalidation before marking unread")
+    @MainActor
+    func resumeInterruptedBookStatusAfterRelaunch() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let progress = OfflinePlaybackProgressStore(directory: directory)
+        let bookProgress = BookProgressStore(directory: directory)
+        let scope = AccountScope(serverID: "s", userID: "u")
+        let url = try #require(URL(string: "https://example.invalid"))
+        let provider = FakeMediaProviderSession(capabilities: ProviderCapabilities())
+        func makeSession() -> SessionStore {
+            SessionStore(
+                client: JellyfinClientFactory.makeClient(url: url),
+                user: StoredUser(id: scope.userID, name: "User", serverID: scope.serverID),
+                server: ServerConnection(id: scope.serverID, name: "Server", url: url),
+                mediaProvider: provider
+            )
+        }
+        let session = makeSession()
+        var remote = MediaItem(id: "book", type: .book, userData: MediaUserData(playbackPositionTicks: 80, isWatched: true))
+        provider.itemHandler = { _ in remote }
+        provider.progressHandler = { _, ticks in
+            remote.userData?.playbackPositionTicks = ticks
+            session.invalidate()
+        }
+        provider.watchedHandler = { remote.userData?.isWatched = false }
+        progress.checkpoint(itemID: "book", positionTicks: 80, scope: scope)
+        bookProgress.save(locatorJSON: "prior position", forItemID: "book", scope: scope)
+        let store = ItemDetailStore(item: remote, session: session)
+        await store.setWatched(false, localProgress: progress, bookProgress: bookProgress)
+        #expect(provider.watchedRequests.isEmpty)
+
+        let restoredProgress = OfflinePlaybackProgressStore(directory: directory)
+        let restoredBook = BookProgressStore(directory: directory)
+        #expect(restoredProgress.pendingReadingStatus(itemID: "book", scope: scope)?.resetAccepted == true)
+        #expect(restoredBook.locatorJSON(forItemID: "book", scope: scope) == nil)
+        let restored = ItemDetailStore(item: remote, session: makeSession(), localProgress: restoredProgress, bookProgress: restoredBook)
+        #expect(restored.needsUserDataRefresh)
+        await restored.refreshUserData()
+        #expect(provider.watchedRequests.count == 1)
+        #expect(restored.actionOutcome == .confirmed)
+        #expect(restoredProgress.pendingReadingStatus(itemID: "book", scope: scope) == nil)
+    }
+
     @Test("authoritative replacement metadata clears a cached missing-item failure")
     @MainActor
     func replacementClearsCachedFailure() async throws {

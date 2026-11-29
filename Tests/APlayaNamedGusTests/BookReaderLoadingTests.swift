@@ -4,6 +4,7 @@
     import os
     import ReadiumNavigator
     import ReadiumShared
+    import SwiftUI
     import Testing
 
     @MainActor
@@ -21,14 +22,24 @@
             edited.animatePageTurns = false
             edited.appearance.fontSize = 1.4
             edited.appearance.lineHeight = 1.5
-            #expect(edited.effectivePreferences.lineHeight == nil)
+            #expect(edited.effectivePreferences(appColorScheme: .light, isFixedLayout: false).lineHeight == nil)
             edited.appearance.publisherStyles = false
-            #expect(edited.effectivePreferences.lineHeight == 1.5)
+            #expect(edited.effectivePreferences(appColorScheme: .light, isFixedLayout: false).lineHeight == 1.5)
             edited.save(scope: scope, defaults: defaults)
             #expect(EPUBReaderPreferences.load(scope: scope, defaults: defaults) == edited)
             #expect(EPUBReaderPreferences.load(scope: other, defaults: defaults) == EPUBReaderPreferences())
             EPUBReaderPreferences().save(scope: scope, defaults: defaults)
             #expect(EPUBReaderPreferences.load(scope: scope, defaults: defaults).animatePageTurns)
+        }
+
+        @Test("automatic EPUB appearance follows the app and respects explicit themes and fixed-layout pages")
+        func automaticAppearance() {
+            var preferences = EPUBReaderPreferences()
+            #expect(preferences.effectivePreferences(appColorScheme: .dark, isFixedLayout: false).theme == .dark)
+            #expect(preferences.effectivePreferences(appColorScheme: .light, isFixedLayout: false).theme == .light)
+            preferences.appearance.theme = .sepia
+            #expect(preferences.effectivePreferences(appColorScheme: .dark, isFixedLayout: false).theme == .sepia)
+            #expect(preferences.effectivePreferences(appColorScheme: .dark, isFixedLayout: true).theme == nil)
         }
 
         @Test("concurrent readers own separate publications and load chapters")

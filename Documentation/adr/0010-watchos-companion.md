@@ -20,9 +20,10 @@ clients fits the provider architecture (M7) without leaking Jellyfin specifics.
 **A second application target, `GusWatch`**, embedded inside the iOS app archive (no
 separate App Store record) and **standalone-capable**
 (`WKRunsIndependentlyOfCompanionApp`). The watch is useful without the phone: it signs in
-on its own via Quick Connect (ideal for the watch — display a code, approve elsewhere),
-and WatchConnectivity hand-off from the iPhone (`WatchSessionRelay` /
-`WatchCredentialReceiver`) is an *accelerator*, not a dependency.
+on its own via Quick Connect. With a paired iPhone, WatchConnectivity
+(from `WatchSessionRelay` to `WatchCredentialReceiver`) lets the user approve
+the Watch’s Quick Connect code in Gus. Apple Watch authenticates directly
+with Jellyfin and owns its own Keychain credential.
 
 **Shared-code subset, not the whole app.** Feature views assume the desktop/TV platforms,
 so the watch target compiles only the verified subset — `Models/`, `Providers/`,
@@ -55,5 +56,5 @@ rule), and on-watch audio reuses the shared `AudioPlayerStore` queue engine with
 - Constrained on-watch video uses the native `VideoPlayer` (available on watchOS 7+) and
   is explicitly a novelty path — failures offer remote playback instead.
 - The brief's on-device verification matrix (real-client remote control, route-picker
-  audio, battery soak, WatchConnectivity hand-off) is hardware-only and remains a release
+  audio, battery soak, paired Quick Connect approval) is hardware-only and remains a release
   task; the simulator covers compilation and flow wiring.

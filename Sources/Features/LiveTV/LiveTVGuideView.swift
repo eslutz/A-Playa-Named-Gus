@@ -4,6 +4,7 @@ struct LiveTVGuideView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
     @StoredContentPolicy private var policy
+    @SceneStorage("gus.liveTV.guide.scheduleList") private var prefersScheduleList = false
     let store: LiveTVStore
     @Binding var day: Date?
     @Binding var reset: Int
@@ -12,6 +13,9 @@ struct LiveTVGuideView: View {
     @State private var now = Date.now
     @State private var selection: LiveTVGuideProgram?
     @State private var playbackAfterDismissal: ItemRef?
+    #if os(tvOS)
+        @State private var isGuideVisible = false
+    #endif
 
     private var calendar: Calendar {
         .autoupdatingCurrent
@@ -48,6 +52,13 @@ struct LiveTVGuideView: View {
     }
 
     var body: some View {
+        GeometryReader { geometry in
+            let timelineFits = geometry.size.width >= 700 && !textSize.isAccessibilitySize
+            guide(timelineFits: timelineFits)
+        }
+    }
+
+    private func guide(timelineFits: Bool) -> some View {
         VStack(spacing: ContentSpacing.group) {
             ViewThatFits(in: .horizontal) {
                 HStack {
@@ -56,12 +67,24 @@ struct LiveTVGuideView: View {
                     #if !os(tvOS)
                         Spacer(minLength: 0)
                     #endif
+                    if timelineFits {
+                        layoutPicker
+                    }
                     refreshButton
                     #if os(tvOS)
                         Spacer(minLength: 0)
                     #endif
                 }
-                VStack { dayPicker; HStack { nowButton; refreshButton } }
+                VStack {
+                    dayPicker
+                    HStack {
+                        nowButton
+                        if timelineFits {
+                            layoutPicker
+                        }
+                        refreshButton
+                    }
+                }
             }
             .padding(.horizontal)
 
@@ -71,17 +94,26 @@ struct LiveTVGuideView: View {
                 emptySymbol: "calendar", retryAction: { Task { await refresh() } }, preservesContent: true
             ) {
                 if let window = store.guide.window, window.day == selectedDay {
-                    GeometryReader { geometry in
-                        if geometry.size.width >= 700, !textSize.isAccessibilitySize {
+                    Group {
+                        if timelineFits, !prefersScheduleList {
                             LiveTVGuideGrid(rows: rows, window: window, now: now, rowButton: airingButton)
                         } else {
                             scheduleList(rows)
                         }
                     }
                     .id(LoadID(day: selectedDay, reset: reset))
+                    #if os(tvOS)
+                        .background {
+                            TVGuidePageInput(isEnabled: isGuideVisible && scenePhase == .active && selection == nil && store.session.isActive)
+                        }
+                    #endif
                 }
             }
         }
+        #if os(tvOS)
+        .onAppear { isGuideVisible = true }
+        .onDisappear { isGuideVisible = false }
+        #endif
         .task(id: LoadID(day: selectedDay, reset: reset)) {
             let date = selectedDay
             if store.guide.window?.day != date || store.guide.state == .idle || reset != 0 {
@@ -145,6 +177,19 @@ struct LiveTVGuideView: View {
             reset += 1
         }
         .accessibilityIdentifier("LiveTV.guide.now")
+    }
+
+    private var layoutPicker: some View {
+        Menu {
+            Picker("Guide Layout", selection: $prefersScheduleList) {
+                Label("Timeline", systemImage: "rectangle.split.3x1").tag(false)
+                Label("Schedule List", systemImage: "list.bullet").tag(true)
+            }
+        } label: {
+            Label("Guide Layout", systemImage: prefersScheduleList ? "list.bullet" : "rectangle.split.3x1")
+        }
+        .accessibilityValue(prefersScheduleList ? "Schedule List" : "Timeline")
+        .accessibilityIdentifier("LiveTV.guide.layout")
     }
 
     private var refreshButton: some View {

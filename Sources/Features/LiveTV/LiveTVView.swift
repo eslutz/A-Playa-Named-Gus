@@ -7,9 +7,13 @@ struct LiveTVView: View {
     @Environment(SessionStore.self) private var session
     @State private var store: LiveTVStore?
     @State private var playerItem: ItemRef?
-    @State private var section: LiveTVSection = .channels
+    @State private var section: LiveTVSection
     @State private var guideDay: Date?
     @State private var guideReset = 0
+
+    init(initialSection: LiveTVSection = .channels) {
+        _section = State(initialValue: initialSection)
+    }
 
     var body: some View {
         Group {
@@ -283,8 +287,11 @@ final class LiveTVStore {
     private var sectionStates: [LiveTVSection: LoadState] = [:]
     private(set) var cancelingTimerIDs: Set<String> = []
 
-    init(session: SessionStore) {
+    private let contentPolicy: () -> ContentRatingGate.Policy
+
+    init(session: SessionStore, contentPolicy: @escaping () -> ContentRatingGate.Policy = { ContentRatingGate.storedPolicy() }) {
         self.session = session
+        self.contentPolicy = contentPolicy
     }
 
     func hasScheduled(_ program: LiveTVGuideProgram) -> Bool {
@@ -342,7 +349,7 @@ final class LiveTVStore {
                 }
                 try Task.checkCancellation()
                 guard sectionGenerations[section] == request, session.isActive else { return }
-                channels = ContentRatingGate.filter(items)
+                channels = items.filter(contentPolicy().admits)
             case .guide:
                 return
             case .recordings:
@@ -351,7 +358,7 @@ final class LiveTVStore {
                 }
                 try Task.checkCancellation()
                 guard sectionGenerations[section] == request, session.isActive else { return }
-                recordings = ContentRatingGate.filter(items)
+                recordings = items.filter(contentPolicy().admits)
             case .scheduled:
                 let items = try await session.mediaProvider.liveTVTimers()
                 try Task.checkCancellation()
@@ -359,7 +366,7 @@ final class LiveTVStore {
                 guideTimers = items
                 guide.reconcile(timers: items)
                 // Jellyfin's timer DTO does not carry a certificate.
-                timers = ContentRatingGate.admitsStored(MediaItem(type: .liveProgram)) ? items : []
+                timers = contentPolicy().admits(MediaItem(type: .liveProgram)) ? items : []
                 for (id, outcome) in Array(cancellationOutcomes) where outcome == .accepted || outcome == .uncertain {
                     cancellationOutcomes[id] = items.contains(where: { $0.id == id }) ? nil : .confirmed
                 }

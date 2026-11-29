@@ -25,6 +25,7 @@ struct VideoPlayerView: View {
     var playlistFromBeginning = false
     var playlistShuffled = false
     var playbackRequest: PlaybackRequest? = nil
+    var startsPlaying = true
 
     @State private var store: PlaybackStore?
     @State private var playlist: VideoPlaylistPlaybackCoordinator?
@@ -36,8 +37,8 @@ struct VideoPlayerView: View {
     #endif
     @State private var sharePlay = SharePlayCoordinator.shared
     #if os(visionOS)
-        @State private var openedFramePackedCinema = false
-        @State private var stereoRenderer: StereoFrameRenderer?
+        @State private var cinemaOwner = UUID()
+        @State private var renderedCinemaItem: CinemaItemIdentity?
     #endif
 
     var body: some View {
@@ -52,6 +53,13 @@ struct VideoPlayerView: View {
                         if store.isFramePackedImmersivePlaybackActive {
                             Color.black
                                 .ignoresSafeArea(edges: [.horizontal, .bottom])
+                                .overlay {
+                                    if !cinema.isOpen {
+                                        Button("Return to 2D", systemImage: "rectangle") {
+                                            store.fallbackToWindowed2D()
+                                        }
+                                    }
+                                }
                         } else {
                             PlayerSurface(player: player, store: store, onSelectSource: { pendingSource = $0 })
                                 .ignoresSafeArea(edges: [.horizontal, .bottom])
@@ -88,7 +96,7 @@ struct VideoPlayerView: View {
                         Button("Try Again") {
                             preparation?.cancel()
                             if let store {
-                                Task { await store.prepare() }
+                                Task { await store.prepare(startsPlaying: startsPlaying) }
                             }
                         }
                     }
@@ -198,9 +206,9 @@ struct VideoPlayerView: View {
                 }
                 let task = Task {
                     if let playlist {
-                        await playlist.start(store)
+                        await playlist.start(store, startsPlaying: startsPlaying)
                     } else {
-                        await store.prepare()
+                        await store.prepare(startsPlaying: startsPlaying)
                     }
                 }
                 preparation = task
@@ -237,7 +245,7 @@ struct VideoPlayerView: View {
             attachSharePlayPlayer()
         }
         #if os(visionOS)
-        .task(id: store?.stereoPresentation) {
+        .task(id: cinemaUpdateIdentity) {
             guard let store else { return }
             await syncFramePackedCinemaIfNeeded(store)
         }
@@ -423,55 +431,75 @@ struct VideoPlayerView: View {
 #if os(visionOS)
     @MainActor
     private extension VideoPlayerView {
+        var cinemaUpdateIdentity: CinemaUpdateIdentity {
+            let state = store?.state
+            let identity = store.flatMap { store -> CinemaItemIdentity? in
+                guard state == .ready, let item = store.player?.currentItem,
+                      let layout = store.stereoPresentation.framePackedLayout
+                else { return nil }
+                return CinemaItemIdentity(item: ObjectIdentifier(item), layout: layout)
+            }
+            return CinemaUpdateIdentity(item: identity, loading: state == .loading, closing: cinema.isClosing)
+        }
+
         func syncFramePackedCinemaIfNeeded(_ store: PlaybackStore) async {
-            guard
-                let layout = store.stereoPresentation.framePackedLayout,
-                let player = store.player
-            else {
+            let update = cinemaUpdateIdentity
+            if update.loading {
+                return
+            }
+            guard let identity = update.item, let player = store.player, let item = player.currentItem else {
                 closeFramePackedCinemaIfNeeded()
                 return
             }
 
-            stereoRenderer?.invalidate()
-            let renderer = StereoFrameRenderer(player: player, layout: layout)
-            stereoRenderer = renderer
-            cinema.present(player: player, title: store.item.displayTitle, stereoLayout: layout, stereoRenderer: renderer)
+            if renderedCinemaItem != identity {
+                renderedCinemaItem = identity
+                let renderer = StereoFrameRenderer(player: player, item: item, layout: identity.layout)
+                cinema.present(CinemaPlaybackPresentation(
+                    owner: cinemaOwner, player: player, title: store.item.displayTitle,
+                    stereoLayout: identity.layout, stereoRenderer: renderer
+                ) { [weak store] openFailed in
+                    let notice = openFailed ? String(localized: "3D unavailable - playing in 2D") : nil
+                    store?.fallbackToWindowed2D(notice: notice)
+                })
+            }
 
-            guard !openedFramePackedCinema else { return }
-            openedFramePackedCinema = true
-
-            guard !cinema.isOpen else { return }
-
-            switch await openImmersiveSpace(id: GusCinema.spaceID) {
-            case .opened:
-                cinema.setOpen(true)
-            case .error, .userCancelled:
-                cinema.clearPlaybackPresentation()
-                cinema.setOpen(false)
-                openedFramePackedCinema = false
-                store.fallbackToWindowed2D()
-            @unknown default:
-                cinema.clearPlaybackPresentation()
-                cinema.setOpen(false)
-                openedFramePackedCinema = false
-                store.fallbackToWindowed2D()
+            guard cinema.playbackPresentation?.owner == cinemaOwner, let attempt = cinema.beginOpening() else { return }
+            // This operation is owned by Cinema, so a same-layout item change cannot
+            // cancel the system request or give an older renderer ownership again.
+            Task { @MainActor in
+                let result = await openImmersiveSpace(id: GusCinema.spaceID)
+                let opened: Bool
+                switch result {
+                case .opened: opened = true
+                case .error, .userCancelled: opened = false
+                @unknown default: opened = false
+                }
+                if cinema.finishOpening(attempt, opened: opened) {
+                    await dismissImmersiveSpace()
+                }
             }
         }
 
         func closeFramePackedCinemaIfNeeded() {
-            guard openedFramePackedCinema else { return }
-            openedFramePackedCinema = false
-            stereoRenderer?.invalidate()
-            stereoRenderer = nil
-            cinema.clearPlaybackPresentation()
+            renderedCinemaItem = nil
+            guard cinema.beginClosing(owner: cinemaOwner) else { return }
             Task {
                 await dismissImmersiveSpace()
-                await MainActor.run {
-                    cinema.setOpen(false)
-                    cinema.clearSelectedEnvironment()
-                }
+                cinema.finishClosing()
             }
         }
+    }
+
+    private struct CinemaItemIdentity: Equatable {
+        let item: ObjectIdentifier
+        let layout: Stereo3DLayout
+    }
+
+    private struct CinemaUpdateIdentity: Equatable {
+        let item: CinemaItemIdentity?
+        let loading: Bool
+        let closing: Bool
     }
 
     private struct SpatialPlaybackBadge: View {

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import OSLog
 
 /// Keeps local checkpoints per account/item/source. Only the latest played
@@ -10,7 +11,7 @@ import OSLog
 final class OfflinePlaybackProgressStore {
     static let shared = OfflinePlaybackProgressStore()
 
-    struct Checkpoint: Codable, Equatable {
+    struct Checkpoint: Codable, Equatable, Sendable {
         let serverID: String
         let userID: String
         let itemID: String
@@ -24,8 +25,85 @@ final class OfflinePlaybackProgressStore {
         var recordedAt: Date? = nil
     }
 
+    struct ReadingStatusChange: Codable, Equatable, Sendable {
+        let id: UUID
+        let itemID: String
+        let scope: AccountScope
+        let watched: Bool
+        let previousWatched: Bool
+        var resetAccepted = false
+        var statusSubmitted: Bool?
+        var statusAccepted = false
+    }
+
+    private struct Snapshot: Codable, Sendable {
+        var checkpoints: [String: Checkpoint]
+        var readingStatusChanges: [String: ReadingStatusChange]
+    }
+
+    /// One serial writer orders regular checkpoints, acknowledgments and purges.
+    private final class SnapshotWriter: Sendable {
+        static let shared = SnapshotWriter()
+        private let queue = DispatchQueue(label: "dev.ericslutz.gus.playback-progress")
+        private struct State: Sendable {
+            var snapshots: [URL: Snapshot] = [:]
+            var scheduled: Set<URL> = []
+        }
+
+        private let pending = OSAllocatedUnfairLock(initialState: State())
+        private let logger = Logger(category: .playback)
+
+        func enqueue(_ snapshot: Snapshot, at url: URL) {
+            let wasEmpty = pending.withLock {
+                $0.snapshots[url] = snapshot
+                return $0.scheduled.insert(url).inserted
+            }
+            if wasEmpty {
+                queue.asyncAfter(deadline: .now() + .milliseconds(250)) { [self] in
+                    flushPending(to: url)
+                }
+            }
+        }
+
+        func barrier(to url: URL) throws {
+            try queue.sync { try writePending(to: url) }
+        }
+
+        func flush(to url: URL) {
+            queue.async { [self] in flushPending(to: url) }
+        }
+
+        private func flushPending(to url: URL) {
+            do {
+                try writePending(to: url)
+            } catch {
+                logger.error("Could not save offline playback progress: \(error.localizedDescription, privacy: .private)")
+            }
+        }
+
+        private func writePending(to url: URL) throws {
+            let snapshot = pending.withLock {
+                $0.scheduled.remove(url)
+                return $0.snapshots.removeValue(forKey: url)
+            }
+            guard let snapshot else { return }
+            do {
+                try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+            } catch {
+                pending.withLock {
+                    if $0.snapshots[url] == nil {
+                        $0.snapshots[url] = snapshot
+                    }
+                }
+                throw error
+            }
+        }
+    }
+
     private(set) var revision = 0
     private var checkpoints: [String: Checkpoint] = [:]
+    private var readingStatusChanges: [String: ReadingStatusChange] = [:]
+    private var itemWriterTokens: [String: UUID] = [:]
     private var syncingScopes: Set<AccountScope> = []
     private var activeUploads: Set<String> = []
     private var statusUpdates: Set<String> = []
@@ -40,10 +118,15 @@ final class OfflinePlaybackProgressStore {
     init(directory: URL = AppStorageLocation.appDirectory()) {
         fileURL = directory.appendingPathComponent("offline-playback-progress.json")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if let data = try? Data(contentsOf: fileURL),
-           let saved = try? JSONDecoder().decode([String: Checkpoint].self, from: data)
-        {
-            checkpoints = saved
+        let fileURL = self.fileURL
+        try? SnapshotWriter.shared.barrier(to: fileURL)
+        if let data = try? Data(contentsOf: fileURL) {
+            if let saved = try? JSONDecoder().decode(Snapshot.self, from: data) {
+                checkpoints = saved.checkpoints
+                readingStatusChanges = saved.readingStatusChanges
+            } else if let saved = try? JSONDecoder().decode([String: Checkpoint].self, from: data) {
+                checkpoints = saved
+            }
         }
     }
 
@@ -70,11 +153,28 @@ final class OfflinePlaybackProgressStore {
         return token
     }
 
-    func checkpoint(itemID: String, positionTicks: Int, scope: AccountScope, writerToken token: UUID? = nil, item: MediaItem? = nil, mediaSourceID: String? = nil) {
-        guard acceptsCheckpoint(itemID: itemID, scope: scope) else { return }
-        if let token, token != writerToken(for: scope) {
-            return
+    func itemWriterToken(for itemID: String, scope: AccountScope) -> UUID {
+        let itemKey = key(itemID: itemID, scope: scope)
+        if let token = itemWriterTokens[itemKey] {
+            return token
         }
+        let token = UUID()
+        itemWriterTokens[itemKey] = token
+        return token
+    }
+
+    func acceptsWriter(itemID: String, scope: AccountScope, accountToken: UUID?, itemToken: UUID?) -> Bool {
+        if let accountToken, accountToken != writerToken(for: scope) {
+            return false
+        }
+        if let itemToken, itemToken != itemWriterToken(for: itemID, scope: scope) {
+            return false
+        }
+        return acceptsCheckpoint(itemID: itemID, scope: scope)
+    }
+
+    func checkpoint(itemID: String, positionTicks: Int, scope: AccountScope, writerToken token: UUID? = nil, itemToken: UUID? = nil, item: MediaItem? = nil, mediaSourceID: String? = nil) {
+        guard acceptsWriter(itemID: itemID, scope: scope, accountToken: token, itemToken: itemToken) else { return }
         // Never replay an older cut's checkpoint after a newer cut has played.
         // Historical source positions stay local and remain available for that source.
         for (id, saved) in checkpoints where saved.serverID == scope.serverID && saved.userID == scope.userID && saved.itemID == itemID {
@@ -91,7 +191,8 @@ final class OfflinePlaybackProgressStore {
     }
 
     func acceptsCheckpoint(itemID: String, scope: AccountScope) -> Bool {
-        !statusUpdates.contains(key(itemID: itemID, scope: scope))
+        let itemKey = key(itemID: itemID, scope: scope)
+        return !statusUpdates.contains(itemKey) && readingStatusChanges[itemKey] == nil
     }
 
     func hasResetCheckpoint(itemID: String, scope: AccountScope, mediaSourceID: String? = nil) -> Bool {
@@ -112,6 +213,75 @@ final class OfflinePlaybackProgressStore {
 
     func endStatusUpdate(itemID: String, scope: AccountScope) {
         statusUpdates.remove(key(itemID: itemID, scope: scope))
+    }
+
+    func pendingReadingStatus(itemID: String, scope: AccountScope) -> ReadingStatusChange? {
+        _ = revision
+        return readingStatusChanges[key(itemID: itemID, scope: scope)]
+    }
+
+    func prepareReadingStatus(itemID: String, scope: AccountScope, watched: Bool, previousWatched: Bool) throws -> ReadingStatusChange {
+        let itemKey = key(itemID: itemID, scope: scope)
+        guard readingStatusChanges[itemKey] == nil else { throw GusError.cancelled }
+        let change = ReadingStatusChange(id: UUID(), itemID: itemID, scope: scope, watched: watched, previousWatched: previousWatched)
+        readingStatusChanges[itemKey] = change
+        itemWriterTokens[itemKey] = UUID()
+        do {
+            try persistStatus()
+            return change
+        } catch {
+            readingStatusChanges.removeValue(forKey: itemKey)
+            persist()
+            throw error
+        }
+    }
+
+    func acknowledgeReadingReset(_ change: ReadingStatusChange) throws {
+        let itemKey = key(itemID: change.itemID, scope: change.scope)
+        guard readingStatusChanges[itemKey]?.id == change.id else { throw GusError.cancelled }
+        readingStatusChanges[itemKey]?.resetAccepted = true
+        resetCheckpoint(itemID: change.itemID, scope: change.scope)
+        try SnapshotWriter.shared.barrier(to: fileURL)
+    }
+
+    func submitReadingStatus(_ change: ReadingStatusChange) throws {
+        let itemKey = key(itemID: change.itemID, scope: change.scope)
+        guard readingStatusChanges[itemKey]?.id == change.id else { throw GusError.cancelled }
+        readingStatusChanges[itemKey]?.statusSubmitted = true
+        try persistStatus()
+    }
+
+    func acknowledgeReadingStatus(_ change: ReadingStatusChange) throws {
+        let itemKey = key(itemID: change.itemID, scope: change.scope)
+        guard readingStatusChanges[itemKey]?.id == change.id else { throw GusError.cancelled }
+        readingStatusChanges[itemKey]?.statusAccepted = true
+        try persistStatus()
+    }
+
+    func finishReadingStatus(_ change: ReadingStatusChange, useServerPosition: Bool = false) throws {
+        let itemKey = key(itemID: change.itemID, scope: change.scope)
+        guard let pending = readingStatusChanges[itemKey], pending.id == change.id else { return }
+        let previousCheckpoints = checkpoints
+        if useServerPosition {
+            checkpoints = checkpoints.filter { _, entry in
+                entry.serverID != change.scope.serverID || entry.userID != change.scope.userID || entry.itemID != change.itemID
+            }
+        }
+        readingStatusChanges.removeValue(forKey: itemKey)
+        do {
+            try persistStatus()
+        } catch {
+            readingStatusChanges[itemKey] = pending
+            checkpoints = previousCheckpoints
+            persist()
+            throw error
+        }
+    }
+
+    private func persistStatus() throws {
+        persist()
+        revision += 1
+        try SnapshotWriter.shared.barrier(to: fileURL)
     }
 
     func pendingCheckpoints(scope: AccountScope) -> [Checkpoint] {
@@ -154,7 +324,7 @@ final class OfflinePlaybackProgressStore {
             // A checkpoint may have changed while another item was being uploaded.
             guard let entry = checkpoints[checkpointKey], entry.needsSync, entry.blockedReason == nil else { continue }
             let itemKey = key(itemID: entry.itemID, scope: scope)
-            guard !statusUpdates.contains(itemKey) else { continue }
+            guard !statusUpdates.contains(itemKey), readingStatusChanges[itemKey] == nil else { continue }
             activeUploads.insert(itemKey)
             defer {
                 activeUploads.remove(itemKey)
@@ -282,6 +452,7 @@ final class OfflinePlaybackProgressStore {
     /// Keep an acknowledged zero position so an older downloaded metadata snapshot
     /// cannot become the fallback resume position after a watched-status action.
     func resetCheckpoint(itemID: String, scope: AccountScope) {
+        itemWriterTokens[key(itemID: itemID, scope: scope)] = UUID()
         for (id, existing) in checkpoints where existing.serverID == scope.serverID && existing.userID == scope.userID && existing.itemID == itemID {
             checkpoints[id] = Checkpoint(
                 serverID: scope.serverID,
@@ -306,6 +477,7 @@ final class OfflinePlaybackProgressStore {
 
     func deleteCheckpoints(scope: AccountScope) {
         writerTokens[scope] = UUID()
+        readingStatusChanges = readingStatusChanges.filter { $0.value.scope != scope }
         for (id, entry) in checkpoints where entry.serverID == scope.serverID && entry.userID == scope.userID {
             playbackGenerations.removeValue(forKey: id)
         }
@@ -313,6 +485,7 @@ final class OfflinePlaybackProgressStore {
             value.serverID != scope.serverID || value.userID != scope.userID
         }
         persist()
+        flush()
         revision += 1
     }
 
@@ -325,12 +498,14 @@ final class OfflinePlaybackProgressStore {
         return components.map { "\($0.utf8.count):\($0)" }.joined()
     }
 
+    func flush() {
+        SnapshotWriter.shared.flush(to: fileURL)
+    }
+
     private func persist() {
-        do {
-            let data = try JSONEncoder().encode(checkpoints)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            logger.error("Could not save offline playback progress: \(error.localizedDescription, privacy: .private)")
-        }
+        SnapshotWriter.shared.enqueue(
+            Snapshot(checkpoints: checkpoints, readingStatusChanges: readingStatusChanges),
+            at: fileURL
+        )
     }
 }

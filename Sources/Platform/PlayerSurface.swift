@@ -20,6 +20,7 @@ import SwiftUI
             controller.showsPlaybackControls = controlsEnabled
             controller.view.isUserInteractionEnabled = controlsEnabled
             controller.delegate = context.coordinator
+            context.coordinator.installChannelControls(on: controller.view)
             controller.allowsPictureInPicturePlayback = false
             // tvOS AVKit always owns system video transport; its publishing toggle is unavailable.
             controller.appliesPreferredDisplayCriteriaAutomatically = true
@@ -56,11 +57,31 @@ import SwiftUI
             Coordinator()
         }
 
-        @MainActor final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
+        @MainActor final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
             private weak var store: PlaybackStore?
             private let renderer = NativeRenderObserver()
+            private var channelControlsEnabled = false
 
-            func playerViewController(_: AVPlayerViewController, didSelect mediaSelectionOption: AVMediaSelectionOption?, in mediaSelectionGroup: AVMediaSelectionGroup) {
+            func installChannelControls(on view: UIView) {
+                for direction in TVPageDirection.allCases {
+                    let recognizer = TVPagePressRecognizer(direction: direction, target: self, action: #selector(changeChannel(_:)))
+                    recognizer.delegate = self
+                    view.addGestureRecognizer(recognizer)
+                }
+            }
+
+            func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
+                channelControlsEnabled && store?.canTuneAdjacentChannel == true
+            }
+
+            @objc private func changeChannel(_ recognizer: TVPagePressRecognizer) {
+                store?.tuneAdjacentChannel(recognizer.direction)
+            }
+
+            func playerViewController(_ controller: AVPlayerViewController, didSelect mediaSelectionOption: AVMediaSelectionOption?, in mediaSelectionGroup: AVMediaSelectionGroup) {
+                guard let current = controller.player?.currentItem, current === item, store?.player?.currentItem === current,
+                      current.currentMediaSelection.selectedMediaOption(in: mediaSelectionGroup) == mediaSelectionOption
+                else { return }
                 store?.recordNativeTrackSelection(option: mediaSelectionOption, group: mediaSelectionGroup)
             }
 
@@ -71,6 +92,7 @@ import SwiftUI
 
             func update(controller: AVPlayerViewController, surface: TVPlayerSurface) {
                 store = surface.store
+                channelControlsEnabled = surface.controlsEnabled
                 renderer.bind(controller: controller, player: surface.player, store: surface.store)
                 guard item !== surface.player.currentItem else {
                     controller.transportBarCustomMenuItems = surface.transportMenuItems(nativeAudio: nativeAudio, nativeSubtitles: nativeSubtitles)
@@ -92,6 +114,7 @@ import SwiftUI
             }
 
             func cancel() {
+                channelControlsEnabled = false
                 task?.cancel(); task = nil; item = nil
                 renderer.cancel()
             }
@@ -467,9 +490,9 @@ import SwiftUI
 /// tvOS exposes no AVKit publishing toggle. Avoid a second app-owned video writer;
 /// other platforms keep the existing single NowPlayingController owner.
 extension NowPlayingController {
-    func startVideo(player: AVPlayer, item: MediaItem, artworkURL: URL?, fallbackArtworkURLs: [URL] = [], artworkSession: URLSession = .shared) {
+    func startVideo(player: AVPlayer, item: MediaItem, isLive: Bool, artworkURL: URL?, fallbackArtworkURLs: [URL] = [], artworkSession: URLSession = .shared) {
         #if !os(tvOS)
-            start(player: player, item: item, artworkURL: artworkURL, fallbackArtworkURLs: fallbackArtworkURLs, artworkSession: artworkSession)
+            start(player: player, item: item, isLive: isLive, artworkURL: artworkURL, fallbackArtworkURLs: fallbackArtworkURLs, artworkSession: artworkSession)
         #endif
     }
 }

@@ -6,7 +6,8 @@ import SwiftUI
 @MainActor @Observable
 final class AudioPlaybackCoordinator {
     private(set) var store: AudioPlayerStore?
-    var isPresented = false
+    private(set) var isPresented = false
+    private var presentationSceneID: UUID?
     private var preparation: Task<Void, Never>?
     private var startsShuffled = false
 
@@ -24,13 +25,15 @@ final class AudioPlaybackCoordinator {
         continuation: AudioQueueContinuation? = nil,
         session: SessionStore,
         downloads: OfflineDownloadStore,
-        presentOnPhone: Bool = true
+        presentOnPhone: Bool = true,
+        presentationSceneID: UUID? = nil
     ) -> AudioPlayerStore {
         stop()
         startsShuffled = shuffled
         let player = AudioPlayerStore(session: session, tracks: tracks, startIndex: startIndex, request: request ?? (tracks.indices.contains(startIndex) ? PlaybackRequest(item: tracks[startIndex]) : nil), continuation: continuation, downloads: downloads, localOnly: localOnly)
         store = player
         isPresented = presentOnPhone
+        self.presentationSceneID = presentOnPhone ? presentationSceneID : nil
         session.onInvalidation(of: self) { [weak player] owner in
             if let player, owner.store === player {
                 owner.stop()
@@ -82,16 +85,27 @@ final class AudioPlaybackCoordinator {
         }
     }
 
+    func isPresented(in sceneID: UUID?) -> Bool {
+        isPresented && presentationSceneID == sceneID
+    }
+
+    func releasePresentation(in sceneID: UUID?) {
+        guard isPresented(in: sceneID) else { return }
+        presentationSceneID = nil
+        isPresented = false
+    }
+
     func close() {
         if store?.state == .loading || store?.state == .idle {
             stop()
         } else {
-            isPresented = false
+            releasePresentation(in: presentationSceneID)
         }
     }
 
-    func reopen() {
+    func reopen(in sceneID: UUID? = nil) {
         if store != nil {
+            presentationSceneID = sceneID
             isPresented = true
         }
     }
@@ -105,6 +119,7 @@ final class AudioPlaybackCoordinator {
         preparation = nil
         store?.teardown()
         store = nil
+        presentationSceneID = nil
         isPresented = false
     }
 }

@@ -199,4 +199,18 @@ struct GusIntentRuntimeTests {
         #expect(try a.all().isEmpty)
         #expect(try b.all().count == 1)
     }
+
+    @Test("audio intent matching preserves equal titles and understands creator-qualified requests")
+    func matchesAudioTitleAndCreator() {
+        let first = MediaItem(artists: ["Annie"], name: "Lullaby", type: .audio)
+        let second = MediaItem(artists: ["Beth"], name: "Lullaby", type: .audio)
+        let common = AudioIntentSearch("Lullaby")
+        let qualified = AudioIntentSearch("Lullaby by Annie")
+        #expect(common.score(first) == common.score(second))
+        #expect(qualified.queries.first == "Lullaby")
+        #expect(qualified.score(first) != nil)
+        #expect(qualified.score(second) == nil)
+        let audiobook = MediaItem(name: "The River", people: [.init(name: "A Narrator", creditType: "Narrator")], type: .audioBook)
+        #expect(AudioIntentSearch("The River by A Narrator").score(audiobook) != nil)
+    }
 }

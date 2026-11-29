@@ -6,15 +6,22 @@ import SwiftUI
 struct WatchAudioPlayerView: View {
     @Environment(SessionStore.self) private var session
     @Environment(OfflineDownloadStore.self) private var downloads
+    @Environment(AudioPlaybackCoordinator.self) private var audio
     let tracks: [MediaItem]
     let startIndex: Int
     var request: PlaybackRequest? = nil
     var continuation: AudioQueueContinuation? = nil
     var localOnly = false
 
-    @State private var store: AudioPlayerStore?
+    var showsCurrentQueue = false
+
+    @State private var requestedPlayback = false
     @State private var pendingSourceID: String?
     @State private var confirmingVersion = false
+
+    private var store: AudioPlayerStore? {
+        audio.store
+    }
 
     var body: some View {
         ScrollView {
@@ -25,7 +32,7 @@ struct WatchAudioPlayerView: View {
                         Button("OK") { store.trackSelectionNotice = nil }
                     }
                 }
-                LoadingStateView(state: store.state, retryAction: { Task { await store.start() } }, preservesContent: store.hasPreparedContent) {
+                LoadingStateView(state: store.state, retryAction: audio.retry, preservesContent: store.hasPreparedContent) {
                     VStack {
                         playerControls(store).disabled(store.state != .loaded)
                         if store.isLoadingQueue {
@@ -37,20 +44,29 @@ struct WatchAudioPlayerView: View {
                         }
                     }
                 }
+            } else if showsCurrentQueue {
+                ContentUnavailableView {
+                    Label("Nothing Playing", systemImage: "waveform")
+                }
             } else {
                 ProgressView()
             }
         }
+        .navigationTitle("Now Playing")
         .padding(.horizontal, 4)
         .task {
-            if store == nil {
-                let store = AudioPlayerStore(session: session, tracks: tracks, startIndex: startIndex, request: request, continuation: continuation, downloads: downloads, localOnly: localOnly)
-                self.store = store
-                await store.start()
-            }
-        }
-        .onDisappear {
-            store?.teardown()
+            guard !showsCurrentQueue, !requestedPlayback, session.isActive else { return }
+            requestedPlayback = true
+            audio.play(
+                tracks: tracks,
+                startIndex: startIndex,
+                localOnly: localOnly,
+                request: request,
+                continuation: continuation,
+                session: session,
+                downloads: downloads,
+                presentOnPhone: false
+            )
         }
         .confirmationDialog("Change Version?", isPresented: $confirmingVersion) {
             Button("Start Over") { changeVersion(fromBeginning: true) }

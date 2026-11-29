@@ -242,6 +242,38 @@ struct PlaybackLifecyclePolicyTests {
         #expect(queue.succeededCount == 1)
     }
 
+    @Test("A reading status barrier waits for an audiobook transport after the reporting deadline")
+    func readingStatusWaitsForTransport() async {
+        let queue = PlaybackReportQueue(timeout: .milliseconds(10))
+        let reportID = UUID()
+        var release: CheckedContinuation<Void, Never>?
+        var transportFinished = false
+        queue.enqueue(.start, sessionID: reportID, readingItemID: "book") {
+            await withCheckedContinuation { release = $0 }
+            transportFinished = true
+        }
+        while release == nil {
+            await Task.yield()
+        }
+        await queue.flush()
+        #expect(queue.timedOutCount == 1)
+
+        var resetReady = false
+        let waiter = Task {
+            await queue.waitForReadingReports(itemID: "book")
+            #expect(transportFinished)
+            resetReady = true
+        }
+        await Task.yield()
+        #expect(!resetReady)
+        release?.resume()
+        await waiter.value
+        #expect(resetReady)
+
+        queue.abandon(sessionID: reportID)
+        #expect(!queue.hasActivePlayback)
+    }
+
     @Test("late successful allocation is released after a deadline returns")
     func abandonedResolution() async {
         var release: CheckedContinuation<String, Never>?
@@ -663,6 +695,77 @@ struct PlaybackLifecyclePolicyTests {
         #expect(provider.releasedPlaybackResources == [resource])
         #expect(pending.applying(to: base, session: session, progress: progress).start == .fromBeginning)
     }
+
+    @Test("Superseded subtitle lookup cannot change a newer choice or rebuild a replacement item", arguments: [false, true])
+    func supersededSelection(replaceItem: Bool) async throws {
+        let provider = FakeMediaProviderSession(capabilities: ProviderCapabilities())
+        let source = MediaSource(id: "source", mediaStreams: [MediaStreamInfo(index: 7, language: "eng", type: .subtitle)])
+        let original = MediaItem(id: "first-track-selection", mediaSources: [source], officialRating: "G", type: .movie)
+        let successor = MediaItem(id: "replacement-track-selection", officialRating: "G", type: .movie)
+        provider.itemHandler = { $0 == original.id ? original : successor }
+        let fixture = try RepositoryTestFixtures.url(for: "Tests/Fixtures/OfflinePlaylist.mov")
+        provider.playbackHandler = { PlaybackSourceResolution(url: fixture, playSessionID: "selection", mediaSourceID: "source", playMethod: .directPlay, stereoLayout: .none, stereoFallbackReason: nil) }
+        let session = makeSession(provider)
+        let lookup = PreparationSeekGate()
+        let store = PlaybackStore(request: PlaybackRequest(item: original), session: session, playbackRefresh: PlaybackRefreshStore(), loadMediaSelectionGroup: { _, _ in
+            await lookup.suspend()
+            return nil
+        })
+        await store.prepare(startsPlaying: false)
+        #expect(store.state == .ready)
+        let selection = Task { await store.selectSubtitleStream(index: 7) }
+        defer {
+            selection.cancel()
+            lookup.release()
+            store.teardown()
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !lookup.entered, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(lookup.entered)
+        if replaceItem {
+            await store.playPlaylistItem(successor, startTimeTicks: nil, startsPlaying: false)
+        } else {
+            await store.selectAutomaticSubtitles()
+        }
+        lookup.release()
+        await selection.value
+        #expect(store.item.id == (replaceItem ? successor.id : original.id))
+        #expect(store.request.subtitleIntent == .automatic)
+        #expect(provider.playbackResolutionCallCount == (replaceItem ? 2 : 1))
+        await session.playbackReports.flush()
+        #expect(provider.playbackReports.isEmpty)
+    }
+
+    #if os(macOS)
+        @Test("Mac transport follows the player that starts and survives inactive window closure")
+        func macPlaybackOwnership() {
+            let session = makeSession(FakeMediaProviderSession(capabilities: .init()))
+            let first = MediaItem(id: "first-mac-window", type: .movie)
+            let second = MediaItem(id: "second-mac-window", type: .movie)
+            let firstStore = PlaybackStore(request: PlaybackRequest(item: first), session: session, playbackRefresh: PlaybackRefreshStore())
+            let secondStore = PlaybackStore(request: PlaybackRequest(item: second), session: session, playbackRefresh: PlaybackRefreshStore())
+            let firstPlayer = NowPlayingController.makePlayer()
+            let secondPlayer = NowPlayingController.makePlayer()
+            let firstTransport = NowPlayingController()
+            let secondTransport = NowPlayingController()
+            defer {
+                firstTransport.stop()
+                secondTransport.stop()
+            }
+            firstTransport.bindChapters(video: firstStore, session: session)
+            firstTransport.start(player: firstPlayer, item: first, artworkURL: nil)
+            firstPlayer.play()
+            secondTransport.bindChapters(video: secondStore, session: session)
+            secondTransport.start(player: secondPlayer, item: second, artworkURL: nil)
+            #expect(NowPlayingController.chapterPlayers(for: session).1 === firstStore)
+            secondPlayer.play()
+            #expect(NowPlayingController.chapterPlayers(for: session).1 === secondStore)
+            firstTransport.stop()
+            #expect(NowPlayingController.chapterPlayers(for: session).1 === secondStore)
+        }
+    #endif
 
     @Test("native video preparation exposes one stable paused player before ready")
     func stablePlayerDuringPreparation() async throws {

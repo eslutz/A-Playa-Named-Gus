@@ -5,6 +5,7 @@ import SwiftUI
 /// server WebSocket (with polling fallback) only while frontmost.
 struct WatchRemoteView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(AudioPlaybackCoordinator.self) private var audio
     @State private var store: RemoteSessionsStore?
 
     var body: some View {
@@ -16,6 +17,17 @@ struct WatchRemoteView: View {
             }
         }
         .navigationTitle("Remote")
+        .safeAreaInset(edge: .top) {
+            if audio.store != nil {
+                NavigationLink {
+                    WatchAudioPlayerView(tracks: [], startIndex: 0, showsCurrentQueue: true)
+                } label: {
+                    Label("Now Playing", systemImage: "waveform")
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.horizontal)
+            }
+        }
         .task {
             if store == nil {
                 store = RemoteSessionsStore(session: session)

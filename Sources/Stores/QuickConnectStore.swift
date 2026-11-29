@@ -48,7 +48,13 @@ final class QuickConnectStore {
         availability == .available
     }
 
-    init(server: ServerConnection, appModel: AppModel) {
+    convenience init(server: ServerConnection, appModel: AppModel) {
+        self.init(server: server) { server, secret in
+            try await appModel.signIn(to: server, quickConnectSecret: secret)
+        }
+    }
+
+    init(server: ServerConnection, signIn: @escaping SignInHandler) {
         self.server = server
         self.availabilityLoader = {
             let client = JellyfinClientFactory.makeClient(url: server.url)
@@ -59,9 +65,7 @@ final class QuickConnectStore {
             let client = JellyfinClientFactory.makeClient(url: server.url)
             return Self.makeEventStream(from: client)
         }
-        self.signIn = { server, secret in
-            try await appModel.signIn(to: server, quickConnectSecret: secret)
-        }
+        self.signIn = signIn
     }
 
     init(

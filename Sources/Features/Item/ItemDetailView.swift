@@ -48,6 +48,23 @@ struct ItemDetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        #if os(iOS) && canImport(ReadiumNavigator)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let store, store.item.type == .book, widthClass == .compact, !isRestricted,
+               store.hasLoadedContent
+            {
+                DetailPrimaryButton(bookDetailProgress(for: store.item)?.isInProgress == true ? "Continue Reading" : "Read", systemImage: "book.fill") {
+                    guard session.isActive, ContentRatingGate.admitsStored(store.item) else { return }
+                    playerItem = ItemRef(item: store.item)
+                }
+                .accessibilityIdentifier("Detail.read")
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
+            }
+        }
+        #endif
         .gusVisibleContent(.detail(ItemRef(item: store?.item ?? item).id), isLoading: store?.state.isLoading ?? true)
         .navigationTitle(detailNavigationTitle)
         .gusTVDetailTitle()
@@ -154,6 +171,14 @@ struct ItemDetailView: View {
             }
     }
 
+    private var showsInlineReadAction: Bool {
+        #if os(iOS) && canImport(ReadiumNavigator)
+            widthClass != .compact
+        #else
+            true
+        #endif
+    }
+
     private var detailNavigationTitle: String {
         #if os(iOS)
             if widthClass == .compact, !DeviceIdentity.usesIPadPresentation {
@@ -180,11 +205,13 @@ struct ItemDetailView: View {
             }
         }
         let target = store.item.gusTVPlaybackTarget(nextUp: navigationState.home?.unifiedNextUp ?? [], episodes: store.seriesStore?.episodes ?? [])
+        let canPlay = target.map { ContentRatingGate.admitsStored($0) } ?? false
         return ArtworkDetailPage(detailKey: "detail:" + ItemRef(item: item).id) {
             CinematicDetailHero(
                 item: presentationItem,
                 bookProgress: bookDetailProgress(for: store.item),
-                primaryPlayEnabled: target.map { ContentRatingGate.admitsStored($0) } ?? false,
+                showsInlineReadAction: showsInlineReadAction,
+                primaryPlayEnabled: canPlay,
                 playbackHasProgress: target.map { (resumeTicks(for: $0) ?? 0) > 0 } ?? false,
                 startFromBeginning: {
                     if let target, ContentRatingGate.admitsStored(target) {
@@ -353,6 +380,15 @@ struct ItemDetailView: View {
                 await navigationState.collectionStore(session: session).loadPermissions()
             }
         }
+        #if os(tvOS)
+        .environment(\.gusTVDetailActions, TVDetailActionOrder.visible(
+            plays: canPlay && store.item.type != .book,
+            hasVersions: (target?.mediaSources.filter { $0.id != nil }.count ?? 0) > 1,
+            hasFavorite: !store.isUpdatingUserData && !store.needsUserDataRefresh,
+            hasMore: store.item.id != nil,
+            hasSynopsis: false
+        ))
+        #endif
     }
 
     @ViewBuilder

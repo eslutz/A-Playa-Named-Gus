@@ -64,50 +64,45 @@ struct OfflinePDFBookView: View {
     @State private var controlsVisible = true
     @State private var progress = ReaderProgress()
 
+    #if canImport(PDFKit) && !os(tvOS)
+        private struct FileRevision: Equatable {
+            let url: URL
+            let downloadedAt: Date?
+        }
+
+        @State private var loadedDocument: (revision: FileRevision, document: PDFDocument?)?
+
+        private var download: OfflineDownloadRecord? {
+            downloads.record(for: item, serverID: session.server.id, userID: session.user.id)
+        }
+    #endif
+
     var body: some View {
         NavigationStack {
             #if canImport(PDFKit) && !os(tvOS)
-                if PDFDocument(url: fileURL) != nil {
-                    LocalPDFSurface(
-                        fileURL: fileURL,
-                        itemID: item.id,
-                        mediaItem: item,
-                        scope: AccountScope(serverID: session.server.id, userID: session.user.id),
-                        onProgress: { progress = $0 },
-                        toggleControls: { controlsVisible.toggle() },
-                        onCompletion: { [record = downloads.record(for: item, serverID: session.server.id, userID: session.user.id)] in
-                            downloads.deleteAfterCompletion(record)
+                let record = download
+                let revision = FileRevision(url: fileURL, downloadedAt: record?.downloadedAt)
+                Group {
+                    if let loadedDocument, loadedDocument.revision == revision {
+                        if let document = loadedDocument.document {
+                            pdfContent(document: document, record: record)
+                        } else {
+                            ContentUnavailableView(
+                                "Can't Open This Book",
+                                systemImage: "book.closed",
+                                description: Text("The downloaded PDF could not be opened.")
+                            )
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { GusCloseButton { closeReader() } } }
                         }
-                    )
-                    .overlay(alignment: .bottom) {
-                        if controlsVisible {
-                            ReaderProgressFooter(progress: progress)
-                        }
+                    } else {
+                        ProgressView()
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { GusCloseButton { closeReader() } } }
                     }
-                    .accessibilityAction(named: controlsVisible ? Text("Hide Reading Controls") : Text("Show Reading Controls")) {
-                        controlsVisible.toggle()
-                    }
-                    .navigationTitle(item.displayTitle)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { GusCloseButton { closeReader() } }
-                        ToolbarItem { ShareLink(item: fileURL) { Label("Share", systemImage: "square.and.arrow.up") } }
-                    }
-                    #if os(macOS)
-                    .toolbarVisibility(controlsVisible ? .visible : .hidden, for: .windowToolbar)
-                    #else
-                    .toolbarVisibility(controlsVisible ? .visible : .hidden, for: .navigationBar)
-                    .ignoresSafeArea(.container, edges: controlsVisible ? [] : [.top, .bottom])
-                    #endif
-                    #if os(iOS)
-                    .statusBarHidden(!controlsVisible)
-                    #endif
-                } else {
-                    ContentUnavailableView(
-                        "Can't Open This Book",
-                        systemImage: "book.closed",
-                        description: Text("The downloaded PDF could not be opened.")
-                    )
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { GusCloseButton { closeReader() } } }
+                }
+                .task(id: revision) {
+                    guard loadedDocument?.revision != revision, !Task.isCancelled else { return }
+                    progress = ReaderProgress()
+                    loadedDocument = (revision, PDFDocument(url: revision.url))
                 }
             #else
                 ContentUnavailableView("Reading Isn't Available Here", systemImage: "book")
@@ -115,6 +110,45 @@ struct OfflinePDFBookView: View {
             #endif
         }
     }
+
+    #if canImport(PDFKit) && !os(tvOS)
+        private func pdfContent(document: PDFDocument, record: OfflineDownloadRecord?) -> some View {
+            LocalPDFSurface(
+                document: document,
+                itemID: item.id,
+                mediaItem: item,
+                scope: AccountScope(serverID: session.server.id, userID: session.user.id),
+                onProgress: { progress = $0 },
+                toggleControls: { controlsVisible.toggle() },
+                onCompletion: {
+                    downloads.deleteAfterCompletion(record)
+                }
+            )
+            .id(ObjectIdentifier(document))
+            .overlay(alignment: .bottom) {
+                if controlsVisible {
+                    ReaderProgressFooter(progress: progress)
+                }
+            }
+            .accessibilityAction(named: controlsVisible ? Text("Hide Reading Controls") : Text("Show Reading Controls")) {
+                controlsVisible.toggle()
+            }
+            .navigationTitle(item.displayTitle)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { GusCloseButton { closeReader() } }
+                ToolbarItem { ShareLink(item: fileURL) { Label("Share", systemImage: "square.and.arrow.up") } }
+            }
+            #if os(macOS)
+            .toolbarVisibility(controlsVisible ? .visible : .hidden, for: .windowToolbar)
+            #else
+            .toolbarVisibility(controlsVisible ? .visible : .hidden, for: .navigationBar)
+            .ignoresSafeArea(.container, edges: controlsVisible ? [] : [.top, .bottom])
+            #endif
+            #if os(iOS)
+            .statusBarHidden(!controlsVisible)
+            #endif
+        }
+    #endif
 
     private func closeReader() {
         if let close {
@@ -132,6 +166,7 @@ struct OfflinePDFBookView: View {
         private let mediaItem: MediaItem?
         private let scope: AccountScope
         private let writerToken: UUID
+        private let itemWriterToken: UUID?
         private var pageObserver: NSObjectProtocol?
         private let onProgress: (ReaderProgress) -> Void
         private let toggleControls: () -> Void
@@ -149,10 +184,19 @@ struct OfflinePDFBookView: View {
             self.mediaItem = item
             self.scope = scope
             writerToken = OfflinePlaybackProgressStore.shared.writerToken(for: scope)
+            itemWriterToken = itemID.map { OfflinePlaybackProgressStore.shared.itemWriterToken(for: $0, scope: scope) }
+        }
+
+        private var canRecordProgress: Bool {
+            guard let itemID, let itemWriterToken else { return false }
+            return OfflinePlaybackProgressStore.shared.acceptsWriter(
+                itemID: itemID, scope: scope, accountToken: writerToken, itemToken: itemWriterToken
+            )
         }
 
         func install(on view: PDFView) {
             if let itemID, let document = view.document,
+               OfflinePlaybackProgressStore.shared.pendingReadingStatus(itemID: itemID, scope: scope)?.resetAccepted != true,
                let position = OfflinePDFPagePosition.decode(BookProgressStore.shared.locatorJSON(forItemID: itemID, scope: scope)),
                let page = document.page(at: position.boundedPage(pageCount: document.pageCount))
             {
@@ -220,8 +264,7 @@ struct OfflinePDFBookView: View {
         }
 
         func save(_ view: PDFView) {
-            guard OfflinePlaybackProgressStore.shared.writerToken(for: scope) == writerToken,
-                  let itemID, OfflinePlaybackProgressStore.shared.acceptsCheckpoint(itemID: itemID, scope: scope),
+            guard canRecordProgress, let itemID,
                   let document = view.document, let currentPage = view.currentPage,
                   document.pageCount > 0 else { return }
             let index = document.index(for: currentPage)
@@ -233,13 +276,13 @@ struct OfflinePDFBookView: View {
             let fraction = Double(index + 1) / Double(document.pageCount)
             OfflinePlaybackProgressStore.shared.checkpoint(
                 itemID: itemID, positionTicks: JellyfinBookProgress.ticks(forFraction: fraction),
-                scope: scope, writerToken: writerToken, item: mediaItem
+                scope: scope, writerToken: writerToken, itemToken: itemWriterToken, item: mediaItem
             )
         }
 
         func dismantle(_ view: PDFView) {
             save(view)
-            if OfflinePlaybackProgressStore.shared.writerToken(for: scope) == writerToken,
+            if canRecordProgress,
                let document = view.document, let page = view.currentPage,
                document.pageCount > 0, document.index(for: page) == document.pageCount - 1
             {
@@ -247,6 +290,7 @@ struct OfflinePDFBookView: View {
                 onCompletion()
             }
             BookProgressStore.shared.flush()
+            OfflinePlaybackProgressStore.shared.flush()
             if let pageObserver {
                 NotificationCenter.default.removeObserver(pageObserver)
             }
@@ -300,7 +344,7 @@ struct OfflinePDFBookView: View {
 
 #if canImport(PDFKit) && os(macOS)
     private struct LocalPDFSurface: NSViewRepresentable {
-        let fileURL: URL
+        let document: PDFDocument
         let itemID: String?
         let mediaItem: MediaItem
         let scope: AccountScope
@@ -314,7 +358,7 @@ struct OfflinePDFBookView: View {
         func makeNSView(context: Context) -> PDFView {
             let view = ReaderPDFView()
             view.autoScales = true
-            view.document = PDFDocument(url: fileURL)
+            view.document = document
             context.coordinator.install(on: view)
             return view
         }
@@ -326,7 +370,7 @@ struct OfflinePDFBookView: View {
     }
 #elseif canImport(PDFKit) && !os(tvOS)
     private struct LocalPDFSurface: UIViewRepresentable {
-        let fileURL: URL
+        let document: PDFDocument
         let itemID: String?
         let mediaItem: MediaItem
         let scope: AccountScope
@@ -340,7 +384,7 @@ struct OfflinePDFBookView: View {
         func makeUIView(context: Context) -> PDFView {
             let view = ReaderPDFView()
             view.autoScales = true
-            view.document = PDFDocument(url: fileURL)
+            view.document = document
             context.coordinator.install(on: view)
             return view
         }

@@ -100,6 +100,7 @@ struct OfflineDownloadRecord: Codable, Equatable, Identifiable, Sendable {
     var resumeData: Data?
     var activity: DownloadActivity?
     var estimatedByteCount: Int64? = nil
+    var reservedStorageBytes: Int64? = nil
 
     /// A newer server rating may be stricter than the snapshot saved with the file.
     func isAdmitted(by admits: (MediaItem) -> Bool) -> Bool {
@@ -122,6 +123,7 @@ struct OfflineDownloadRecord: Codable, Equatable, Identifiable, Sendable {
         case resumeData
         case activity
         case estimatedByteCount
+        case reservedStorageBytes
     }
 
     init(
@@ -169,6 +171,7 @@ struct OfflineDownloadRecord: Codable, Equatable, Identifiable, Sendable {
         resumeData = try container.decodeIfPresent(Data.self, forKey: .resumeData)
         activity = try container.decodeIfPresent(DownloadActivity.self, forKey: .activity)
         estimatedByteCount = try container.decodeIfPresent(Int64.self, forKey: .estimatedByteCount)
+        reservedStorageBytes = try container.decodeIfPresent(Int64.self, forKey: .reservedStorageBytes)
     }
 
     var itemID: String? {
@@ -264,6 +267,14 @@ private enum DownloadFileLocks {
             values[key] = WeakDownloadFileLock(current)
             return current
         }
+    }
+}
+
+private enum DownloadQuotaError: LocalizedError {
+    case exceeded
+
+    var errorDescription: String? {
+        String(localized: "You’ve reached the download storage limit for this account. Delete a download to make room.", comment: "Download storage limit reached")
     }
 }
 
@@ -438,12 +449,21 @@ struct OfflineDownloadFileStore: Sendable {
         }
     }
 
-    func finalizeDownloadedFile(_ sourceURL: URL, expected: OfflineDownloadRecord, ownership: DownloadCompletionOwnership) throws -> OfflineDownloadRecord? {
+    func finalizeDownloadedFile(
+        _ sourceURL: URL, expected: OfflineDownloadRecord, ownership: DownloadCompletionOwnership,
+        accountStorageLimit: Int64? = nil
+    ) throws -> OfflineDownloadRecord? {
         fileLock.lock.lock()
         defer { fileLock.lock.unlock() }
         guard ownership.isCurrent,
               let current = try readRecord(forRecordID: expected.id), current.downloadedAt == expected.downloadedAt,
               !current.status.isComplete else { return nil }
+        if let accountStorageLimit {
+            let bytes = try Int64(sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+            guard try bytes <= unreservedStorageBytes(for: current, limit: accountStorageLimit) else {
+                throw DownloadQuotaError.exceeded
+            }
+        }
         return try persistDownloadedFile(
             sourceURL,
             item: current.item,
@@ -458,6 +478,49 @@ struct OfflineDownloadFileStore: Sendable {
         )
     }
 
+    /// Admission and finalization hold the same directory lock. A nil estimate
+    /// reserves the remaining allowance until the transfer supplies a usable size.
+    func reserveStorage(
+        for proposed: OfflineDownloadRecord, estimatedBytes: Int64, accountStorageLimit: Int64?
+    ) throws -> OfflineDownloadRecord? {
+        fileLock.lock.lock()
+        defer { fileLock.lock.unlock() }
+        guard let current = try readRecord(forRecordID: proposed.id),
+              current.downloadedAt == proposed.downloadedAt, !current.status.isComplete else { return nil }
+        var reserved = proposed
+        if let accountStorageLimit {
+            let available = try unreservedStorageBytes(for: proposed, limit: accountStorageLimit)
+            let received = max(0, proposed.activity?.receivedBytes ?? 0)
+            guard available > 0, max(received, estimatedBytes) <= available else { throw DownloadQuotaError.exceeded }
+            reserved.reservedStorageBytes = estimatedBytes > 0 ? max(received, estimatedBytes) : available
+        }
+        try persist(reserved)
+        return reserved
+    }
+
+    private func unreservedStorageBytes(for target: OfflineDownloadRecord, limit: Int64) throws -> Int64 {
+        var available = limit
+        for record in try loadRecordsStrictly()
+            where record.id != target.id && record.serverID == target.serverID && record.userID == target.userID
+        {
+            let bytes: Int64
+            switch record.status {
+            case .complete:
+                bytes = record.byteCount
+            case .downloading:
+                // Pre-upgrade transfers have no durable reservation. Count their best
+                // available estimate and reserve conservatively if length is unknown.
+                let estimate = max(record.estimatedByteCount ?? 0, record.activity?.expectedBytes ?? 0)
+                let received = record.activity?.receivedBytes ?? 0
+                bytes = record.reservedStorageBytes ?? (estimate > 0 ? max(estimate, received) : limit)
+            case .queued, .paused, .failed:
+                continue
+            }
+            available -= min(available, max(0, bytes))
+        }
+        return available
+    }
+
     func failFinalization(expected: OfflineDownloadRecord, ownership: DownloadCompletionOwnership, message: String) throws -> OfflineDownloadRecord? {
         fileLock.lock.lock()
         defer { fileLock.lock.unlock() }
@@ -465,6 +528,7 @@ struct OfflineDownloadFileStore: Sendable {
               var current = try readRecord(forRecordID: expected.id), current.downloadedAt == expected.downloadedAt,
               !current.status.isComplete else { return nil }
         current.status = .failed(message)
+        current.reservedStorageBytes = nil
         current.activity?.transition(to: .failed)
         try persist(current)
         return current
@@ -480,7 +544,8 @@ struct OfflineDownloadFileStore: Sendable {
         progress: Double,
         resumeData: Data? = nil,
         downloadedAt: Date = Date(),
-        mediaSourceID: String? = nil
+        mediaSourceID: String? = nil,
+        persistsImmediately: Bool = true
     ) -> OfflineDownloadRecord {
         fileLock.lock.lock()
         defer { fileLock.lock.unlock() }
@@ -500,7 +565,9 @@ struct OfflineDownloadFileStore: Sendable {
                 resumeData: resumeData,
                 mediaSourceID: mediaSourceID
             )
-            upsert(record)
+            if persistsImmediately {
+                upsert(record)
+            }
             return record
         }
 
@@ -517,7 +584,9 @@ struct OfflineDownloadFileStore: Sendable {
             resumeData: resumeData,
             mediaSourceID: mediaSourceID
         )
-        upsert(record)
+        if persistsImmediately {
+            upsert(record)
+        }
         return record
     }
 
@@ -653,6 +722,13 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
     static let shared = OfflineDownloadStore()
 
     static let minimumFreeBytes: Int64 = 1 * 1024 * 1024 * 1024
+    static let defaultAccountStorageLimit: Int64? = {
+        #if os(watchOS)
+            DownloadsAvailability.accountStorageLimitBytes
+        #else
+            nil
+        #endif
+    }()
 
     private(set) var records: [OfflineDownloadRecord] = []
     private(set) var loadState: LoadState = .idle
@@ -672,11 +748,12 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
     private let prepareFile: @Sendable (URL, String) async throws -> Void
     private let readCompletionRecord: @Sendable (String, OfflineDownloadFileStore) async throws -> OfflineDownloadRecord?
     private let availableCapacity: () -> Int64?
+    private let accountStorageLimit: Int64?
     private let logger = Logger(category: .downloads)
     private var loadedServerID: String?
     private var loadedUserID: String?
 
-    init(fileStore: OfflineDownloadFileStore = .shared, coordinator: DownloadSessionCoordinating = DownloadSessionCoordinator.shared, defaults: UserDefaults = .standard, progressStore: OfflinePlaybackProgressStore = .shared, prepareFile: @escaping @Sendable (URL, String) async throws -> Void = { try await DownloadFilePreparation.shared.prepare($0, fileExtension: $1) }, readCompletionRecord: @escaping @Sendable (String, OfflineDownloadFileStore) async throws -> OfflineDownloadRecord? = { try await DownloadFilePreparation.shared.record(id: $0, in: $1) }, availableCapacity: (() -> Int64?)? = nil) {
+    init(fileStore: OfflineDownloadFileStore = .shared, coordinator: DownloadSessionCoordinating = DownloadSessionCoordinator.shared, defaults: UserDefaults = .standard, progressStore: OfflinePlaybackProgressStore = .shared, prepareFile: @escaping @Sendable (URL, String) async throws -> Void = { try await DownloadFilePreparation.shared.prepare($0, fileExtension: $1) }, readCompletionRecord: @escaping @Sendable (String, OfflineDownloadFileStore) async throws -> OfflineDownloadRecord? = { try await DownloadFilePreparation.shared.record(id: $0, in: $1) }, availableCapacity: (() -> Int64?)? = nil, accountStorageLimit: Int64? = OfflineDownloadStore.defaultAccountStorageLimit) {
         self.fileStore = fileStore
         self.defaults = defaults
         self.coordinator = coordinator
@@ -684,6 +761,7 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
         self.prepareFile = prepareFile
         self.readCompletionRecord = readCompletionRecord
         self.availableCapacity = availableCapacity ?? { fileStore.availableCapacity() }
+        self.accountStorageLimit = accountStorageLimit
         coordinator.setEventHandler(self)
     }
 
@@ -805,11 +883,6 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
                 load(serverID: session.server.id, userID: session.user.id)
             }
             let restartingID = OfflineDownloadFileStore.recordID(itemID: itemID, serverID: session.server.id, userID: session.user.id)
-            #if os(watchOS)
-                guard totalByteCount(serverID: session.server.id, userID: session.user.id) < DownloadsAvailability.accountStorageLimitBytes else {
-                    throw GusError.server(String(localized: "You’ve reached the download storage limit for this account. Delete a download to make room.", comment: "Download storage limit reached"))
-                }
-            #endif
             try ensureDiskSpace(excluding: restartingID)
             activeItemIDs.insert(itemID)
 
@@ -817,7 +890,7 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
             var record = fileStore.prepareDownloadRecord(
                 item: item, serverID: session.server.id, userID: session.user.id,
                 fileExtension: selectedSource?.container?.split(separator: ",").first.map(String.init) ?? "mp4",
-                status: .queued, progress: 0, mediaSourceID: selectedSource?.id
+                status: .queued, progress: 0, mediaSourceID: selectedSource?.id, persistsImmediately: false
             )
             generation = record.downloadedAt
             record.activity = DownloadActivity(phase: .resolving)
@@ -838,17 +911,20 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
             try ensureDiskSpace(excluding: record.id, remainingBytes: source.estimatedByteCount ?? 0)
             record = fileStore.prepareDownloadRecord(
                 item: item, serverID: session.server.id, userID: session.user.id,
-                fileExtension: source.fileExtension, status: .downloading(0), progress: 0, downloadedAt: record.downloadedAt, mediaSourceID: source.mediaSourceID
+                fileExtension: source.fileExtension, status: .downloading(0), progress: 0, downloadedAt: record.downloadedAt,
+                mediaSourceID: source.mediaSourceID, persistsImmediately: false
             )
             record.activity = DownloadActivity(phase: .waitingForServer, sourceOperation: source.operation)
             record.estimatedByteCount = source.estimatedByteCount
-            try fileStore.persist(record)
-            activities[record.id] = record.activity
+            guard let reserved = try fileStore.reserveStorage(
+                for: record, estimatedBytes: source.estimatedByteCount ?? 0, accountStorageLimit: accountStorageLimit
+            ) else { return }
+            activities[reserved.id] = reserved.activity
             refreshDisplayedRecords()
-            Task { await cacheArtwork(for: record, session: session) }
+            Task { await cacheArtwork(for: reserved, session: session) }
 
             DiagnosticsHub.shared.record(.downloadQueued)
-            coordinator.startDownload(from: source.url, recordID: record.id)
+            coordinator.startDownload(from: source.url, recordID: reserved.id)
         } catch {
             let currentID = OfflineDownloadFileStore.recordID(itemID: itemID, serverID: session.server.id, userID: session.user.id)
             let current = fileStore.record(forRecordID: currentID)
@@ -885,11 +961,12 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
                         return
                     }
                     var paused = self.fileStore.record(forRecordID: record.id) ?? record
-                    guard let latest = self.fileStore.record(forRecordID: record.id), !latest.status.isComplete,
+                    guard let latest = self.fileStore.record(forRecordID: record.id), latest.status.isActive,
                           latest.downloadedAt == record.downloadedAt else { continuation.resume(); return }
                     paused.activity = self.activities[record.id] ?? paused.activity
                     paused.activity?.transition(to: .paused)
                     paused.status = .paused
+                    paused.reservedStorageBytes = nil
                     paused.resumeData = resumeData
                     paused.progress = paused.activity?.progress ?? record.progress
                     guard self.persistObservedRecord(paused) != .declined else { continuation.resume(); return }
@@ -920,31 +997,50 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
             return
         }
         errorMessage = nil
-        if case .failed = record.status, coordinator.retryStagedDownload(recordID: record.id) {
-            return
-        }
-        guard let resumeData = record.resumeData else {
-            await download(PlaybackRequest(item: record.item, streamSelection: .init(audioStreamIndex: nil, subtitleStreamIndex: nil, mediaSourceID: record.mediaSourceID)), session: session)
-            return
+        let mayHaveStagedFile: Bool
+        if case .failed = record.status {
+            mayHaveStagedFile = true
+        } else {
+            mayHaveStagedFile = false
         }
 
-        record.activity = activities[record.id] ?? record.activity ?? DownloadActivity()
-        record.activity?.transition(to: .waitingForServer)
-        record.status = .downloading(record.progress)
-        record.progress = record.activity?.progress ?? record.progress
-        record.resumeData = nil
-        do {
-            guard try fileStore.updateExisting(record, when: .incomplete) else { return }
-        } catch {
-            reportPersistenceFailure(error, record: record)
-            return
+        if mayHaveStagedFile || record.resumeData != nil {
+            var transfer = record
+            transfer.activity = activities[record.id] ?? record.activity ?? DownloadActivity()
+            transfer.activity?.transition(to: .waitingForServer)
+            transfer.status = .downloading(record.progress)
+            transfer.progress = transfer.activity?.progress ?? record.progress
+            transfer.resumeData = nil
+            do {
+                guard let reserved = try fileStore.reserveStorage(
+                    for: transfer,
+                    estimatedBytes: Self.estimatedStorageBytes(for: transfer),
+                    accountStorageLimit: accountStorageLimit
+                ) else { return }
+                if mayHaveStagedFile, coordinator.retryStagedDownload(recordID: record.id) {
+                    publishRecord(reserved)
+                    refreshDisplayedRecords()
+                    return
+                }
+                if let resumeData = record.resumeData {
+                    publishRecord(reserved)
+                    refreshDisplayedRecords()
+                    updateDownloadGlance(allowStart: true)
+                    coordinator.resumeDownload(with: resumeData, recordID: record.id)
+                    return
+                }
+
+                // Without a staged file or resume data, resolve a new source and size.
+                guard try fileStore.updateExisting(record, when: .incomplete) else { return }
+            } catch {
+                errorMessage = Self.downloadError(from: error).localizedDescription
+                return
+            }
         }
-        errorMessage = nil
-        activities[record.id] = record.activity
-        publishRecord(record)
-        refreshDisplayedRecords()
-        updateDownloadGlance(allowStart: true)
-        coordinator.resumeDownload(with: resumeData, recordID: record.id)
+        await download(
+            PlaybackRequest(item: record.item, streamSelection: .init(audioStreamIndex: nil, subtitleStreamIndex: nil, mediaSourceID: record.mediaSourceID)),
+            session: session
+        )
     }
 
     /// Only the captured generation can be removed: a stale confirmation or player
@@ -1009,6 +1105,7 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
             // Staged completions are replayed before this callback. A missing task is
             // recoverable; a late completed-file callback can still finalize this record.
             record.status = .failed(String(localized: "Transfer interrupted. Resume or restart the download."))
+            record.reservedStorageBytes = nil
             record.activity = activities[record.id] ?? record.activity
             record.activity?.transition(to: .failed)
             _ = persistObservedRecord(record)
@@ -1033,6 +1130,33 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
         record.activity = observed
         if let progress = observed.progress {
             record.progress = progress
+        }
+        if let accountStorageLimit {
+            let estimate = Self.estimatedStorageBytes(for: record)
+            let needed = max(estimate, observed.receivedBytes)
+            let reservation = record.reservedStorageBytes
+            let didLearnSize = record.estimatedByteCount == nil && observed.expectedBytes != nil
+            if reservation == nil || needed > (reservation ?? 0) || (didLearnSize && needed != reservation) {
+                do {
+                    guard let reserved = try fileStore.reserveStorage(
+                        for: record, estimatedBytes: estimate, accountStorageLimit: accountStorageLimit
+                    ) else { return }
+                    publishRecord(reserved)
+                    lastCheckpoint[recordID] = Date()
+                } catch {
+                    coordinator.cancel(recordID: recordID)
+                    let failure = Self.downloadError(from: error)
+                    record.status = .failed(failure.localizedDescription)
+                    record.reservedStorageBytes = nil
+                    record.activity?.transition(to: .failed)
+                    guard persistObservedRecord(record) != .declined else { return }
+                    if loadedServerID == record.serverID, loadedUserID == record.userID {
+                        errorMessage = failure.localizedDescription
+                    }
+                    DiagnosticsHub.shared.record(.downloadFailed)
+                }
+                return
+            }
         }
         if Date().timeIntervalSince(lastCheckpoint[recordID] ?? .distantPast) >= 5 {
             guard persistObservedRecord(record) != .declined else { return }
@@ -1069,7 +1193,9 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
             let fileExtension = URL(fileURLWithPath: record.filePath).pathExtension
             try await prepareFile(location, fileExtension)
             guard ownership.isCurrent,
-                  let completed = try await DownloadFilePreparation.shared.finalize(location, expected: record, ownership: ownership, in: fileStore),
+                  let completed = try await DownloadFilePreparation.shared.finalize(
+                      location, expected: record, ownership: ownership, in: fileStore, accountStorageLimit: accountStorageLimit
+                  ),
                   ownership.isCurrent else { return true }
             publishRecord(completed)
             DiagnosticsHub.shared.record(.downloadCompleted)
@@ -1078,8 +1204,10 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
             guard ownership.isCurrent else { return true }
             let failure = Self.downloadError(from: error)
             // Keep the coordinator's staged source until failure metadata is durable.
+            var failurePersisted = false
             if let failed = try? await DownloadFilePreparation.shared.fail(expected: record, ownership: ownership, message: failure.localizedDescription, in: fileStore), ownership.isCurrent {
                 publishRecord(failed)
+                failurePersisted = true
             } else if ownership.isCurrent, failure == Self.storageFullError {
                 // A full volume can also prevent writing the failure checkpoint.
                 var failed = record
@@ -1092,7 +1220,8 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
                 errorMessage = failure.localizedDescription
             }
             DiagnosticsHub.shared.record(.downloadFailed)
-            return false
+            // A file rejected by quota can be downloaded again after making space.
+            return failurePersisted && error is DownloadQuotaError
         }
     }
 
@@ -1152,6 +1281,7 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
         record.activity = activities[recordID] ?? record.activity
         record.activity?.transition(to: .failed)
         record.status = .failed(gusError.localizedDescription)
+        record.reservedStorageBytes = nil
         record.resumeData = resumeData
         let persisted = persistObservedRecord(record)
         guard persisted != .declined else { return }
@@ -1287,6 +1417,10 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
         return observed
     }
 
+    private static func estimatedStorageBytes(for record: OfflineDownloadRecord) -> Int64 {
+        max(record.estimatedByteCount ?? 0, record.activity?.expectedBytes ?? 0)
+    }
+
     private static func remainingBytes(for record: OfflineDownloadRecord, activity: DownloadActivity?) -> Int64 {
         let expected = max(0, activity?.expectedBytes ?? record.estimatedByteCount ?? 0)
         return expected - min(expected, max(0, activity?.receivedBytes ?? 0))
@@ -1312,6 +1446,9 @@ final class OfflineDownloadStore: DownloadSessionCoordinatorEventHandler {
     }
 
     private static func downloadError(from error: Error) -> GusError {
+        if let quota = error as? DownloadQuotaError {
+            return .server(quota.localizedDescription)
+        }
         var underlying: NSError? = error as NSError
         while let cause = underlying {
             if (cause.domain == NSCocoaErrorDomain && cause.code == CocoaError.fileWriteOutOfSpace.rawValue)

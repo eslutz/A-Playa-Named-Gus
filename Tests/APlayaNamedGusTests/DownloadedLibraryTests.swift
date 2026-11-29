@@ -297,6 +297,35 @@ struct OfflinePlaybackProgressTests {
         #expect(store.hasResetCheckpoint(itemID: "book", scope: scope))
     }
 
+    @Test("Reading status still fences checkpoint uploads after relaunch and invalidates only the same item's old writer")
+    func readingStatusJournalAndItemWriterFence() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = OfflinePlaybackProgressStore(directory: directory)
+        let oldWriter = store.itemWriterToken(for: "book", scope: scope)
+        let otherWriter = store.itemWriterToken(for: "other", scope: scope)
+        store.checkpoint(itemID: "book", positionTicks: 20, scope: scope, itemToken: oldWriter)
+        let change = try store.prepareReadingStatus(itemID: "book", scope: scope, watched: false, previousWatched: true)
+        #expect(!store.acceptsWriter(itemID: "book", scope: scope, accountToken: nil, itemToken: oldWriter))
+        #expect(store.acceptsWriter(itemID: "other", scope: scope, accountToken: nil, itemToken: otherWriter))
+        let restoredBeforeAck = OfflinePlaybackProgressStore(directory: directory)
+        #expect(restoredBeforeAck.pendingReadingStatus(itemID: "book", scope: scope) == change)
+        await restoredBeforeAck.sync(scope: scope, isCurrentScope: { true }) { _ in
+            Issue.record("A checkpoint was sent before status recovery finished")
+        }
+
+        try store.acknowledgeReadingReset(change)
+        let restored = OfflinePlaybackProgressStore(directory: directory)
+        #expect(restored.pendingReadingStatus(itemID: "book", scope: scope)?.resetAccepted == true)
+        #expect(restored.hasResetCheckpoint(itemID: "book", scope: scope))
+        try store.finishReadingStatus(change)
+        store.checkpoint(itemID: "book", positionTicks: 50, scope: scope, itemToken: oldWriter)
+        #expect(store.positionTicks(forItemID: "book", scope: scope) == 0)
+        let newWriter = store.itemWriterToken(for: "book", scope: scope)
+        store.checkpoint(itemID: "book", positionTicks: 60, scope: scope, itemToken: newWriter)
+        #expect(store.positionTicks(forItemID: "book", scope: scope) == 60)
+    }
+
     @Test("Different cuts retain separate positions and only the latest cut uploads item progress")
     func sourceSpecificCheckpoints() async {
         let directory = makeDirectory()

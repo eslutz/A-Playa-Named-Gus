@@ -167,6 +167,7 @@ final class PlaybackReportQueue {
     private struct Job {
         let kind: Kind
         let sessionID: UUID
+        let readingItemID: String?
         let operation: @MainActor () async throws -> Void
         let onFailure: @MainActor (Error) -> Void
         let completion: @MainActor (_ reportSucceeded: Bool) async -> Void
@@ -175,6 +176,10 @@ final class PlaybackReportQueue {
     private let timeout: Duration
     private var jobs: [Job] = []
     private var openSessions: Set<UUID> = []
+    // The bounded reporting queue can time out before its transport returns.
+    // A reading-status reset must still run after that actual transport finishes.
+    private var activeReadingReports: [String: Set<UUID>] = [:]
+    private var readingReportWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
     var hasActivePlayback: Bool {
         !openSessions.isEmpty
     }
@@ -188,7 +193,7 @@ final class PlaybackReportQueue {
         self.timeout = timeout
     }
 
-    func enqueue(_ kind: Kind, sessionID: UUID, onFailure: @escaping @MainActor (Error) -> Void = { _ in }, completion: @escaping @MainActor (_ reportSucceeded: Bool) async -> Void = { _ in }, operation: @escaping @MainActor () async throws -> Void) {
+    func enqueue(_ kind: Kind, sessionID: UUID, readingItemID: String? = nil, onFailure: @escaping @MainActor (Error) -> Void = { _ in }, completion: @escaping @MainActor (_ reportSucceeded: Bool) async -> Void = { _ in }, operation: @escaping @MainActor () async throws -> Void) {
         switch kind {
         case .start:
             guard openSessions.insert(sessionID).inserted else { return }
@@ -199,14 +204,14 @@ final class PlaybackReportQueue {
             guard openSessions.remove(sessionID) != nil else { return }
             jobs.removeAll { $0.sessionID == sessionID && $0.kind == .progress }
         }
-        jobs.append(Job(kind: kind, sessionID: sessionID, operation: operation, onFailure: onFailure, completion: completion))
+        jobs.append(Job(kind: kind, sessionID: sessionID, readingItemID: readingItemID, operation: operation, onFailure: onFailure, completion: completion))
         guard worker == nil else { return }
         worker = Task { [self] in
             while !jobs.isEmpty {
                 let job = jobs.removeFirst()
                 var outcome = 0
                 do {
-                    try await PlaybackDeadline.run(for: timeout, operation: job.operation)
+                    try await PlaybackDeadline.run(for: timeout) { try await self.perform(job) }
                     succeededCount += 1
                 } catch {
                     if error is PlaybackDeadline.Timeout {
@@ -221,6 +226,30 @@ final class PlaybackReportQueue {
             }
             worker = nil
         }
+    }
+
+    private func perform(_ job: Job) async throws {
+        guard let itemID = job.readingItemID else { try await job.operation(); return }
+        let report = UUID()
+        activeReadingReports[itemID, default: []].insert(report)
+        defer {
+            activeReadingReports[itemID]?.remove(report)
+            if activeReadingReports[itemID]?.isEmpty == true {
+                activeReadingReports.removeValue(forKey: itemID)
+                readingReportWaiters.removeValue(forKey: itemID)?.forEach { $0.resume() }
+            }
+        }
+        try await job.operation()
+    }
+
+    func waitForReadingReports(itemID: String) async {
+        guard activeReadingReports[itemID]?.isEmpty == false else { return }
+        await withCheckedContinuation { readingReportWaiters[itemID, default: []].append($0) }
+    }
+
+    func abandon(sessionID: UUID) {
+        openSessions.remove(sessionID)
+        jobs.removeAll { $0.sessionID == sessionID }
     }
 
     func flush() async {

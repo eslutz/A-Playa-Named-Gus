@@ -1,6 +1,20 @@
 import Foundation
 import OSLog
 
+enum AccountPersistenceError: LocalizedError {
+    case credentialWrite
+    case accountIndexRead
+    case accountIndexWrite
+
+    var errorDescription: String? {
+        switch self {
+        case .credentialWrite: String(localized: "Couldn’t save your sign-in securely.")
+        case .accountIndexRead: String(localized: "Couldn’t read your saved accounts.")
+        case .accountIndexWrite: String(localized: "Couldn’t save your account changes.")
+        }
+    }
+}
+
 /// Codable + `FileManager` persistence for the known-servers and known-users lists.
 ///
 /// Replaces Swiftfin's CoreStore/Defaults stack with plain JSON files in Application
@@ -39,10 +53,62 @@ struct ServerStore {
         directory.appendingPathComponent("users.json")
     }
 
+    struct AccountIndex: Codable {
+        var servers: [ServerConnection]
+        var users: [StoredUser]
+        var credentialSlots: [String: String]
+        var lastSessionAccount: String?
+    }
+
+    private var indexURL: URL {
+        directory.appendingPathComponent("accounts-v2.json")
+    }
+
+    func loadAccountIndex() throws -> AccountIndex? {
+        do {
+            return try loadRequiredIfPresent(AccountIndex.self, from: indexURL)
+        } catch {
+            throw AccountPersistenceError.accountIndexRead
+        }
+    }
+
+    func loadAccountState(legacyLastAccount: String?) throws -> AccountIndex {
+        if let index = try loadAccountIndex() {
+            return index
+        }
+        do {
+            return try AccountIndex(
+                servers: loadRequiredIfPresent([ServerConnection].self, from: serversURL) ?? [],
+                users: loadRequiredIfPresent([StoredUser].self, from: usersURL) ?? [],
+                credentialSlots: [:],
+                lastSessionAccount: legacyLastAccount
+            )
+        } catch {
+            throw AccountPersistenceError.accountIndexRead
+        }
+    }
+
+    func saveAccountIndex(_ index: AccountIndex) throws {
+        do {
+            let data = try JSONEncoder().encode(index)
+            try data.write(to: indexURL, options: .atomic)
+        } catch {
+            throw AccountPersistenceError.accountIndexWrite
+        }
+    }
+
+    private func loadRequiredIfPresent<T: Decodable>(_ type: T.Type, from url: URL) throws -> T? {
+        do {
+            return try JSONDecoder().decode(type, from: Data(contentsOf: url))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        }
+    }
+
     // MARK: - Servers
 
     func loadServers() -> [ServerConnection] {
-        load([ServerConnection].self, from: serversURL) ?? []
+        (try? loadAccountState(legacyLastAccount: nil))?.servers ?? []
     }
 
     func saveServers(_ servers: [ServerConnection]) {
@@ -52,7 +118,7 @@ struct ServerStore {
     // MARK: - Users
 
     func loadUsers() -> [StoredUser] {
-        load([StoredUser].self, from: usersURL) ?? []
+        (try? loadAccountState(legacyLastAccount: nil))?.users ?? []
     }
 
     func saveUsers(_ users: [StoredUser]) {
@@ -60,16 +126,6 @@ struct ServerStore {
     }
 
     // MARK: - Private
-
-    private func load<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            logger.error("Failed to decode \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .private)")
-            return nil
-        }
-    }
 
     private func save<T: Encodable>(_ value: T, to url: URL) {
         do {

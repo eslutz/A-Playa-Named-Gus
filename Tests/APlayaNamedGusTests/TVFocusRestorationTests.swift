@@ -114,6 +114,27 @@ struct TVFocusRestorationTests {
         #expect(memory.restoredID(section: "latest", context: "home", ids: ["a", "c"], initial: false) == "c")
     }
 
+    @Test("a vanished rail does not block the next Back bookmark")
+    func disappearedRail() {
+        var memory = TVFocusMemory()
+        memory.remember(id: "removed", index: 0, section: "gone", context: "home")
+        memory.navigationChanged(section: "home", from: 0, to: 1)
+        memory.navigationChanged(section: "home", from: 1, to: 0)
+        memory.reconcile(sections: ["visible"], context: "home")
+        #expect(memory.restorationRequest(context: "home") == nil)
+        let accepted = memory.remember(id: "successor", index: 0, section: "visible", context: "home")
+        #expect(accepted)
+        memory.navigationChanged(section: "home", from: 0, to: 1)
+        memory.navigationChanged(section: "home", from: 1, to: 0)
+        #expect(memory.restoredID(section: "visible", context: "home", ids: ["successor"], initial: false) == "successor")
+    }
+
+    @Test("a hidden Version action falls back to a focusable sibling")
+    func hiddenVersionAction() {
+        let ids = TVDetailActionOrder.visible(plays: true, hasVersions: false, hasFavorite: false, hasMore: true, hasSynopsis: false)
+        #expect(TVFocusBookmark(id: "version", index: 1).restoredID(in: ids) == "nextUp")
+    }
+
     @Test("invalid fallback positions are clamped")
     func clamped() {
         #expect(TVFocusBookmark(id: "missing", index: -1).restoredID(in: ["a", "b"]) == "a")

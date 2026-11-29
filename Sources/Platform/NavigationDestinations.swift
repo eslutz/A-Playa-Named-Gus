@@ -13,6 +13,7 @@ enum GusRoute: Hashable {
     case collections(CollectionsRef)
     case screen(AppScreen)
     case nextUp
+    case channelGuide
     case libraryGrid(LibraryGridScope)
     case seerr(SeerrRoute)
 }
@@ -173,6 +174,8 @@ private struct GusRouteDestination: View {
                 case .libraryIntelligence: LibraryIntelligenceSettingsView()
             #endif
             }
+        case .channelGuide:
+            LiveTVView(initialSection: .guide)
         case .nextUp:
             if let store = navigation.home {
                 NextUpListView(store: store)

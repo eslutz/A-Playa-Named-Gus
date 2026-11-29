@@ -147,7 +147,7 @@
         static func find(_ search: AudioSearch, type: MediaItemType, session: SessionStore) async throws -> [MediaItem] {
             switch search.criteria {
             case let .searchQuery(text):
-                return try await GusIntentRuntime.search(text, in: session, types: [type], includeOffline: true).items
+                return try await GusIntentRuntime.searchAudio(text, type: type, in: session)
             case let .url(urls):
                 let identifiers = urls.prefix(25).compactMap { url -> String? in
                     guard let link = ContentLink(url: url), link.serverID == session.server.id, link.provider == session.server.providerKind else { return nil }
