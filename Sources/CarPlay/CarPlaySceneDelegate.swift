@@ -65,19 +65,17 @@
             var request: PlaybackRequest
             var startOverride: PlaybackStartOverride?
             var isStarting = false
-            var tracks: [MediaItem]
-            let startIndex: Int
-            let continuation: AudioQueueContinuation?
             let session: SessionStore
             let lease: SessionLease
             let generation: Int
             weak var template: CPListTemplate?
+            weak var player: AudioPlayerStore?
+            let occurrence: Int
 
-            init(request: PlaybackRequest, tracks: [MediaItem], startIndex: Int, continuation: AudioQueueContinuation?, session: SessionStore, generation: Int) {
+            init(request: PlaybackRequest, player: AudioPlayerStore, occurrence: Int, session: SessionStore, generation: Int) {
                 self.request = request
-                self.tracks = tracks
-                self.startIndex = startIndex
-                self.continuation = continuation
+                self.player = player
+                self.occurrence = occurrence
                 self.session = session
                 self.lease = session.lease
                 self.generation = generation
@@ -494,9 +492,6 @@
                 currentTracks[startIndex] = item
                 let request = CarPlayPlaybackChoices.initialRequest(for: item)
                 await play(tracks: currentTracks, startIndex: startIndex, request: request, origin: origin, continuation: continuation, session: session)
-                guard isCurrent(session: session, lease: lease), generation == playbackChoiceGeneration,
-                      playback.store?.currentTrack?.id == item.id, CarPlayPlaybackChoices.requiresSelection(item) else { return }
-                installPlaybackChoices(request: request, tracks: currentTracks, startIndex: startIndex, continuation: continuation, session: session, generation: generation)
             } catch {
                 let failure = GusError(from: error)
                 guard !failure.isCancellation, isCurrent(session: session, lease: lease), generation == playbackChoiceGeneration, isVisible(origin) else { return }
@@ -510,14 +505,15 @@
             }
         }
 
-        private func installPlaybackChoices(request: PlaybackRequest, tracks: [MediaItem], startIndex: Int, continuation: AudioQueueContinuation?, session: SessionStore, generation: Int) {
-            let more = CPNowPlayingMoreButton { [weak self] _ in
+        private func installPlaybackChoices(for player: AudioPlayerStore, session: SessionStore, generation: Int) {
+            let more = CPNowPlayingMoreButton { [weak self, weak player] _ in
                 Task { @MainActor in
-                    guard let self, self.isCurrent(session: session, lease: session.lease),
-                          self.playbackChoiceGeneration == generation,
-                          self.playback.store?.currentTrack?.id == request.item.id,
-                          ContentRatingGate.admitsStored(request.item) else { return }
-                    let choices = PlaybackChoices(request: request, tracks: tracks, startIndex: startIndex, continuation: continuation, session: session, generation: generation)
+                    guard let self, let player, self.isCurrent(session: session, lease: session.lease),
+                          self.playbackChoiceGeneration == generation, self.playback.store === player,
+                          player.state == .loaded, let occurrence = player.queue.currentOccurrence,
+                          let request = player.request, ContentRatingGate.admitsStored(request.item),
+                          CarPlayPlaybackChoices.requiresSelection(request.item) else { return }
+                    let choices = PlaybackChoices(request: request, player: player, occurrence: occurrence, session: session, generation: generation)
                     let template = CPListTemplate(title: String(localized: "Playback Choices"), sections: [])
                     choices.template = template
                     self.showPlaybackChoices(choices)
@@ -531,7 +527,9 @@
         }
 
         private func isCurrent(_ choices: PlaybackChoices) -> Bool {
-            choices.generation == playbackChoiceGeneration && isCurrent(session: choices.session, lease: choices.lease)
+            guard let player = choices.player, playback.store === player,
+                  player.queue.currentOccurrence == choices.occurrence else { return false }
+            return choices.generation == playbackChoiceGeneration && isCurrent(session: choices.session, lease: choices.lease)
         }
 
         private func isVisible(_ template: CPListTemplate) -> Bool {
@@ -541,11 +539,12 @@
         private func showPlaybackChoices(_ choices: PlaybackChoices) {
             guard isCurrent(choices), let template = choices.template else { return }
             var rows = [pageItem("Play", detail: choices.request.item.displayTitle) { [weak self, weak template] in
-                guard let self, let template, self.isCurrent(choices), !choices.isStarting else { return }
+                guard let self, let template, let player = choices.player, self.isCurrent(choices), !choices.isStarting else { return }
                 choices.isStarting = true
                 defer { choices.isStarting = false }
                 let request = choices.effectiveRequest
-                await self.play(tracks: choices.tracks, startIndex: choices.startIndex, request: request, origin: template, continuation: choices.continuation, session: choices.session)
+                let queue = player.queue
+                await self.play(tracks: queue.order.map { queue.tracks[$0] }, startIndex: queue.position, request: request, origin: template, continuation: player.queueContinuation, session: choices.session)
             }]
             let sources = CarPlayPlaybackChoices.sources(for: choices.request.item)
             if sources.count > 1 {
@@ -659,8 +658,16 @@
 
         private func play(tracks: [MediaItem], startIndex: Int, request: PlaybackRequest, origin: CPListTemplate, continuation: AudioQueueContinuation?, session: SessionStore, localOnly: Bool = false) async {
             guard isCurrent(session: session, lease: session.lease), isVisible(origin), tracks.indices.contains(startIndex) else { return }
+            CPNowPlayingTemplate.shared.updateNowPlayingButtons([])
+            let generation = playbackChoiceGeneration
             let player = playback.play(tracks: tracks, startIndex: startIndex, localOnly: localOnly, request: request, continuation: continuation, session: session, downloads: downloads, presentOnPhone: false)
             await presentPlayback(player, origin: origin, session: session, restoringSections: origin.userInfo as? [CPListSection] ?? origin.sections)
+            if !localOnly, isCurrent(session: session, lease: session.lease),
+               playback.store === player, generation == playbackChoiceGeneration,
+               let track = player.currentTrack, CarPlayPlaybackChoices.requiresSelection(track)
+            {
+                installPlaybackChoices(for: player, session: session, generation: generation)
+            }
         }
 
         private func isCurrent(session: SessionStore, lease: SessionLease) -> Bool {
