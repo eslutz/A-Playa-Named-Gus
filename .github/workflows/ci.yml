@@ -52,6 +52,11 @@ jobs:
       - name: SwiftFormat lint
         run: swiftformat Sources Tests --lint
 
+      - name: Verify SwiftUI presentation boundary
+        run: |
+          python3 Scripts/check-swiftui-boundary.py --self-test
+          python3 Scripts/check-swiftui-boundary.py
+
       - name: Validate String Catalog
         run: jq empty Resources/Localizable.xcstrings
 
