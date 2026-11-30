@@ -323,6 +323,7 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
     var container: String?
     var criticRating: Double?
     /// Live TV: the program currently airing on this channel.
+    var channelNumber: String?
     var currentProgramName: String?
     var genres: [String]
     var genreItems: [MediaNamedItem]
@@ -370,6 +371,7 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         case communityRating
         case container
         case criticRating
+        case channelNumber
         case currentProgramName
         case genres
         case genreItems
@@ -416,6 +418,7 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         communityRating: Double? = nil,
         container: String? = nil,
         criticRating: Double? = nil,
+        channelNumber: String? = nil,
         currentProgramName: String? = nil,
         genres: [String] = [],
         genreItems: [MediaNamedItem] = [],
@@ -458,6 +461,7 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         self.communityRating = communityRating
         self.container = container
         self.criticRating = criticRating
+        self.channelNumber = channelNumber
         self.currentProgramName = currentProgramName
         self.genres = genres
         self.genreItems = genreItems
@@ -505,6 +509,7 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         communityRating = try values.decodeIfPresent(Double.self, forKey: .communityRating)
         container = try values.decodeIfPresent(String.self, forKey: .container)
         criticRating = try values.decodeIfPresent(Double.self, forKey: .criticRating)
+        channelNumber = try values.decodeIfPresent(String.self, forKey: .channelNumber)
         currentProgramName = try values.decodeIfPresent(String.self, forKey: .currentProgramName)
         genres = try values.decodeIfPresent([String].self, forKey: .genres) ?? []
         genreItems = try values.decodeIfPresent([MediaNamedItem].self, forKey: .genreItems) ?? []

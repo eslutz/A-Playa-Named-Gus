@@ -5,6 +5,9 @@ import SwiftUI
 /// when the server has no tuner/DVR configured.
 struct LiveTVView: View {
     @Environment(SessionStore.self) private var session
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     @State private var store: LiveTVStore?
     @State private var playerItem: ItemRef?
     @State private var section: LiveTVSection = .channels
@@ -48,6 +51,9 @@ struct LiveTVView: View {
         } message: {
             Text(store?.actionErrorMessage ?? "")
         }
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(section == .guide && horizontalSizeClass == .compact ? .inline : .automatic)
+        #endif
     }
 
     @ViewBuilder
@@ -120,6 +126,11 @@ struct LiveTVView: View {
                 playerItem = ItemRef(item: channel)
             } label: {
                 HStack(spacing: 14) {
+                    Text(channel.channelNumber ?? "")
+                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                        .frame(minWidth: 36, alignment: .trailing)
+                        .accessibilityHidden(true)
+
                     AsyncPoster(
                         url: session.mediaProvider.primaryImageURL(for: channel, maxWidth: 120),
                         contentMode: .fit,

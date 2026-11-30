@@ -104,6 +104,7 @@ extension MediaItem {
             communityRating: communityRating,
             container: container,
             criticRating: criticRating,
+            channelNumber: channelNumber,
             currentProgramName: currentProgramName,
             genres: genres,
             id: id,

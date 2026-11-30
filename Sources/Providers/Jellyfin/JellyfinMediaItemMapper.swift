@@ -46,6 +46,11 @@ enum JellyfinMediaItemMapper {
             userData: item.userData.map(mediaUserData),
             video3DFormat: media3DFormat(from: item.video3DFormat)
         )
+        if mapped.type == .liveChannel {
+            mapped.channelNumber = [item.number, item.channelNumber]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+        }
         if item.type == .book, let path = item.path ?? item.mediaSources?.first?.path {
             mapped.originalBookFilename = path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init)
         }
