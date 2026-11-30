@@ -38,33 +38,39 @@ struct BookActionButtons: View {
         @State private var attempt = 0
 
         var body: some View {
-            Group {
-                if let fileURL {
-                    NativeBookShareSheet(fileURL: fileURL, close: { dismiss() })
-                } else {
-                    NavigationStack {
-                        Group {
-                            if let errorMessage {
-                                ContentUnavailableView {
-                                    Label("Couldn't Prepare Book", systemImage: "book.closed")
-                                } description: {
-                                    Text(errorMessage)
-                                } actions: {
-                                    Button("Try Again") { self.errorMessage = nil; attempt += 1 }
-                                }
-                            } else {
-                                ProgressView("Preparing Book…")
-                            }
+            NavigationStack {
+                Group {
+                    if let fileURL, session.isActive {
+                        ShareLink(item: fileURL, preview: SharePreview(Text(verbatim: fileURL.lastPathComponent))) {
+                            Label("Share", systemImage: "square.and.arrow.up")
                         }
-                        .padding()
-                        .navigationTitle("Share")
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { GusCloseButton { dismiss() } }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("Book.sharePreparedFile")
+                    } else if let errorMessage {
+                        ContentUnavailableView {
+                            Label("Couldn't Prepare Book", systemImage: "book.closed")
+                        } description: {
+                            Text(errorMessage)
+                        } actions: {
+                            Button("Try Again") { self.errorMessage = nil; attempt += 1 }
                         }
+                    } else {
+                        ProgressView("Preparing Book…")
                     }
+                }
+                .padding()
+                .navigationTitle("Share")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { GusCloseButton { dismiss() } }
+                }
+            }
+            .onChange(of: session.isActive) { _, isActive in
+                if !isActive {
+                    dismiss()
                 }
             }
             .task(id: attempt) {
+                guard fileURL == nil, session.isActive else { return }
                 let provider = BookFileProvider(session: session, downloads: downloads)
                 do {
                     let url = try await provider.fileForSharing(for: item)
