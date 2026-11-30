@@ -5,10 +5,6 @@ import SwiftUI
 
 // CoreSpotlight imports on tvOS but its indexing/continuation symbols are
 // marked unavailable there, so the gate needs the explicit os check.
-#if os(iOS)
-    import UIKit
-#endif
-
 #if canImport(CoreSpotlight) && !os(tvOS)
     import CoreSpotlight
 #endif
@@ -283,37 +279,6 @@ struct GusApp: App {
         }
     }
 
-    private struct SceneKeyWindowReader: UIViewRepresentable {
-        var didFocus: () -> Void
-
-        func makeUIView(context _: Context) -> Probe {
-            let view = Probe()
-            view.didFocus = didFocus
-            return view
-        }
-
-        func updateUIView(_ view: Probe, context _: Context) {
-            view.didFocus = didFocus
-        }
-
-        final class Probe: UIView {
-            var didFocus: (() -> Void)?
-
-            override func didMoveToWindow() {
-                super.didMoveToWindow()
-                NotificationCenter.default.removeObserver(self)
-                guard let window else { return }
-                NotificationCenter.default.addObserver(self, selector: #selector(windowBecameKey), name: UIWindow.didBecomeKeyNotification, object: window)
-                if window.isKeyWindow {
-                    windowBecameKey()
-                }
-            }
-
-            @objc private func windowBecameKey() {
-                Task { @MainActor [weak self] in self?.didFocus?() }
-            }
-        }
-    }
 #endif
 
 #if os(macOS)

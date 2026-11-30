@@ -1,6 +1,8 @@
 import Foundation
 @testable import Gus
+import SwiftUI
 import Testing
+
 #if os(iOS) || os(tvOS)
     import UIKit
 #endif
@@ -27,22 +29,24 @@ struct ThemeAndLatestMediaTests {
 
     #if os(iOS) || os(tvOS)
         @Test @MainActor func appleProminentLabelContrastTracksSystemBlue() throws {
-            for appearance in [UIUserInterfaceStyle.light, .dark] {
+            for appearance in [ColorScheme.light, .dark] {
                 for contrast in [UIAccessibilityContrast.normal, .high] {
                     let traits = UITraitCollection {
-                        $0.userInterfaceStyle = appearance
+                        $0.userInterfaceStyle = appearance == .dark ? .dark : .light
                         $0.accessibilityContrast = contrast
                     }
-                    let fill = UIColor.systemBlue.resolvedColor(with: traits)
-                    let label = ThemeAccent.appleActionForeground.resolvedColor(with: traits)
-                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
-                    try #require(fill.getRed(&r, green: &g, blue: &b, alpha: nil))
-                    let luminance = ThemeAccent(red: Double(r), green: Double(g), blue: Double(b)).luminance
+                    var environment = EnvironmentValues()
+                    environment.colorScheme = appearance
+                    let fill = Color(uiColor: UIColor.systemBlue.resolvedColor(with: traits)).resolve(in: environment)
+                    let label = ThemeAccent.appleActionForeground(for: fill)
+                    let luminance = ThemeAccent(resolved: fill).luminance
                     let whiteContrast = 1.05 / (luminance + 0.05)
-                    #expect(label.isEqual(whiteContrast >= 4.5 ? UIColor.white : UIColor.black))
-                    #expect((label.isEqual(UIColor.white) ? whiteContrast : (luminance + 0.05) / 0.05) >= 4.5)
+                    #expect(label == (whiteContrast >= 4.5 ? .white : .black))
+                    #expect((label == .white ? whiteContrast : (luminance + 0.05) / 0.05) >= 4.5)
                 }
             }
+            let accent = try #require(ThemeAccent(hex: "4F7C82"))
+            #expect(ThemeAccent(resolved: accent.color.resolve(in: EnvironmentValues())).hex == accent.hex)
         }
     #endif
 

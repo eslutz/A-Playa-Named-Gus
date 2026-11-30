@@ -224,7 +224,7 @@ struct SignInView: View {
                 Button("More sign-in options") { showingSignInOptions = true }
                     .disabled(quickConnectStore == nil || signInStore == nil)
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                    .background(.fill.secondary, in: Capsule())
             }
         }
 
@@ -394,11 +394,8 @@ struct SignInView: View {
 
                 case let .failed(message):
                     Label(message, systemImage: "exclamationmark.triangle")
-                    #if os(macOS)
-                        .foregroundStyle(Color(NSColor.systemRed))
-                    #else
-                        .foregroundStyle(Color(UIColor.systemRed))
-                    #endif
+
+                        .foregroundStyle(.red)
                     Button {
                         quickConnectStore.start()
                     } label: {
@@ -414,11 +411,8 @@ struct SignInView: View {
         if let errorMessage {
             Section {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
-                #if os(macOS)
-                    .foregroundStyle(Color(NSColor.systemRed))
-                #else
-                    .foregroundStyle(Color(UIColor.systemRed))
-                #endif
+
+                    .foregroundStyle(.red)
                     .font(.callout)
             }
         }

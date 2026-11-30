@@ -1,9 +1,5 @@
+import ImageIO
 import SwiftUI
-#if os(macOS)
-    import AppKit
-#else
-    import UIKit
-#endif
 
 /// A file-only artwork surface. Remote URLs are rejected, so offline browsing cannot
 /// trigger AsyncImage/provider requests when an image is absent.
@@ -31,15 +27,21 @@ struct OfflineArtwork: View {
             .task(id: url) {
                 image = nil
                 guard let url, url.isFileURL, let data = try? Data(contentsOf: url) else { return }
-                #if os(macOS)
-                    if let decoded = NSImage(data: data) {
-                        image = Image(nsImage: decoded)
-                    }
-                #else
-                    if let decoded = UIImage(data: data) {
-                        image = Image(uiImage: decoded)
-                    }
-                #endif
+                image = LocalArtworkImage.decode(data)
             }
+    }
+}
+
+/// Decode still artwork with its source orientation and bounded pixel dimensions.
+enum LocalArtworkImage {
+    static func decode(_ data: Data) -> Image? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 512,
+              ] as CFDictionary)
+        else { return nil }
+        return Image(decorative: image, scale: 1)
     }
 }

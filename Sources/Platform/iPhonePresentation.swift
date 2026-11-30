@@ -31,7 +31,7 @@ private struct IPhoneCanvasModifier: ViewModifier {
         #if os(iOS)
             content.background {
                 if widthClass == .compact {
-                    Color(uiColor: .systemBackground)
+                    Rectangle().fill(.background)
                 }
             }
         #else
@@ -64,7 +64,7 @@ private struct IPhoneCanvasModifier: ViewModifier {
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .background(Color(uiColor: .systemBackground))
+                .background(.background)
             }
         }
     }
@@ -96,7 +96,7 @@ private struct IPhoneCanvasModifier: ViewModifier {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 15)
                     .frame(minHeight: 50)
-                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                    .background(.fill.secondary, in: RoundedRectangle(cornerRadius: 16))
             }
         }
     }

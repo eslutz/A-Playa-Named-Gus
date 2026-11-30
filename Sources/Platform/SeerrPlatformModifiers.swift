@@ -67,7 +67,7 @@ extension View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 15)
                     .frame(minHeight: 50)
-                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                    .background(.fill.secondary, in: RoundedRectangle(cornerRadius: 16))
             } else {
                 textFieldStyle(.roundedBorder)
             }
