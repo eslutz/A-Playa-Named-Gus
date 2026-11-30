@@ -491,7 +491,7 @@ struct JellyfinLiveTVProviderTests {
     @Test("Live TV channel numbers retain the Jellyfin numbering")
     func channelNumbers() async throws {
         let fixture = try NativeListFixture(jsonResponses: [
-            (#"{"Items":[{"Id":"one","Type":"TvChannel","Number":"006.2"},{"Id":"two","Type":"TvChannel","ChannelNumber":"12"},{"Id":"three","Type":"TvChannel","Number":" "}],"TotalRecordCount":3}"#, 200)
+            (#"{"Items":[{"Id":"one","Type":"TvChannel","Number":"006.2"},{"Id":"two","Type":"TvChannel","ChannelNumber":"12"},{"Id":"three","Type":"TvChannel","Number":" "}],"TotalRecordCount":3}"#, 200),
         ])
         defer { fixture.finish() }
         let page = try await fixture.provider.liveTVChannels(startIndex: 0, limit: 10)
