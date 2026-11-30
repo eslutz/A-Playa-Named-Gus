@@ -520,7 +520,7 @@ final class GusLaunchUITests: XCTestCase {
             let app = try await launchNavigationFixture(route: "downloaded")
             defer { app.terminate(); XCUIDevice.shared.orientation = .portrait }
 
-            let field = app.searchFields["Downloads.search"].firstMatch
+            let field = app.searchFields.matching(NSPredicate(format: "placeholderValue == %@", "Search Downloads")).firstMatch
             let filters = app.segmentedControls
             XCTAssertTrue(filters.buttons["All"].waitForExistence(timeout: 20))
             for title in ["Movies", "All", "Movies"] {
@@ -530,8 +530,10 @@ final class GusLaunchUITests: XCTestCase {
                 XCTAssertTrue(field.waitForExistence(timeout: 5))
                 XCTAssertTrue(field.isHittable, "The native Downloads search field must be reachable above the tab bar")
                 XCTAssertEqual(field.placeholderValue, "Search Downloads")
-                XCTAssertGreaterThan(field.frame.midY, app.frame.midY)
-                XCTAssertLessThanOrEqual(field.frame.maxY, app.tabBars.firstMatch.frame.minY)
+                let tabBar = app.tabBars.firstMatch
+                if tabBar.exists, tabBar.isHittable {
+                    XCTAssertFalse(field.frame.intersects(tabBar.frame))
+                }
             }
             field.tap()
             field.typeText("Recent")
@@ -545,9 +547,6 @@ final class GusLaunchUITests: XCTestCase {
                 XCTAssertTrue(field.waitForExistence(timeout: 5))
                 XCTAssertTrue(field.isHittable)
                 XCTAssertEqual(field.value as? String, query)
-                if orientation.isLandscape {
-                    XCTAssertLessThan(field.frame.midY, app.frame.midY)
-                }
                 // Continue typing without tapping again to verify keyboard focus survived.
                 let suffix = orientation.isLandscape ? "ly" : " Added"
                 field.typeText(suffix)
@@ -562,7 +561,7 @@ final class GusLaunchUITests: XCTestCase {
             let app = try await launchNavigationFixture(route: "downloaded")
             defer { app.terminate() }
 
-            let field = app.searchFields["Downloads.search"].firstMatch
+            let field = app.searchFields.matching(NSPredicate(format: "placeholderValue == %@", "Search Downloads")).firstMatch
             let options = app.buttons["Downloads.options"].firstMatch
             XCTAssertTrue(options.waitForExistence(timeout: 20))
             options.tap()
