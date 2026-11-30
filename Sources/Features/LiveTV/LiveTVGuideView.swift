@@ -103,7 +103,7 @@ struct LiveTVGuideView: View {
                             LiveTVGuideGrid(rows: rows, window: window, now: now, layout: layout, provider: store.session.mediaProvider) { program, channel in
                                 airingButton(program, channel, layout: layout)
                             }
-                            #if os(tvOS) && DEBUG
+                            #if os(tvOS)
                             .modifier(TVGuideSwiftUIPaging(isEnabled: canPage, preservesHorizontalPosition: true))
                             #endif
                         } else {
@@ -111,13 +111,6 @@ struct LiveTVGuideView: View {
                         }
                     }
                     .id(LoadID(day: selectedDay, reset: reset))
-                    #if os(tvOS)
-                        .background {
-                            if !TVGuideSwiftUIPaging.isRequested {
-                                TVGuidePageInput(isEnabled: canPage)
-                            }
-                        }
-                    #endif
                 }
             }
         }
@@ -241,19 +234,15 @@ struct LiveTVGuideView: View {
 
     private func scheduleList(_ rows: [LiveTVGuideRow]) -> some View {
         Group {
-            #if os(tvOS) && DEBUG
-                if TVGuideSwiftUIPaging.isRequested {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: ContentSpacing.group) {
-                            ForEach(rows) { row in scheduleSection(row) }
-                        }
-                        .padding(.horizontal)
+            #if os(tvOS)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: ContentSpacing.group) {
+                        ForEach(rows) { row in scheduleSection(row) }
                     }
-                    .focusSection()
-                    .modifier(TVGuideSwiftUIPaging(isEnabled: canPage))
-                } else {
-                    nativeScheduleList(rows)
+                    .padding(.horizontal)
                 }
+                .focusSection()
+                .modifier(TVGuideSwiftUIPaging(isEnabled: canPage))
             #else
                 nativeScheduleList(rows)
             #endif

@@ -38,8 +38,8 @@ EXCEPTIONS = {
     # Group Activities and Shared with You provide their own system presentation.
     "Platform/SharePlaySharingController.swift": "UIKit AppKit UIViewControllerRepresentable NSViewControllerRepresentable UIViewController NSViewController GroupActivitySharingController",
     "Platform/SharedWithYouSupport.swift": "NSViewRepresentable UIViewRepresentable SWAttributionView",
-    # Guide fallback pending physical-remote qualification. Playback also uses the press recognizer.
-    "Platform/TV/TVPresentation.swift": "UIKit UIPress UITapGestureRecognizer UIViewRepresentable UIView UIWindow UIGestureRecognizerDelegate UIGestureRecognizer UIScrollView UIAccessibility",
+    # Live playback uses native Page Up and Page Down press events.
+    "Platform/TV/TVPresentation.swift": "UIKit UIPress UITapGestureRecognizer",
 }
 
 PLATFORM_SYMBOL = re.compile(
