@@ -6,6 +6,7 @@ import Foundation
 #endif
 struct PlayMediaIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Media"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let description = IntentDescription("Searches your Jellyfin library and starts playback.", categoryName: "Playback")
     static let supportedModes: IntentModes = .foreground
 
@@ -83,6 +84,7 @@ struct FindLibraryItemsIntent: AppIntent {
 #endif
 struct PlayLibraryItemIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Library Item"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let supportedModes: IntentModes = .foreground
     @Parameter(title: "Library Item") var item: GusMediaEntity
     static var parameterSummary: some ParameterSummary {
@@ -102,6 +104,7 @@ struct PlayLibraryItemIntent: AppIntent {
 #endif
 struct OpenLibraryItemIntent: OpenIntent {
     static let title: LocalizedStringResource = "Open Library Item"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let supportedModes: IntentModes = .foreground
     @Parameter(title: "Library Item") var target: GusMediaEntity
 
@@ -118,6 +121,7 @@ struct OpenLibraryItemIntent: OpenIntent {
 #endif
 struct ContinueWatchingIntent: AppIntent {
     static let title: LocalizedStringResource = "Continue Watching"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let supportedModes: IntentModes = .foreground
 
     @MainActor
@@ -144,6 +148,7 @@ struct ContinueWatchingIntent: AppIntent {
 #endif
 struct PlayNextEpisodeIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Next Episode"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let supportedModes: IntentModes = .foreground
     @Parameter(title: "Series", query: GusMediaQuery(type: .series)) var series: GusMediaEntity?
 
@@ -171,6 +176,7 @@ struct PlayNextEpisodeIntent: AppIntent {
 #endif
 struct ResumeAudiobookIntent: AppIntent {
     static let title: LocalizedStringResource = "Resume Audiobook"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let supportedModes: IntentModes = .foreground
 
     @MainActor
@@ -190,6 +196,7 @@ struct ResumeAudiobookIntent: AppIntent {
     #endif
     struct ContinueReadingIntent: AppIntent {
         static let title: LocalizedStringResource = "Continue Reading"
+        static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
         static let supportedModes: IntentModes = .foreground
 
         @MainActor
@@ -287,6 +294,7 @@ struct WhatsNextIntent: AppIntent {
 #endif
 struct PlayPlaylistIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Playlist"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let supportedModes: IntentModes = .foreground
     @Parameter(title: "Playlist", query: GusMediaQuery(type: .playlist)) var playlist: GusMediaEntity
     static var parameterSummary: some ParameterSummary {
@@ -308,6 +316,7 @@ struct PlayPlaylistIntent: AppIntent {
 #endif
 struct WatchLiveTVIntent: AppIntent {
     static let title: LocalizedStringResource = "Watch Live TV"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let supportedModes: IntentModes = .foreground
     @Parameter(title: "Channel", query: GusMediaQuery(type: .liveChannel)) var channel: GusMediaEntity
     static var parameterSummary: some ParameterSummary {

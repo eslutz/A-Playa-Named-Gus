@@ -77,4 +77,48 @@ struct PlaybackStoreTests {
             #expect(quality.id == quality.rawValue)
         }
     }
+
+    @Test("Episode successor skips the playing item, crosses ordinary seasons and fences specials")
+    func orderedEpisodeSuccessor() async throws {
+        let provider = FakeMediaProviderSession(capabilities: .init())
+        func episode(_ id: String, season: String, number: Int) -> MediaItem {
+            MediaItem(id: id, indexNumber: number, parentID: season, seriesID: "series", type: .episode)
+        }
+        let special = episode("special", season: "specials", number: 1)
+        let first = episode("first", season: "season-1", number: 1)
+        let second = episode("second", season: "season-1", number: 2)
+        let third = episode("third", season: "season-2", number: 1)
+        provider.seasonsHandler = {
+            [
+                MediaItem(id: "specials", indexNumber: 0, type: .season),
+                MediaItem(id: "season-1", indexNumber: 1, type: .season),
+                MediaItem(id: "season-2", indexNumber: 2, type: .season),
+            ]
+        }
+        provider.episodesHandler = { season in
+            let episodes = switch season {
+            case "specials": [special]
+            case "season-1": [first, second]
+            default: [third]
+            }
+            return MediaItemPage(items: episodes, totalRecordCount: episodes.count)
+        }
+        #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: first, provider: provider, admits: { _ in true })?.id == second.id)
+        #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: second, provider: provider, admits: { _ in true })?.id == third.id)
+        #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: first, provider: provider, admits: { $0.id != second.id }) == nil)
+        #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: third, provider: provider, admits: { _ in true }) == nil)
+        #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: special, provider: provider, admits: { _ in true }) == nil)
+    }
+
+    @Test("Live seeks are unavailable without a DVR window and clamp to its nearest playable point")
+    func liveSeekWindows() {
+        #expect(NowPlayingController.clampedLiveSeek(10, to: []) == nil)
+        #expect(NowPlayingController.clampedLiveSeek(.infinity, to: [100 ... 120]) == nil)
+        let ranges: [ClosedRange<Double>] = [100 ... 120, 140 ... 160]
+        #expect(NowPlayingController.clampedLiveSeek(20, to: ranges) == 100)
+        #expect(NowPlayingController.clampedLiveSeek(150, to: ranges) == 150)
+        #expect(NowPlayingController.clampedLiveSeek(125, to: ranges) == 120)
+        #expect(NowPlayingController.clampedLiveSeek(138, to: ranges) == 140)
+        #expect(NowPlayingController.clampedLiveSeek(190, to: ranges) == 160)
+    }
 }

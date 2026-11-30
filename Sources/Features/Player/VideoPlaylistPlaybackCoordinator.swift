@@ -75,11 +75,11 @@ final class VideoPlaylistPlaybackCoordinator {
         sequence.remap { serverLists.resolvedEntryID($0, inList: playlistID, scope: scope) }
     }
 
-    func start(_ player: PlaybackStore) async {
+    func start(_ player: PlaybackStore, startsPlaying: Bool = true) async {
         normalizeEntryIDs()
         let cursor = serverLists.videoPlaylist(id: playlistID, scope: scope, supplemental: playlists)?.cursor
         let ticks = startsFromBeginning || cursor?.finished == true ? 0 : (cursor?.entryID == sequence.currentID ? cursor?.positionTicks : nil)
-        await prepareCurrent(player, ticks: ticks)
+        await prepareCurrent(player, ticks: ticks, startsPlaying: startsPlaying)
     }
 
     func completed(_ player: PlaybackStore) async {
@@ -120,7 +120,7 @@ final class VideoPlaylistPlaybackCoordinator {
         player.teardown()
     }
 
-    private func prepareCurrent(_ player: PlaybackStore, ticks: Int?) async {
+    private func prepareCurrent(_ player: PlaybackStore, ticks: Int?, startsPlaying: Bool = true) async {
         normalizeEntryIDs()
         guard active, !pending else { return }
         pending = true
@@ -159,7 +159,7 @@ final class VideoPlaylistPlaybackCoordinator {
             guard ContentRatingGate.admitsStored(item) else { throw GusError.server(String(localized: "This item is restricted.")) }
             let requested = requestedEntryID.map { serverLists.resolvedEntryID($0, inList: playlistID, scope: scope) }
             let request = requested == resolvedCurrent && entryRequest?.item.id == item.id ? entryRequest : nil
-            await player.playPlaylistItem(item, startTimeTicks: ticks, request: request)
+            await player.playPlaylistItem(item, startTimeTicks: ticks, request: request, startsPlaying: startsPlaying)
             try Task.checkCancellation()
             guard active, player.hasStartedPlayback else { return }
             guard playlists.setCursor(id: stateID, entryID: resolvedCurrent, positionTicks: ticks, finished: false, scope: scope) else {

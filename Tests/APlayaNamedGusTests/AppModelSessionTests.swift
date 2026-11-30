@@ -1,5 +1,6 @@
 import Foundation
 @testable import Gus
+import JellyfinAPI
 import Testing
 
 @MainActor
@@ -157,60 +158,12 @@ struct AppModelSessionTests {
         #endif
     }
 
-    @Test("clearing handed off session removes only the matching watch account")
-    func clearingHandedOffSessionRemovesOnlyMatchingWatchAccount() async throws {
-        let fixture = try Fixture()
-
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverA, user: fixture.userA, token: "watch-token-a")
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverB, user: fixture.userB, token: "watch-token-b")
-
-        await fixture.appModel.clearHandedOffSession(serverID: fixture.serverB.id, userID: fixture.userB.id)
-
-        #expect(fixture.appModel.currentSession?.user == fixture.userA)
-        #expect(fixture.tokens.token(for: SessionCredential(user: fixture.userA)) == "watch-token-a")
-        #expect(fixture.tokens.token(for: SessionCredential(user: fixture.userB)) == nil)
-        #expect(fixture.appModel.users == [fixture.userA])
-        #expect(fixture.store.loadUsers() == [fixture.userA])
-    }
-
-    @Test("clearing active handed off session signs out watch")
-    func clearingActiveHandedOffSessionSignsOutWatch() async throws {
-        let fixture = try Fixture()
-
-        try await fixture.appModel.switchToStoredUser(fixture.userA)
-        await fixture.appModel.clearHandedOffSession(serverID: fixture.serverA.id, userID: fixture.userA.id)
-
-        #expect(fixture.appModel.currentSession == nil)
-        #expect(fixture.appModel.lastSessionAccount == nil)
-        #expect(fixture.tokens.token(for: SessionCredential(user: fixture.userA)) == nil)
-        #expect(fixture.tokens.token(for: SessionCredential(user: fixture.userB)) == "token-b")
-    }
-
-    @Test("a handed-off profile refresh updates the active account without replacing its session")
-    func handedOffProfileRefresh() async throws {
-        let fixture = try Fixture()
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverA, user: fixture.userA, token: "token-a")
-        let session = try #require(fixture.appModel.currentSession)
-        var updated = fixture.userA
-        updated.name = "Updated"
-        updated.primaryImageTag = "new-tag"
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverA, user: updated, token: "token-a")
-        #expect(fixture.appModel.currentSession === session)
-        #expect(session.user == updated)
-        #expect(fixture.store.loadUsers().contains(updated))
-
-        // Another account's handoff must not replace the active account's profile.
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverB, user: fixture.userB, token: "token-b")
-        #expect(session.user == updated)
-        #expect(fixture.appModel.lastSessionAccount == SessionCredential(user: updated).account)
-    }
-
-    @Test("restored and handed-off expiry preserves saved data and requests the correct account", arguments: [false, true])
-    func recoverableExpiry(handedOff: Bool) async throws {
+    @Test("restored and freshly authenticated sessions preserve saved data on expiry", arguments: [false, true])
+    func recoverableExpiry(signedIn: Bool) async throws {
         let cleanup = AccountCleanupSpy()
         let fixture = try Fixture(accountCleanup: cleanup.actions)
-        if handedOff {
-            await fixture.appModel.adoptHandedOffSession(server: fixture.serverA, user: fixture.userA, token: "token-a")
+        if signedIn {
+            try await fixture.signIn(user: fixture.userA, server: fixture.serverA, token: "token-a")
         } else {
             try await fixture.appModel.restoreSavedSession(for: fixture.userA)
         }
@@ -229,7 +182,7 @@ struct AppModelSessionTests {
             .spotlight(serverID: fixture.serverA.id, userID: fixture.userA.id), .topShelf,
             .watch(serverID: fixture.serverA.id, userID: fixture.userA.id),
         ])
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverA, user: fixture.userA, token: "replacement")
+        try await fixture.signIn(user: fixture.userA, server: fixture.serverA, token: "replacement")
         #expect(fixture.appModel.reauthentication == nil)
         #expect(fixture.appModel.currentSession?.lease != session.lease)
     }
@@ -249,7 +202,7 @@ struct AppModelSessionTests {
         #expect(fixture.appModel.reauthentication == nil)
         #expect(fixture.tokens.token(for: SessionCredential(user: fixture.userB)) == "token-b")
         #expect(cleanup.events.isEmpty)
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverB, user: fixture.userB, token: "rotated")
+        try await fixture.signIn(user: fixture.userB, server: fixture.serverB, token: "rotated")
         let rotated = try #require(fixture.appModel.currentSession)
         fixture.appModel.recoverExpiredSession(lease: replacement.lease)
         #expect(fixture.appModel.currentSession === rotated)
@@ -262,20 +215,81 @@ struct AppModelSessionTests {
         let fixture = try Fixture()
         try await fixture.appModel.restoreSavedSession(for: fixture.userA)
         let original = try #require(fixture.appModel.currentSession)
-        await fixture.appModel.adoptHandedOffSession(server: fixture.serverA, user: fixture.userA, token: "rotated")
+        try await fixture.signIn(user: fixture.userA, server: fixture.serverA, token: "rotated")
         let rotated = try #require(fixture.appModel.currentSession)
         #expect(rotated.lease != original.lease)
         #expect(rotated.client !== original.client)
         #expect(rotated.client.accessToken == "rotated")
         var moved = fixture.serverA
         moved.url = try #require(URL(string: "https://new-address.example.com/jellyfin"))
-        await fixture.appModel.adoptHandedOffSession(server: moved, user: fixture.userA, token: "rotated")
+        try await fixture.signIn(user: fixture.userA, server: moved, token: "rotated")
         let replaced = try #require(fixture.appModel.currentSession)
         #expect(replaced.lease != rotated.lease)
         #expect(replaced.server.url == moved.url)
         #expect(replaced.client.configuration.url == moved.url)
         #expect(fixture.appModel.server(for: fixture.userA)?.url == moved.url)
     }
+
+    @Test("failed credential and index writes preserve the active account and roll back staged credentials", arguments: [true, false])
+    func failedSignInDoesNotReplaceAccount(failKeychain: Bool) async throws {
+        let fixture = try Fixture()
+        try await fixture.appModel.restoreSavedSession(for: fixture.userA)
+        let previous = try #require(fixture.appModel.currentSession)
+        let savedIndex = try fixture.store.loadAccountIndex()
+        let originalIndex = try #require(savedIndex)
+        let indexURL = fixture.directory.appendingPathComponent("accounts-v2.json")
+        let backup = fixture.directory.appendingPathComponent("test-previous-index")
+        if failKeychain {
+            fixture.tokens.rejectSlots = true
+        } else {
+            try FileManager.default.moveItem(at: indexURL, to: backup)
+            try FileManager.default.createDirectory(at: indexURL, withIntermediateDirectories: false)
+        }
+        await #expect(throws: AccountPersistenceError.self) {
+            try await fixture.signIn(user: fixture.userB, server: fixture.serverB, token: "replacement")
+        }
+        if !failKeychain {
+            try FileManager.default.removeItem(at: indexURL)
+            try FileManager.default.moveItem(at: backup, to: indexURL)
+        }
+        #expect(fixture.appModel.currentSession === previous)
+        #expect(fixture.appModel.lastSessionAccount == SessionCredential(user: fixture.userA).account)
+        #expect(fixture.tokens.slotCount == 0)
+        #expect(fixture.tokens.token(for: SessionCredential(user: fixture.userB)) == "token-b")
+        #expect(try fixture.store.loadAccountIndex()?.lastSessionAccount == originalIndex.lastSessionAccount)
+    }
+
+    @Test("a successful device sign-in restores its own credential after rebuilding app state")
+    func successfulSignInRestoresOwnCredential() async throws {
+        let fixture = try Fixture()
+        try await fixture.signIn(user: fixture.userB, server: fixture.serverB, token: "device-session")
+        let savedIndex = try fixture.store.loadAccountIndex()
+        let index = try #require(savedIndex)
+        let account = SessionCredential(user: fixture.userB).account
+        let slot = try #require(index.credentialSlots[account])
+        #expect(index.lastSessionAccount == account)
+        #expect(fixture.tokens.token(account: slot) == "device-session")
+        #expect(fixture.tokens.token(for: SessionCredential(user: fixture.userB)) == nil)
+        let reopened = AppModel(serverStore: fixture.store, tokenStore: fixture.tokens, userDefaults: fixture.userDefaults)
+        await reopened.restoreLastSession()
+        #expect(reopened.currentSession?.user == fixture.userB)
+        #expect(reopened.currentSession?.client.accessToken == "device-session")
+    }
+
+    #if os(iOS)
+        @Test("Watch approvals expire and reject malformed or canceled codes")
+        func watchApprovalValidation() {
+            let date = Date()
+            let request = WatchLinkRequest(id: UUID(), offerID: UUID(), code: "001234", createdAt: date)
+            #expect(request.isValid(at: date))
+            #expect(!request.isValid(at: date.addingTimeInterval(WatchLinkRequest.lifetime + 1)))
+            let malformed = WatchLinkRequest(id: UUID(), offerID: request.offerID, code: "123ABC", createdAt: date)
+            #expect(!malformed.isValid(at: date))
+            var cancelled = request
+            cancelled.isCancelled = true
+            #expect(!cancelled.isValid(at: date))
+        }
+    #endif
 
     @Test("permission, offline and cancellation failures preserve the active credential")
     func nonAuthenticationErrors() async throws {
@@ -392,7 +406,7 @@ private final class AccountCleanupSpy {
             clearDownloads: { [self] scope in
                 events.append(.downloads(serverID: scope.serverID, userID: scope.userID))
             },
-            clearWatchCredential: { [self] server, user in
+            cancelWatchApproval: { [self] server, user in
                 events.append(.watch(serverID: server.id, userID: user.id))
             }
         )
@@ -401,6 +415,15 @@ private final class AccountCleanupSpy {
 
 private final class MemoryTokenStore: TokenStore {
     private var tokens: [String: String] = [:]
+    var rejectSlots = false
+    var slotCount: Int {
+        tokens.keys.filter { $0.hasPrefix("credential-slot:") }.count
+    }
+
+    func storeToken(_ token: String, account: String) throws {
+        guard !rejectSlots else { throw AccountPersistenceError.credentialWrite }
+        setToken(token, account: account)
+    }
 
     func token(for credential: SessionCredential) -> String? {
         tokens[credential.account]
@@ -437,6 +460,14 @@ private struct Fixture {
     let userA: StoredUser
     let userB: StoredUser
     let appModel: AppModel
+    let responses: AuthenticationResponseState
+
+    @MainActor
+    func signIn(user: StoredUser, server: ServerConnection, token: String) async throws {
+        let result = AuthenticationResult(accessToken: token, user: UserDto(id: user.id, name: user.name))
+        try responses.append(.http(200, JSONEncoder().encode(result)))
+        try await appModel.signIn(to: server, username: user.name, password: "fixture-password")
+    }
 
     @MainActor
     init(
@@ -470,11 +501,16 @@ private struct Fixture {
         if seedTokenB {
             tokens.setToken("token-b", for: SessionCredential(user: userB))
         }
+        responses = AuthenticationResponseState(replies: [])
+        let configuration = AuthenticationURLProtocol.configuration(for: responses)
         appModel = AppModel(
             serverStore: store,
             tokenStore: tokens,
             userDefaults: userDefaults,
-            accountCleanup: accountCleanup
+            accountCleanup: accountCleanup,
+            clientFactory: { url, token, delegate in
+                JellyfinClient(configuration: .init(url: url, accessToken: token, client: "GusTests", deviceName: "Tests", deviceID: "device", version: "1"), delegate: delegate, sessionConfiguration: configuration)
+            }
         )
     }
 }

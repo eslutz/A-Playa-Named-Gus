@@ -271,7 +271,7 @@ private struct TabRootView: View {
             prompt: "Search Library"
         )
         .tabViewSearchActivation(.searchTabSelection)
-        .modifier(LibrarySearchFieldBehavior(search: state.globalSearch))
+        .modifier(LibrarySearchFieldBehavior(search: state.globalSearch, ownsSubmission: { state.selectedSectionID == RootNavigationState.searchID }))
         #endif
         .onChange(of: configuration, initial: true) { _, config in
             state.reconcileTabSelection(sectionIDs: config.sectionIDs, overflowIDs: config.overflowIDs, librariesLoaded: config.librariesLoaded)
@@ -279,12 +279,22 @@ private struct TabRootView: View {
     }
 }
 
+private struct SidebarSelectionInputs: Equatable {
+    let sectionIDs: [String]
+    let librariesLoaded: Bool
+}
+
 private struct SplitRootView: View {
     @Environment(RootNavigationState.self) private var state
     @Environment(SessionStore.self) private var session
     @Environment(NavigationPreferencesStore.self) private var preferences
     private var sections: [ResolvedNavigationSection] {
-        RootSections.resolve(preferences, state: state, session: session)
+        let sections = RootSections.resolve(preferences, state: state, session: session)
+        #if os(macOS)
+            return sections.filter { $0.id != NavigationSectionPreference.settingsID }
+        #else
+            return sections
+        #endif
     }
 
     var body: some View {
@@ -305,6 +315,9 @@ private struct SplitRootView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .onAppear { state.useSidebar() }
+        .onChange(of: SidebarSelectionInputs(sectionIDs: sections.map(\.id), librariesLoaded: state.home?.libraryState == .loaded), initial: true) { _, input in
+            state.reconcileSidebarSelection(sectionIDs: input.sectionIDs, librariesLoaded: input.librariesLoaded)
+        }
     }
 }
 
@@ -345,6 +358,9 @@ private struct SplitRootView: View {
             }
             .navigationSplitViewStyle(.balanced)
             .onAppear { state.useSidebar() }
+            .onChange(of: SidebarSelectionInputs(sectionIDs: sections.map(\.id), librariesLoaded: state.home?.libraryState == .loaded), initial: true) { _, input in
+                state.reconcileSidebarSelection(sectionIDs: input.sectionIDs, librariesLoaded: input.librariesLoaded)
+            }
             .onChange(of: dynamicTypeSize.isAccessibilitySize) { _, usesAccessibilitySize in
                 if usesAccessibilitySize {
                     state.sidebarVisibility = .detailOnly
@@ -446,7 +462,11 @@ private struct RootSectionDestination: View {
         } else if section.id == NavigationSectionPreference.playlistsID {
             VideoPlaylistsView()
         } else if section.id == NavigationSectionPreference.settingsID {
-            SettingsView()
+            #if os(macOS)
+                SettingsLink { Label("Open Settings", systemImage: "gearshape") }
+            #else
+                SettingsView()
+            #endif
         } else if let category = section.category {
             switch category {
             case .livetv:

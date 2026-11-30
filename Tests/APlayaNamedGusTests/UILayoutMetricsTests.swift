@@ -333,28 +333,6 @@ struct UILayoutMetricsTests {
         #expect(AboutCardMetrics.tileSize.height == AboutCardMetrics.cardHeight)
     }
 
-    @Test("environment picker expands by environment count up to five columns")
-    func environmentPickerExpandsByEnvironmentCount() {
-        #expect(EnvironmentPickerMetrics.columns(forEnvironmentCount: 1) == 1)
-        #expect(EnvironmentPickerMetrics.columns(forEnvironmentCount: 2) == 2)
-        #expect(EnvironmentPickerMetrics.columns(forEnvironmentCount: 5) == 5)
-        #expect(EnvironmentPickerMetrics.columns(forEnvironmentCount: 6) == 5)
-        #expect(EnvironmentPickerMetrics.width(forEnvironmentCount: 2) < EnvironmentPickerMetrics.width(forEnvironmentCount: 5))
-        #expect(EnvironmentPickerMetrics.width(forEnvironmentCount: 6) == EnvironmentPickerMetrics.width(forEnvironmentCount: 5))
-    }
-
-    @Test("vision environment control uses a separated leading scene ornament")
-    func visionEnvironmentControlUsesSeparatedLeadingSceneOrnament() {
-        #expect(VisionSidebarLayout.environmentControlPlacement == .leadingSceneOrnament)
-    }
-
-    @Test("vision environment control is centered on the sidebar axis below the menu")
-    func visionEnvironmentControlIsCenteredBelowSidebarMenu() {
-        #expect(VisionSidebarLayout.environmentControlTopPadding == 116)
-        #expect(VisionSidebarLayout.environmentControlTrailingPadding == 116)
-        #expect(VisionSidebarLayout.environmentControlDiameter == 56)
-    }
-
     @Test("page content uses shared max width")
     func pageContentUsesSharedMaxWidth() {
         #expect(PageContentMetrics.maxWidth >= 1200)
@@ -635,7 +613,7 @@ struct UILayoutMetricsTests {
         #expect(!visionEntitlements.contains("com.apple.developer.declared-age-range"))
     }
 
-    @Test("tvOS App Group and Top Shelf entitlement wiring are restored")
+    @Test("tvOS retains Top Shelf signing and ships the static fallback")
     func tvOSAppGroupAndTopShelfEntitlementWiringAreRestored() throws {
         let tvOSEntitlements = try sourceFile(named: "Gus-tvOS.entitlements", under: "Config")
         let topShelfEntitlements = try sourceFile(named: "GusTopShelf.entitlements", under: "Config")
@@ -651,7 +629,9 @@ struct UILayoutMetricsTests {
         #expect(!topShelfEntitlements.contains("com.apple.developer.associated-domains"))
         #expect(projectSource.contains("CODE_SIGN_ENTITLEMENTS: Config/GusTopShelf.entitlements"))
         #expect(snapshotSource.contains("containerURL(forSecurityApplicationGroupIdentifier"))
-        #expect(homeStoreSource.contains("TopShelfSnapshot(items: Array(shelfItems), serverID: session.server.id, userID: session.user.id, restrictionRevision: restriction).save()"))
+        let providerSource = try sourceFile(named: "TopShelfContentProvider.swift", under: "Sources/TopShelf")
+        #expect(homeStoreSource.contains("TopShelfSnapshot.clear()"))
+        #expect(!providerSource.contains("TopShelfSnapshot.load()"))
     }
 
     private func iconLayerPixels(_ data: Data, width: Int, height: Int) throws -> [UInt8] {

@@ -146,10 +146,10 @@
             return true
         }
 
-        static func matches(_ items: [MediaItem], title: String, artist: String?, identifier: String?, types: [MediaItemType]) -> [MediaItem] {
+        static func matches(_ items: [MediaItem], title: String, artist: String?, identifier: String?, types: [MediaItemType], policy: ContentRatingGate.Policy = ContentRatingGate.storedPolicy()) -> [MediaItem] {
             let eligible = MediaPageLoader.unique(items).filter { item in
                 guard let type = item.type, types.contains(type), item.id != nil else { return false }
-                return ContentRatingGate.admitsStored(item)
+                return policy.admits(item)
             }
             if let identifier {
                 return eligible.filter { $0.id == identifier }

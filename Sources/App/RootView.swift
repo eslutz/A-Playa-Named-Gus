@@ -25,6 +25,18 @@ struct RootView: View {
             .gusIPhoneCanvas()
             .environment(audio)
             .disabled(appModel.isTransitioning)
+            .alert("Sign Out", isPresented: Binding(
+                get: { appModel.signOutNotice != nil },
+                set: {
+                    if !$0 {
+                        appModel.dismissSignOutNotice()
+                    }
+                }
+            )) {
+                Button("OK", role: .cancel) { appModel.dismissSignOutNotice() }
+            } message: {
+                Text(appModel.signOutNotice ?? "")
+            }
             .overlay {
                 if appModel.isTransitioning {
                     ProgressView("Finishing Playback…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12))
@@ -39,13 +51,6 @@ struct RootView: View {
                     SpotlightIndexer.deleteIndex(serverID: session.server.id, userID: session.user.id)
                 }
             }
-        #if os(iOS)
-            .onChange(of: scenePhase) { _, phase in
-                if #available(iOS 27, *), phase == .background {
-                    GusRemoteNowPlayingPublisher.shared.stop()
-                }
-            }
-        #endif
             .onChange(of: activeLease) { _, _ in
                 #if !os(iOS)
                     audio.stop()

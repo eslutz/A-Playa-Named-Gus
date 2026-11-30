@@ -477,13 +477,15 @@ class LiveTVHandler(Handler):
     media = None
 
     def programs(self):
+        half_hour = -(self.clock.minute % 30)
         return [
             {"Id": f"4602000000000000000000000000000{index + 1}", "Type": "Program", "Name": name,
              "ChannelId": self.channels[channel]["Id"], "ChannelName": self.channels[channel]["Name"],
              "OfficialRating": "TV-G", "StartDate": (self.clock + timedelta(minutes=start)).isoformat(),
              "EndDate": (self.clock + timedelta(minutes=end)).isoformat()}
             for index, (name, channel, start, end) in enumerate([
-                ("Fixture Live", 0, -60, 60), ("Fixture Later", 1, 10, 70), ("Fixture Unconfirmed", 0, 70, 130)
+                ("Fixture Live", 0, -60, 60), ("Fixture Later", 1, 10, 70), ("Fixture Unconfirmed", 0, 70, 130),
+                ("Fixture Crossing", 1, half_hour - 4, half_hour + 1), ("Fixture Five Minute", 1, 71, 76),
             ])
         ]
 

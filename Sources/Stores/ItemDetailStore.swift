@@ -82,6 +82,8 @@ final class ItemDetailStore {
     private(set) var actionOutcome: ActionOutcome?
     private var expectedWatched: Bool?
     private var expectedFavorite: Bool?
+    private var readingStatusStore: OfflinePlaybackProgressStore?
+    private var readingLocatorStore: BookProgressStore?
     private(set) var canKeepCurrentUserData = false
 
     private let session: SessionStore
@@ -91,11 +93,18 @@ final class ItemDetailStore {
     private var loadGeneration = 0
     @ObservationIgnored private var foregroundTask: Task<Void, Never>?
 
-    init(item: MediaItem, session: SessionStore, initialSeasonID: String? = nil, onSeasonSelected: ((String) -> Void)? = nil) {
+    init(
+        item: MediaItem, session: SessionStore, initialSeasonID: String? = nil,
+        localProgress: OfflinePlaybackProgressStore = .shared, bookProgress: BookProgressStore = .shared,
+        onSeasonSelected: ((String) -> Void)? = nil
+    ) {
         self.item = item
         self.session = session
         self.initialSeasonID = initialSeasonID
         self.onSeasonSelected = onSeasonSelected
+        readingStatusStore = localProgress
+        readingLocatorStore = bookProgress
+        restorePendingReadingStatus()
         session.onInvalidation(of: self) { _ = $0.cancelForegroundLoads() }
     }
 
@@ -161,17 +170,25 @@ final class ItemDetailStore {
             state = .loaded
         }
         item = current
+        restorePendingReadingStatus()
     }
 
     func toggleWatched() async {
-        await updateUserData(watched: true, to: item.userData?.isWatched != true)
+        let watched = item.userData?.isWatched != true
+        if item.isBookFormat {
+            await setWatched(watched, localProgress: readingStatusStore ?? .shared, bookProgress: readingLocatorStore ?? .shared)
+        } else {
+            await updateUserData(watched: true, to: watched)
+        }
     }
 
     /// Explicit menu actions do not toggle against potentially stale displayed metadata.
     func setWatched(_ watched: Bool, localProgress: OfflinePlaybackProgressStore = .shared, bookProgress: BookProgressStore = .shared, nextUp: UpNextStore? = nil, activity: NextUpActivityStore = .shared) async {
         guard session.isActive, !isUpdatingUserData, item.id != nil else { return }
+        restorePendingReadingStatus(progress: localProgress, locatorStore: bookProgress)
         if needsUserDataRefresh {
-            await refreshUserData(); return
+            await refreshUserData()
+            return
         }
         isUpdatingUserData = true
         actionError = nil
@@ -203,18 +220,43 @@ final class ItemDetailStore {
             expectedWatched = watched
             expectedFavorite = nil
             needsUserDataRefresh = true
+            let statusChange: OfflinePlaybackProgressStore.ReadingStatusChange?
+            if serializesProgress {
+                readingStatusStore = localProgress
+                readingLocatorStore = bookProgress
+                statusChange = try localProgress.prepareReadingStatus(
+                    itemID: id, scope: scope, watched: watched, previousWatched: item.userData?.isWatched == true
+                )
+                // The fence rejects queued reports; an in-flight transport
+                // must finish before resetting the server.
+                await session.playbackReports.waitForReadingReports(itemID: id)
+                try Task.checkCancellation()
+                guard session.isActive else { return }
+            } else {
+                statusChange = nil
+            }
             attemptedWrite = true
             try await session.mediaProvider.updatePlaybackPosition(itemID: id, positionTicks: 0)
             acceptedProgressReset = true
+            if let statusChange {
+                try localProgress.acknowledgeReadingReset(statusChange)
+                if item.type == .book {
+                    try bookProgress.clearLocatorDurably(forItemID: id, scope: scope)
+                }
+            }
             try Task.checkCancellation()
             guard session.isActive else { return }
-            localProgress.resetCheckpoint(itemID: id, scope: session.references.scope)
-            if item.type == .book {
-                bookProgress.clearLocator(forItemID: id, scope: session.references.scope)
+            if let statusChange {
+                try localProgress.submitReadingStatus(statusChange)
+            } else {
+                localProgress.resetCheckpoint(itemID: id, scope: scope)
             }
             // This provider API selects an endpoint; the inverse requests the desired status.
             try await session.mediaProvider.toggleWatched(itemID: id, currentlyWatched: !watched)
             acceptedWrite = true
+            if let statusChange {
+                try localProgress.acknowledgeReadingStatus(statusChange)
+            }
             actionOutcome = .accepted
             try Task.checkCancellation()
             guard session.isActive else { return }
@@ -228,6 +270,7 @@ final class ItemDetailStore {
             try await reconcileUserData()
         } catch {
             finishActionFailure(error, attempted: attemptedWrite, accepted: acceptedWrite, partiallyAccepted: acceptedProgressReset && !acceptedWrite)
+            restorePendingReadingStatus(progress: localProgress, locatorStore: bookProgress)
         }
     }
 
@@ -242,9 +285,13 @@ final class ItemDetailStore {
     /// A failed refresh after a successful mutation must be reconciled before toggling again.
     func refreshUserData() async {
         guard session.isActive, !isUpdatingUserData, item.id != nil else { return }
+        restorePendingReadingStatus()
         isUpdatingUserData = true
         defer { isUpdatingUserData = false }
         do {
+            if try await resumePendingReadingStatus() {
+                return
+            }
             try await reconcileUserData()
         } catch {
             guard session.isActive else { return }
@@ -258,6 +305,7 @@ final class ItemDetailStore {
 
     private func updateUserData(watched: Bool, to value: Bool) async {
         guard session.isActive, !isUpdatingUserData, item.id != nil else { return }
+        restorePendingReadingStatus()
         if needsUserDataRefresh {
             await refreshUserData(); return
         }
@@ -291,6 +339,51 @@ final class ItemDetailStore {
         }
     }
 
+    private func restorePendingReadingStatus(progress: OfflinePlaybackProgressStore? = nil, locatorStore: BookProgressStore? = nil) {
+        let progress = progress ?? readingStatusStore ?? .shared
+        guard item.isBookFormat, let id = item.id,
+              let change = progress.pendingReadingStatus(itemID: id, scope: session.references.scope)
+        else { return }
+        readingStatusStore = progress
+        readingLocatorStore = locatorStore ?? readingLocatorStore ?? .shared
+        expectedWatched = change.watched
+        needsUserDataRefresh = true
+        if actionError == nil {
+            actionOutcome = .uncertain
+            actionError = String(localized: "The change may have been saved. Refresh Status before trying again.")
+        }
+    }
+
+    /// Resume only a status request that was never submitted and whose progress
+    /// reset is confirmed. A conflicting server position needs explicit review.
+    private func resumePendingReadingStatus() async throws -> Bool {
+        guard let progress = readingStatusStore, let id = item.id,
+              let change = progress.pendingReadingStatus(itemID: id, scope: session.references.scope)
+        else { return false }
+        guard await progress.beginStatusUpdate(itemID: id, scope: change.scope) else { return true }
+        defer { progress.endStatusUpdate(itemID: id, scope: change.scope) }
+        let refreshed = try await session.references.currentItem(item)
+        try Task.checkCancellation()
+        guard session.isActive, refreshed.id == id else { throw GusError.cancelled }
+        item = refreshed
+        if change.statusSubmitted != true,
+           (item.userData?.playbackPositionTicks ?? 0) == 0,
+           (item.userData?.isWatched == true) == change.previousWatched, change.previousWatched != change.watched
+        {
+            if !change.resetAccepted {
+                try progress.acknowledgeReadingReset(change)
+            }
+            if item.type == .book {
+                try readingLocatorStore?.clearLocatorDurably(forItemID: id, scope: change.scope)
+            }
+            try progress.submitReadingStatus(change)
+            try await session.mediaProvider.toggleWatched(itemID: id, currentlyWatched: !change.watched)
+            try progress.acknowledgeReadingStatus(change)
+        }
+        try await reconcileUserData()
+        return true
+    }
+
     private func reconcileUserData() async throws {
         let refreshed = try await session.references.currentItem(item)
         try Task.checkCancellation()
@@ -305,6 +398,17 @@ final class ItemDetailStore {
             canKeepCurrentUserData = true
             actionError = String(localized: "The server has not confirmed this change. Refresh Status before making another change.")
             return
+        }
+        if let progress = readingStatusStore, let id = item.id,
+           let change = progress.pendingReadingStatus(itemID: id, scope: session.references.scope)
+        {
+            if !change.resetAccepted {
+                try progress.acknowledgeReadingReset(change)
+            }
+            if item.type == .book {
+                try readingLocatorStore?.clearLocatorDurably(forItemID: id, scope: change.scope)
+            }
+            try progress.finishReadingStatus(change)
         }
         needsUserDataRefresh = false
         canKeepCurrentUserData = false
@@ -346,6 +450,19 @@ final class ItemDetailStore {
     /// it never resubmits the previous write or toggles a possibly stale value.
     func keepCurrentUserData() {
         guard canKeepCurrentUserData, !isUpdatingUserData else { return }
+        if let progress = readingStatusStore, let id = item.id,
+           let change = progress.pendingReadingStatus(itemID: id, scope: session.references.scope)
+        {
+            do {
+                if item.type == .book {
+                    try readingLocatorStore?.clearLocatorDurably(forItemID: id, scope: change.scope)
+                }
+                try progress.finishReadingStatus(change, useServerPosition: true)
+            } catch {
+                actionError = error.localizedDescription
+                return
+            }
+        }
         expectedWatched = nil
         expectedFavorite = nil
         needsUserDataRefresh = false

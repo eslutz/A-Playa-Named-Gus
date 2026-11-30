@@ -9,6 +9,14 @@ protocol TokenStore {
     func setToken(_ token: String, account: String)
     func deleteToken(for credential: SessionCredential)
     func deleteToken(account: String)
+    func storeToken(_ token: String, account: String) throws
+}
+
+extension TokenStore {
+    func storeToken(_ token: String, account: String) throws {
+        setToken(token, account: account)
+        guard self.token(account: account) == token else { throw AccountPersistenceError.credentialWrite }
+    }
 }
 
 /// Thin wrapper over the Security framework for storing Jellyfin access tokens.
@@ -59,23 +67,25 @@ struct KeychainStore {
     }
 
     func setToken(_ token: String, account: String) {
+        do { try storeToken(token, account: account) }
+        catch { logger.error("Keychain write failed") }
+    }
+
+    func storeToken(_ token: String, account: String) throws {
         let data = Data(token.utf8)
         let query = baseQuery(account: account)
-
-        // Update if present, otherwise add.
         let attributes: [String: Any] = [kSecValueData as String: data]
-        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
 
-        if updateStatus == errSecItemNotFound {
+        if status == errSecItemNotFound {
             var addQuery = query
             addQuery[kSecValueData as String] = data
             addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-            if addStatus != errSecSuccess {
-                logger.error("Keychain add failed: \(addStatus, privacy: .public)")
-            }
-        } else if updateStatus != errSecSuccess {
-            logger.error("Keychain update failed: \(updateStatus, privacy: .public)")
+            status = SecItemAdd(addQuery as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else {
+            logger.error("Keychain write failed: \(status, privacy: .public)")
+            throw AccountPersistenceError.credentialWrite
         }
     }
 

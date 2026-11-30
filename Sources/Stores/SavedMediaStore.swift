@@ -40,9 +40,13 @@ final class SavedMediaStore {
         var pending: Set<String> = []
         var engineState: CKSyncEngine.State.Serialization?
         var systemFields: [String: Data] = [:]
+        var importedDeviceFiles: Set<String>?
+        var recoveredDeviceClocks: [String: UInt64]?
+        var recoveryDeferred: Bool?
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, deviceID, clock, records, pending, engineState, systemFields
+            case importedDeviceFiles, recoveredDeviceClocks, recoveryDeferred
         }
 
         init() {}
@@ -57,6 +61,9 @@ final class SavedMediaStore {
             pending = try values.decode(Set<String>.self, forKey: .pending).intersection(supported)
             engineState = try values.decodeIfPresent(CKSyncEngine.State.Serialization.self, forKey: .engineState)
             systemFields = try values.decode([String: Data].self, forKey: .systemFields).filter { supported.contains($0.key) }
+            importedDeviceFiles = try values.decodeIfPresent(Set<String>.self, forKey: .importedDeviceFiles)
+            recoveredDeviceClocks = try values.decodeIfPresent([String: UInt64].self, forKey: .recoveredDeviceClocks)
+            recoveryDeferred = try values.decodeIfPresent(Bool.self, forKey: .recoveryDeferred)
         }
 
         /// CloudKit deletion is also an explicit removal of saved intent. Keep
@@ -89,6 +96,8 @@ final class SavedMediaStore {
     private var blocked = false
     private var activeScope: AccountScope?
     private var activation = UUID()
+    private var verifiedIdentityKey: String?
+    private var deviceRecovery: Envelope?
     private var transport: SavedMediaSyncEngine?
     @ObservationIgnored private nonisolated(unsafe) var accountObserver: NSObjectProtocol?
 
@@ -127,7 +136,11 @@ final class SavedMediaStore {
         errorMessage = nil
     }
 
-    func load(scope _: AccountScope) {
+    func load(scope: AccountScope) {
+        if Self.isDeviceIdentity(identityKey), identityKey != Self.deviceIdentity(for: scope) {
+            isolateAccount(scope: scope)
+            return
+        }
         guard !loaded else { return }
         do {
             let url = fileURL()
@@ -394,8 +407,8 @@ final class SavedMediaStore {
             let status = try await container.accountStatus()
             guard status == .available else {
                 guard activation == generation else { return }
-                if status == .noAccount, identityKey != "local", !identityKey.hasPrefix("signed-out-") {
-                    isolateAccount()
+                if status == .noAccount {
+                    isolateAccount(scope: scope)
                 }
                 syncStatus = String(localized: "iCloud unavailable · saved on this device")
                 return
@@ -423,28 +436,125 @@ final class SavedMediaStore {
     }
 
     func accountChanged(_ engine: SavedMediaSyncEngine) {
-        guard syncEnabled, owns(engine) else { return }
-        isolateAccount()
-        if let activeScope {
-            Task { await activate(scope: activeScope) }
-        }
+        guard syncEnabled, owns(engine), let activeScope else { return }
+        isolateAccount(scope: activeScope)
+        Task { await activate(scope: activeScope) }
     }
 
     private func cloudAccountNotification() {
-        guard syncEnabled else { return }
-        isolateAccount()
-        if let activeScope {
-            Task { await activate(scope: activeScope) }
+        guard syncEnabled, let activeScope else { return }
+        isolateAccount(scope: activeScope)
+        Task { await activate(scope: activeScope) }
+    }
+
+    func isolateAccount(scope: AccountScope) {
+        stopSync()
+        // Keep the previous identity's file intact and remove it from the live store
+        // synchronously before asking CloudKit which account is now available.
+        let key = Self.deviceIdentity(for: scope)
+        guard identityKey != key else { return }
+        identityKey = key
+        envelope = Envelope()
+        deviceRecovery = nil
+        loaded = true
+        blocked = false
+        identityRevision += 1
+        revision += 1
+        do {
+            envelope = try loadDeviceEnvelope(scope: scope, claimingInitialLocalFile: localClaimIdentityKey == nil)
+            try persistIdentity()
+        } catch {
+            blocked = true
+            errorMessage = String(localized: "Your saved playlists couldn't be read. The original file has been preserved.")
         }
     }
 
-    private func isolateAccount() {
-        stopSync()
-        // Clear visible state synchronously before awaiting a new identity.
-        envelope = Envelope(); loaded = false; blocked = false
-        identityKey = "signed-out-" + UUID().uuidString
-        identityRevision += 1; revision += 1
-        try? persistIdentity()
+    var canRecoverDeviceChanges: Bool {
+        guard !blocked, verifiedIdentityKey == identityKey, let deviceRecovery, !deviceRecovery.records.isEmpty else { return false }
+        return (envelope.recoveredDeviceClocks?[deviceRecovery.deviceID] ?? 0) < deviceRecovery.clock
+    }
+
+    var deviceRecoveryWasDeferred: Bool {
+        deviceRecovery?.recoveryDeferred == true
+    }
+
+    func keepChangesOnDevice(scope: AccountScope) {
+        guard canRecoverDeviceChanges, var recovery = deviceRecovery, scope == activeScope else { return }
+        do {
+            recovery.recoveryDeferred = true
+            try persist(recovery, for: Self.deviceIdentity(for: scope))
+            deviceRecovery = recovery
+        } catch {
+            errorMessage = String(localized: "Your changes couldn't be saved. Try again.")
+        }
+    }
+
+    func mergeDeviceChanges(scope: AccountScope) {
+        guard canRecoverDeviceChanges, var recovery = deviceRecovery, scope == activeScope, saveSyncState({ state in
+            Self.applyDeviceRecords(recovery.records.values, to: &state)
+            state.recoveredDeviceClocks = state.recoveredDeviceClocks ?? [:]
+            state.recoveredDeviceClocks?[recovery.deviceID] = recovery.clock
+        }) else { return }
+        transport?.enqueuePending()
+        // The verified account already has a durable receipt if clearing the
+        // device journal fails. Keep its file and prior-import markers intact.
+        recovery.records.removeAll()
+        recovery.pending.removeAll()
+        recovery.recoveryDeferred = nil
+        do {
+            try persist(recovery, for: Self.deviceIdentity(for: scope))
+            deviceRecovery = recovery
+        } catch {
+            errorMessage = String(localized: "Your changes couldn't be saved. Try again.")
+        }
+    }
+
+    private static func isDeviceIdentity(_ key: String) -> Bool {
+        key.hasPrefix("device-local-") || key.hasPrefix("signed-out-")
+    }
+
+    private static func deviceIdentity(for scope: AccountScope) -> String {
+        "device-local-" + digest("\(scope.serverID.utf8.count):\(scope.serverID)\(scope.userID)")
+    }
+
+    private func loadDeviceEnvelope(scope: AccountScope, claimingInitialLocalFile: Bool = false) throws -> Envelope {
+        let key = Self.deviceIdentity(for: scope)
+        let url = fileURL(for: key)
+        var state = FileManager.default.fileExists(atPath: url.path) ? try readEnvelope(at: url) : Envelope()
+        let imported = state.importedDeviceFiles ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
+        )) ?? []
+        let legacy = files.filter {
+            ($0.lastPathComponent.hasPrefix("signed-out-") || (claimingInitialLocalFile && localClaimIdentityKey == nil && $0.lastPathComponent == "local.json"))
+                && $0.pathExtension == "json"
+                && !imported.contains($0.lastPathComponent)
+        }.sorted {
+            let first = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let second = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return first == second ? $0.lastPathComponent < $1.lastPathComponent : first < second
+        }
+        for file in legacy {
+            let source = try readEnvelope(at: file)
+            Self.applyDeviceRecords(source.records.values.filter { $0.scope == scope }, to: &state)
+            state.importedDeviceFiles = (state.importedDeviceFiles ?? []).union([file.lastPathComponent])
+        }
+        if !legacy.isEmpty {
+            try persist(state, for: key)
+        }
+        return state
+    }
+
+    private static func applyDeviceRecords(_ records: some Sequence<SavedMediaRecord>, to state: inout Envelope) {
+        for var record in records.sorted(by: { $0.id < $1.id }) {
+            state.clock = max(state.clock, state.records[record.id]?.fields.values.map(\.revision.counter).max() ?? 0) + 1
+            let stamp = SavedMediaRevision(counter: state.clock, device: state.deviceID)
+            for field in record.fields.keys {
+                record.fields[field]?.revision = stamp
+            }
+            state.records[record.id] = state.records[record.id]?.merging(record) ?? record
+            state.pending.insert(record.id)
+        }
     }
 
     func syncFailed() {
@@ -464,31 +574,52 @@ final class SavedMediaStore {
     }
 
     func selectIdentity(_ key: String, scope: AccountScope) throws {
-        guard identityKey != key else { return }
-        let local = identityKey == "local" ? envelope : nil
-        identityKey = key
-        envelope = Envelope(); loaded = false; blocked = false
-        load(scope: scope)
-        if let local, !blocked {
-            var merged = envelope
-            for record in local.records.values {
-                merged.records[record.id] = merged.records[record.id]?.merging(record) ?? record
-                merged.pending.insert(record.id)
-            }
-            merged.clock = max(merged.clock, local.clock)
-            try persist(merged)
-            envelope = merged
-            if localClaimIdentityKey == nil {
-                try JSONEncoder().encode(key).write(to: localClaimIdentityURL(), options: .atomic)
-                localClaimIdentityKey = key
-            }
+        let recovery: Envelope?
+        do {
+            recovery = try loadDeviceEnvelope(scope: scope, claimingInitialLocalFile: Self.isDeviceIdentity(identityKey))
+        } catch {
+            recovery = nil
+            errorMessage = String(localized: "Your saved playlists couldn't be read. The original file has been preserved.")
         }
-        try persistIdentity()
-        identityRevision += 1; revision += 1
+        if identityKey == key {
+            load(scope: scope)
+            guard !blocked else { return }
+            activeScope = scope
+            verifiedIdentityKey = key
+            deviceRecovery = recovery
+            return
+        }
+        if identityKey == "local" {
+            load(scope: scope)
+        }
+        let local = identityKey == "local" && localClaimIdentityKey == nil && !blocked ? envelope : nil
+        let destination = fileURL(for: key)
+        var selected = FileManager.default.fileExists(atPath: destination.path) ? try readEnvelope(at: destination) : Envelope()
+        if let local {
+            for record in local.records.values {
+                selected.records[record.id] = selected.records[record.id]?.merging(record) ?? record
+                selected.pending.insert(record.id)
+            }
+            selected.clock = max(selected.clock, local.clock)
+            try persist(selected, for: key)
+            try JSONEncoder().encode(key).write(to: localClaimIdentityURL(), options: .atomic)
+            localClaimIdentityKey = key
+        }
+        try persistIdentity(key)
+        identityKey = key
+        activeScope = scope
+        verifiedIdentityKey = key
+        envelope = selected
+        deviceRecovery = recovery
+        blocked = false
+        loaded = true
+        identityRevision += 1
+        revision += 1
     }
 
     private func stopSync() {
         activation = UUID()
+        verifiedIdentityKey = nil
         let previous = transport
         transport = nil
         previous?.stop()
@@ -514,14 +645,20 @@ final class SavedMediaStore {
         state.pending.insert(record.id)
     }
 
-    private func persist(_ state: Envelope) throws {
+    private func persist(_ state: Envelope, for key: String? = nil) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try JSONEncoder().encode(state).write(to: fileURL(), options: .atomic)
+        try JSONEncoder().encode(state).write(to: fileURL(for: key), options: .atomic)
     }
 
-    private func persistIdentity() throws {
+    private func readEnvelope(at url: URL) throws -> Envelope {
+        let restored = try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url))
+        guard restored.schemaVersion == 1 else { throw CocoaError(.coderReadCorrupt) }
+        return restored
+    }
+
+    private func persistIdentity(_ key: String? = nil) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try JSONEncoder().encode(identityKey).write(to: directory.appendingPathComponent("identity.json"), options: .atomic)
+        try JSONEncoder().encode(key ?? identityKey).write(to: directory.appendingPathComponent("identity.json"), options: .atomic)
     }
 
     /// This is the current identity-ownership marker, not a format importer.
@@ -529,8 +666,8 @@ final class SavedMediaStore {
         directory.appendingPathComponent("local-migration-identity.json")
     }
 
-    private func fileURL() -> URL {
-        directory.appendingPathComponent(identityKey + ".json")
+    private func fileURL(for key: String? = nil) -> URL {
+        directory.appendingPathComponent((key ?? identityKey) + ".json")
     }
 
     static func digest(_ value: String) -> String {

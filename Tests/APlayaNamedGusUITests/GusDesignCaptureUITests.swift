@@ -1445,6 +1445,38 @@
 
     @MainActor
     final class GusBookDetailUITests: XCTestCase {
+        func testBookPrimaryActionOpensReaderWithoutScrolling() throws {
+            guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Small iPhone layout") }
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5058"
+            app.launchArguments = [
+                "--gus-skip-session-restore",
+                "--gus-disable-cloud-sync",
+                "--gus-demo-server",
+                "--gus-intelligence-test-unsupported",
+                "--gus-route",
+                "libraries",
+                "-dev.ericslutz.gus.contentRatingLimit",
+                "off",
+            ]
+            app.launch()
+            defer { app.terminate() }
+            let library = app.buttons["Mixed Library"].firstMatch
+            XCTAssertTrue(library.waitForExistence(timeout: 25), app.debugDescription)
+            library.tap()
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Fixture Printed Book")).firstMatch
+            XCTAssertTrue(book.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(book.isHittable, app.debugDescription)
+            book.tap()
+            let read = app.buttons["Detail.read"].firstMatch
+            XCTAssertTrue(read.waitForExistence(timeout: 15))
+            XCTAssertTrue(["Read", "Continue Reading"].contains(read.label))
+            XCTAssertTrue(read.isHittable)
+            read.tap()
+            XCTAssertTrue(app.buttons["BookReader.settings"].waitForExistence(timeout: 25))
+        }
+
         func testSharePresentsTheOriginalBookInSystemActivities() {
             continueAfterFailure = false
             let app = XCUIApplication()

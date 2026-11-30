@@ -37,11 +37,11 @@
         private var renderingRate: Float?
 
         private let player: AVPlayer
+        private let item: AVPlayerItem
         private let layout: Stereo3DLayout
         private var playerItemOutput: AVPlayerItemVideoOutput?
         private var displayLink: CADisplayLink?
         private var seekObserver: NSObjectProtocol?
-        private var currentItemObservation: NSKeyValueObservation?
         /// Cached format description reused across frames to avoid per-frame allocation.
         private var cachedFormatDescription: CMFormatDescription?
         /// Pool for per-eye buffers — frames arrive at display rate, so allocating two
@@ -49,8 +49,9 @@
         private var bufferPool: CVPixelBufferPool?
         private var bufferPoolSize: (width: Int, height: Int) = (0, 0)
 
-        init(player: AVPlayer, layout: Stereo3DLayout) {
+        init(player: AVPlayer, item: AVPlayerItem, layout: Stereo3DLayout) {
             self.player = player
+            self.item = item
             self.layout = layout
             if #available(visionOS 27.0, *) {
                 let receiver = synchronizer.sampleBufferReceiver(adding: videoRenderer)
@@ -72,7 +73,6 @@
             setupOutput()
             startDisplayLink()
             observeSeek()
-            observeCurrentItem()
         }
 
         /// Stop the display link, remove the video output, and release all resources.
@@ -81,15 +81,13 @@
             displayLink?.invalidate()
             displayLink = nil
             if let output = playerItemOutput {
-                player.currentItem?.remove(output)
+                item.remove(output)
             }
             playerItemOutput = nil
             if let observer = seekObserver {
                 NotificationCenter.default.removeObserver(observer)
                 seekObserver = nil
             }
-            currentItemObservation?.invalidate()
-            currentItemObservation = nil
             bufferPool = nil
             flushBuffers()
             synchronizer.setRate(0, time: .invalid)
@@ -101,7 +99,7 @@
             let output = AVPlayerItemVideoOutput(pixelBufferAttributes: CVPixelBufferAttributes(
                 pixelFormatTypes: [CVPixelFormatType(rawValue: kCVPixelFormatType_32BGRA)]
             ))
-            player.currentItem?.add(output)
+            item.add(output)
             playerItemOutput = output
         }
 
@@ -116,32 +114,10 @@
         private func observeSeek() {
             seekObserver = NotificationCenter.default.addObserver(
                 forName: AVPlayerItem.timeJumpedNotification,
-                object: player.currentItem,
+                object: item,
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.handleSeek() }
-            }
-        }
-
-        /// Stream/quality switches replace the player's item; the video output must move
-        /// to the new item or the renderer silently stops receiving frames.
-        private func observeCurrentItem() {
-            currentItemObservation = player.observe(\.currentItem, options: [.old, .new]) { [weak self] _, change in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    if let output = self.playerItemOutput, let oldItem = change.oldValue ?? nil {
-                        oldItem.remove(output)
-                    }
-                    self.setupOutput()
-                    self.flushBuffers()
-                    self.renderingRate = nil
-                    self.cachedFormatDescription = nil
-
-                    if let observer = self.seekObserver {
-                        NotificationCenter.default.removeObserver(observer)
-                    }
-                    self.observeSeek()
-                }
             }
         }
 
@@ -154,7 +130,7 @@
         // MARK: - Per-frame processing
 
         fileprivate func processFrame(atHostTime targetTimestamp: CFTimeInterval) {
-            guard let output = playerItemOutput else { return }
+            guard player.currentItem === item, let output = playerItemOutput else { return }
 
             let itemTime = output.itemTime(forHostTime: targetTimestamp)
             guard itemTime.isValid else { return }

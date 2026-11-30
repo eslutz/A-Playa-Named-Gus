@@ -100,6 +100,7 @@ struct LibrarySearchFieldBehavior: ViewModifier {
     @State private var catalogTerms: [String] = []
     @State private var catalogKey: String?
     let search: GlobalSearchSession
+    var ownsSubmission: () -> Bool = { true }
 
     private var naturalMode: Bool {
         session.intelligenceAccess.usesNaturalSearch && !search.displaysKeywords
@@ -146,6 +147,7 @@ struct LibrarySearchFieldBehavior: ViewModifier {
             }
             .environment(\.librarySearchDraftSuggestions, session.intelligenceAccess.usesNaturalSearch && search.natural.submission == nil ? terms : [])
             .onSubmit(of: .search) {
+                guard ownsSubmission() else { return }
                 search.submit(naturalSearchEnabled: session.intelligenceAccess.usesNaturalSearch, history: session.searchHistory)
             }
         #endif

@@ -3,6 +3,7 @@ import SwiftUI
 /// Track list for a music album, playlist, or audiobook container: artwork header,
 /// Play/Shuffle actions, and tappable track rows that start the audio player queue.
 struct AlbumDetailView: View {
+    @Environment(AppNavigationModel.self) private var appNavigation
     @Environment(AudioPlaybackCoordinator.self) private var audio
     @Environment(SessionStore.self) private var session
     @Environment(OfflineDownloadStore.self) private var downloads
@@ -181,7 +182,7 @@ struct AlbumDetailView: View {
 
     private func play(startingAt index: Int, shuffled: Bool = false) {
         guard !tracks.isEmpty else { return }
-        audio.play(tracks: tracks, startIndex: index, shuffled: shuffled, continuation: continuation, session: session, downloads: downloads)
+        audio.play(tracks: tracks, startIndex: index, shuffled: shuffled, continuation: continuation, session: session, downloads: downloads, presentationSceneID: appNavigation.sceneID)
     }
 }
 

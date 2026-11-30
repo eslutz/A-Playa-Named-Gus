@@ -8,6 +8,7 @@ enum AppRoute: String, CaseIterable, Hashable, Identifiable {
     case downloaded
     case search
     case settings
+    case channelGuide
 
     var id: String {
         rawValue

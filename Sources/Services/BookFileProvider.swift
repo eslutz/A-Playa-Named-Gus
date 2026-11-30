@@ -230,12 +230,14 @@ final class BookProgressStore {
     }
 
     /// An explicit completion action resets just this title's precise reader position.
-    func clearLocator(forItemID itemID: String, scope: AccountScope) {
+    func clearLocatorDurably(forItemID itemID: String, scope: AccountScope) throws {
         var all = loadAll()
         guard all.removeValue(forKey: Self.progressKey(forItemID: itemID, scope: scope)) != nil else { return }
+        try JSONEncoder().encode(all).write(to: fileURL, options: .atomic)
         cache = all
+        writeTask?.cancel()
+        writeTask = nil
         revision += 1
-        flush()
     }
 
     func deleteLocators(scope: AccountScope) {

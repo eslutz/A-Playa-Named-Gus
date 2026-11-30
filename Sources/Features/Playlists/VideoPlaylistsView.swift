@@ -127,6 +127,7 @@ struct VideoPlaylistDetailView: View {
     @Environment(SessionStore.self) private var session
     @Environment(ServerMediaListsStore.self) private var lists
     @Environment(SavedMediaStore.self) private var supplemental
+    @Environment(AppNavigationModel.self) private var appNavigation
     @Environment(AudioPlaybackCoordinator.self) private var audio
     @Environment(OfflineDownloadStore.self) private var downloads
     let id: UUID
@@ -423,7 +424,7 @@ struct VideoPlaylistDetailView: View {
         if let playlist, playlist.entries.allSatisfy({ $0.reference.item.isAudioPlayable }),
            let index = playlist.entries.firstIndex(where: { $0.id == entry.id })
         {
-            audio.play(tracks: playlist.entries.map(\.reference.item), startIndex: index, shuffled: shuffled, request: PlaybackRequest(item: entry.reference.item, start: fromBeginning ? .fromBeginning : .automatic), session: session, downloads: downloads)
+            audio.play(tracks: playlist.entries.map(\.reference.item), startIndex: index, shuffled: shuffled, request: PlaybackRequest(item: entry.reference.item, start: fromBeginning ? .fromBeginning : .automatic), session: session, downloads: downloads, presentationSceneID: appNavigation.sceneID)
             return
         }
         if let playlist, !playlist.entries.allSatisfy({ [.movie, .episode, .video].contains($0.reference.item.type) }) {

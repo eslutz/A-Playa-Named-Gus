@@ -15,6 +15,8 @@ enum DeviceIdentity {
             return "tvOS"
         #elseif os(visionOS)
             return "visionOS"
+        #elseif os(watchOS)
+            return "watchOS"
         #elseif os(macOS)
             return "macOS"
         #elseif os(iOS)

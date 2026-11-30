@@ -26,16 +26,22 @@ struct PhotoViewerView: View {
             emptyTitle: String(localized: "No Photos", comment: "Photo viewer empty-state title when no photos are available"),
             emptySymbol: "photo"
         ) {
-            TabView(selection: $selectedID) {
-                ForEach(siblings, id: \.id) { item in
-                    photoPage(for: item)
-                        .tag(item.id)
+            #if os(macOS)
+                if let index = currentIndex {
+                    photoPage(for: siblings[index])
+                        .id(selectedID)
+                        .accessibilityHint("Photo \(index + 1) of \(siblings.count)")
                 }
-            }
-            #if os(iOS) || os(tvOS) || os(visionOS)
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            #else
+                TabView(selection: $selectedID) {
+                    ForEach(siblings, id: \.id) { item in
+                        photoPage(for: item)
+                            .tag(item.id)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .ignoresSafeArea(edges: .bottom)
             #endif
-            .ignoresSafeArea(edges: .bottom)
         }
         #if os(tvOS)
         .navigationTitle("")
@@ -47,6 +53,16 @@ struct PhotoViewerView: View {
             .navigationBarTitleDisplayMode(.inline)
         #endif
             .toolbar {
+                #if os(macOS)
+                    ToolbarItemGroup {
+                        Button("Previous Photo", systemImage: "chevron.backward") { step(by: -1) }
+                            .keyboardShortcut(.leftArrow, modifiers: [])
+                            .disabled(currentIndex.map { $0 == 0 } ?? true)
+                        Button("Next Photo", systemImage: "chevron.forward") { step(by: 1) }
+                            .keyboardShortcut(.rightArrow, modifiers: [])
+                            .disabled(currentIndex.map { $0 == siblings.count - 1 } ?? true)
+                    }
+                #endif
                 ToolbarItem {
                     Button {
                         isSlideshowActive.toggle()
@@ -77,6 +93,18 @@ struct PhotoViewerView: View {
                 guard isSlideshowActive else { return }
                 await runSlideshow()
             }
+    }
+
+    private var currentIndex: Int? {
+        siblings.firstIndex { $0.id == selectedID }
+    }
+
+    private func step(by offset: Int) {
+        guard let currentIndex, siblings.indices.contains(currentIndex + offset) else { return }
+        isSlideshowActive = false
+        let next = siblings[currentIndex + offset]
+        selectedID = next.id
+        AccessibilityNotification.Announcement("\(next.displayTitle), " + String(localized: "Photo \(currentIndex + offset + 1) of \(siblings.count)")).post()
     }
 
     private var currentTitle: String {

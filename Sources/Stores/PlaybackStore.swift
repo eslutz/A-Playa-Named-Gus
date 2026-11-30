@@ -1,6 +1,17 @@
 import AVFoundation
 import Observation
 import OSLog
+import Synchronization
+
+private extension PlaybackTrackMenuSelection {
+    var streamIndex: Int? {
+        switch self {
+        case .automatic: nil
+        case .off: -1
+        case let .stream(index): index
+        }
+    }
+}
 
 /// Owns the `AVPlayer` for a playback session and tears it down on dismiss.
 ///
@@ -44,6 +55,7 @@ final class PlaybackStore {
     private let localOnly: Bool
     private let localProgress: OfflinePlaybackProgressStore
     private let progressWriterToken: UUID
+    private let loadMediaSelectionGroup: @MainActor (AVPlayerItem, AVMediaCharacteristic) async throws -> AVMediaSelectionGroup?
     private let initialSeek: @MainActor (AVPlayer, Int) async throws -> Void
     private let activateAudioSession: @MainActor (Bool) async throws -> Void
     private var isLocalPlayback = false
@@ -59,6 +71,8 @@ final class PlaybackStore {
     private var pauseStateObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
     private var nativeNavigationTask: Task<Void, Never>?
+    private var nextEpisodeTask: Task<Void, Never>?
+    private var nextEpisodeLookupFinished = false
     private var playbackResource: PlaybackResource?
     private var playbackIsLive = false
     private var retryPositionTicks: Int?
@@ -71,17 +85,32 @@ final class PlaybackStore {
     private var isTranscodedPlayback = false
     private var streamSelection = PlaybackStreamSelection.none
     private var preparationGeneration = 0
+    private var trackSelectionRequests: [MediaStreamKind: TrackSelectionRequest] = [:]
     private var presentationIsActive = true
+    #if os(tvOS)
+        private var liveChannelTask: Task<Void, Never>?
+    #endif
 
-    init(request: PlaybackRequest, session: SessionStore, playbackRefresh: PlaybackRefreshStore, downloads: OfflineDownloadStore? = nil, localOnly: Bool = false, localProgress: OfflinePlaybackProgressStore? = nil, activateAudioSession: @escaping @MainActor (Bool) async throws -> Void = { try await PlaybackAudioSession.activate(video: $0) }, initialSeek: @escaping @MainActor (AVPlayer, Int) async throws -> Void = { player, ticks in
-        let finished = await player.seek(to: CMTime(seconds: PlaybackTime.seconds(fromTicks: ticks), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        guard finished else { throw URLError(.cannotDecodeContentData) }
-    }) {
+    init(
+        request: PlaybackRequest,
+        session: SessionStore,
+        playbackRefresh: PlaybackRefreshStore,
+        downloads: OfflineDownloadStore? = nil,
+        localOnly: Bool = false,
+        localProgress: OfflinePlaybackProgressStore? = nil,
+        activateAudioSession: @escaping @MainActor (Bool) async throws -> Void = { try await PlaybackAudioSession.activate(video: $0) },
+        loadMediaSelectionGroup: @escaping @MainActor (AVPlayerItem, AVMediaCharacteristic) async throws -> AVMediaSelectionGroup? = { try await $0.asset.loadMediaSelectionGroup(for: $1) },
+        initialSeek: @escaping @MainActor (AVPlayer, Int) async throws -> Void = { player, ticks in
+            let finished = await player.seek(to: CMTime(seconds: PlaybackTime.seconds(fromTicks: ticks), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            guard finished else { throw URLError(.cannotDecodeContentData) }
+        }
+    ) {
         self.item = request.item
         playbackIntent = request
         streamSelection = request.streamSelection
         viewingMode = request.presentation
         self.initialSeek = initialSeek
+        self.loadMediaSelectionGroup = loadMediaSelectionGroup
         self.activateAudioSession = activateAudioSession
         self.session = session
         self.playbackRefresh = playbackRefresh
@@ -168,6 +197,8 @@ final class PlaybackStore {
     }
 
     func fallbackToWindowed2D(notice: String? = nil) {
+        viewingMode = .twoD
+        playbackIntent.presentation = .twoD
         stereoPresentation = .native2D
         if let notice {
             stereoFallbackNotice = notice
@@ -178,12 +209,16 @@ final class PlaybackStore {
     func setPresentationActive(_ active: Bool) {
         presentationIsActive = active
         if !active {
+            #if os(tvOS)
+                liveChannelTask?.cancel()
+                liveChannelTask = nil
+            #endif
             player?.pause()
         }
         // Returning to the foreground does not override a user’s paused state.
     }
 
-    func prepare(startTimeTicks: Int? = nil) async {
+    func prepare(startTimeTicks: Int? = nil, startsPlaying: Bool = true) async {
         guard session.isActive, player == nil else { return }
         didReportStopped = false
         didFinishPlayback = false
@@ -199,61 +234,109 @@ final class PlaybackStore {
         let explicitTicks = startTimeTicks ?? playbackIntent.requestedStartTicks
         let initialTicks = retryPositionTicks ?? explicitTicks.map { max(0, $0) }
             ?? PlaybackActionPosition.ticks(for: positionItem, localTicks: localTicks ?? (hasLocalFile || sourceID != nil ? 0 : nil))
-        await loadPlayback(startTimeTicks: initialTicks, replacingCurrentItem: false)
+        await loadPlayback(startTimeTicks: initialTicks, replacingCurrentItem: false, resumeRate: startsPlaying ? 1 : 0)
     }
 
     func selectAudioStream(index: Int?) async {
-        guard session.isActive else { return }
-        let requestedMenuSelection = index.map(PlaybackTrackMenuSelection.stream) ?? .automatic
-        let effectiveChanged = streamSelection.audioStreamIndex != index
-        guard audioMenuSelection != requestedMenuSelection || effectiveChanged else { return }
-        var requested = streamSelection
-        requested.audioStreamIndex = index
-        rememberExplicitTracks(kind: .audio, selection: requested)
-        guard effectiveChanged else { return }
-        guard player != nil else { streamSelection = requested; return }
-        if index == nil, !isTranscodedPlayback, let nativeItem = player?.currentItem,
-           let group = try? await nativeItem.asset.loadMediaSelectionGroup(for: .audible), session.isActive, player?.currentItem === nativeItem
-        {
-            nativeItem.selectMediaOptionAutomatically(in: group)
-            streamSelection.audioStreamIndex = nil
-            refreshReportedStreamSelection()
-            return
-        }
-        if let index, await applyInPlaceMediaSelection(kind: .audio, streamIndex: index) {
-            streamSelection.audioStreamIndex = index
-            refreshReportedStreamSelection()
-            return
-        }
-        guard !isLocalPlayback else { return }
-        streamSelection.audioStreamIndex = index
-        await rebuildCurrentItemPreservingPosition()
+        await selectTrack(index.map(PlaybackTrackMenuSelection.stream) ?? .automatic, kind: .audio)
     }
 
     func selectSubtitleStream(index: Int?) async {
-        guard session.isActive else { return }
-        let requestedMenuSelection = index.map(PlaybackTrackMenuSelection.stream) ?? .off
-        let effectiveChanged = streamSelection.subtitleStreamIndex != (index ?? -1)
-        guard subtitleMenuSelection != requestedMenuSelection || effectiveChanged else { return }
-        var requested = streamSelection
-        requested.subtitleStreamIndex = index ?? -1
-        rememberExplicitTracks(kind: .subtitle, selection: requested)
-        guard effectiveChanged else { return }
-        guard player != nil else { streamSelection = requested; return }
-        if await applyInPlaceMediaSelection(kind: .subtitle, streamIndex: index) {
-            streamSelection.subtitleStreamIndex = index ?? -1
-            refreshReportedStreamSelection()
+        await selectTrack(index.map(PlaybackTrackMenuSelection.stream) ?? .off, kind: .subtitle)
+    }
+
+    private struct TrackSelectionRequest {
+        let id = UUID()
+        let selection: PlaybackTrackMenuSelection
+        let cancellation = TrackSelectionCancellation()
+    }
+
+    private final nonisolated class TrackSelectionCancellation: Sendable {
+        private let cancelled = Mutex(false)
+
+        var isCancelled: Bool {
+            cancelled.withLock { $0 }
+        }
+
+        func cancel() {
+            cancelled.withLock { $0 = true }
+        }
+    }
+
+    private enum TrackSelectionResult {
+        case applied, requiresRebuild, superseded
+    }
+
+    private func selectTrack(_ choice: PlaybackTrackMenuSelection, kind: MediaStreamKind) async {
+        guard !Task.isCancelled, session.isActive, state != .loading else { return }
+        // Choosing the committed option again still cancels a pending change of this kind.
+        trackSelectionRequests[kind] = nil
+        let currentChoice = kind == .audio ? audioMenuSelection : subtitleMenuSelection
+        let currentIndex = kind == .audio ? streamSelection.audioStreamIndex : streamSelection.subtitleStreamIndex
+        // Automatic may resolve to an explicit server default. Retain it when reselecting Automatic.
+        guard currentChoice != choice || (choice != .automatic && currentIndex != choice.streamIndex) else { return }
+        guard let nativeItem = player?.currentItem else {
+            commitTrack(choice, kind: kind)
             return
         }
-        guard !isLocalPlayback else { return }
-        streamSelection.subtitleStreamIndex = index ?? -1
-        await rebuildCurrentItemPreservingPosition()
+
+        let request = TrackSelectionRequest(selection: choice)
+        trackSelectionRequests[kind] = request
+        let generation = preparationGeneration
+        let sourceID = selectedMediaSourceID
+        let lease = session.lease
+        let group = await withTaskCancellationHandler {
+            await trackGroup(kind: kind, item: nativeItem)
+        } onCancel: { [cancellation = request.cancellation] in
+            cancellation.cancel()
+        }
+        guard trackSelectionRequests[kind]?.id == request.id else { return }
+        let result: TrackSelectionResult
+        if Task.isCancelled || !session.isActive || session.lease != lease
+            || generation != preparationGeneration || sourceID != selectedMediaSourceID || player?.currentItem !== nativeItem
+        {
+            result = .superseded
+        } else if let group {
+            result = applyTrackInPlace(choice, kind: kind, item: nativeItem, group: group)
+        } else {
+            result = .requiresRebuild
+        }
+        switch result {
+        case .superseded:
+            trackSelectionRequests[kind] = nil
+        case .applied:
+            trackSelectionRequests[kind] = nil
+            commitTrack(choice, kind: kind)
+            refreshReportedStreamSelection()
+        case .requiresRebuild:
+            guard !isLocalPlayback else {
+                trackSelectionRequests[kind] = nil
+                return
+            }
+            // Include any other track choice made for the same item while lookup was suspended.
+            let latest = trackSelectionRequests
+            trackSelectionRequests.removeAll()
+            for (pendingKind, pending) in latest where !pending.cancellation.isCancelled {
+                commitTrack(pending.selection, kind: pendingKind)
+            }
+            await rebuildCurrentItemPreservingPosition()
+        }
+    }
+
+    private func commitTrack(_ choice: PlaybackTrackMenuSelection, kind: MediaStreamKind) {
+        if kind == .audio {
+            streamSelection.audioStreamIndex = choice.streamIndex
+        } else {
+            streamSelection.subtitleStreamIndex = choice.streamIndex
+        }
+        rememberExplicitTracks(kind: kind)
     }
 
     /// AVKit owns native track selection; retain the matching server index for
     /// progress reporting and the playback-details panel without restarting playback.
     func recordNativeTrackSelection(option: AVMediaSelectionOption?, group: AVMediaSelectionGroup, remember: Bool = true) {
         let kind: MediaStreamKind = group.options.first?.hasMediaCharacteristic(.audible) == true ? .audio : .subtitle
+        guard trackSelectionRequests[kind] == nil else { return }
         if option == nil, kind == .subtitle {
             let changed = streamSelection.subtitleStreamIndex != -1 || subtitleMenuSelection != .off
             streamSelection.subtitleStreamIndex = -1
@@ -312,50 +395,45 @@ final class PlaybackStore {
         return Set(positions).count == indexes.count && (kind != .subtitle || group.allowsEmptySelection)
     }
 
-    /// Direct-played files expose their embedded tracks to AVKit, so switching can use
-    /// `AVMediaSelection` in place — no multi-second stream rebuild. Transcoded streams
-    /// carry only the negotiated tracks and must re-resolve against the server.
-    private func applyInPlaceMediaSelection(kind: MediaStreamKind, streamIndex: Int?) async -> Bool {
-        guard session.isActive, !isTranscodedPlayback, let playerItem = player?.currentItem else { return false }
+    private func trackGroup(kind: MediaStreamKind, item: AVPlayerItem) async -> AVMediaSelectionGroup? {
+        guard !isTranscodedPlayback else { return nil }
         let characteristic: AVMediaCharacteristic = kind == .audio ? .audible : .legible
-        guard let group = try? await playerItem.asset.loadMediaSelectionGroup(for: characteristic),
-              !Task.isCancelled, session.isActive, player?.currentItem === playerItem else { return false }
+        return try? await loadMediaSelectionGroup(item, characteristic)
+    }
 
-        guard let streamIndex else {
-            guard group.allowsEmptySelection else { return false }
+    /// Direct-played files expose embedded tracks. All mutations happen in the
+    /// same main-actor turn as the caller's ownership check and intent update.
+    private func applyTrackInPlace(
+        _ choice: PlaybackTrackMenuSelection,
+        kind: MediaStreamKind,
+        item playerItem: AVPlayerItem,
+        group: AVMediaSelectionGroup
+    ) -> TrackSelectionResult {
+        switch choice {
+        case .automatic:
+            playerItem.selectMediaOptionAutomatically(in: group)
+        case .off:
+            guard group.allowsEmptySelection else { return .requiresRebuild }
             playerItem.select(nil, in: group)
-            return true
+        case let .stream(index):
+            let candidates = group.options.enumerated().map { offset, option in
+                MediaSelectionCandidate(position: offset, languageTag: option.extendedLanguageTag)
+            }
+            guard let position = PlaybackMediaSelectionMatcher.candidatePosition(
+                forStreamIndex: index,
+                kind: kind,
+                streams: item.mediaSources.first?.mediaStreams ?? [],
+                candidates: candidates
+            ), group.options.indices.contains(position) else { return .requiresRebuild }
+            playerItem.select(group.options[position], in: group)
         }
-
-        let candidates = group.options.enumerated().map { offset, option in
-            MediaSelectionCandidate(position: offset, languageTag: option.extendedLanguageTag)
-        }
-        guard let position = PlaybackMediaSelectionMatcher.candidatePosition(
-            forStreamIndex: streamIndex,
-            kind: kind,
-            streams: item.mediaSources.first?.mediaStreams ?? [],
-            candidates: candidates
-        ), group.options.indices.contains(position) else { return false }
-
-        playerItem.select(group.options[position], in: group)
-        return true
+        return .applied
     }
 
     /// Progress reports carry the stream selection; keep the context honest after an
     /// in-place switch that didn't restart the play session.
     private func refreshReportedStreamSelection() {
-        guard let context = reportContext else { return }
-        var refreshed = PlaybackReportContext(
-            itemID: context.itemID,
-            mediaSourceID: context.mediaSourceID,
-            playSessionID: context.playSessionID,
-            playMethod: context.playMethod,
-            streamSelection: streamSelection
-        )
-        refreshed.reportID = context.reportID
-        refreshed.liveStreamID = context.liveStreamID
-        refreshed.canSeek = context.canSeek
-        reportContext = refreshed
+        reportContext?.streamSelection = streamSelection
     }
 
     struct SourceOption: Identifiable {
@@ -416,19 +494,7 @@ final class PlaybackStore {
     }
 
     func selectAutomaticSubtitles() async {
-        guard session.isActive else { return }
-        let intentChanged = subtitleMenuSelection != .automatic
-        streamSelection.subtitleStreamIndex = nil
-        rememberExplicitTracks(kind: .subtitle)
-        guard player != nil else { return }
-        if !isTranscodedPlayback, let nativeItem = player?.currentItem,
-           let group = try? await nativeItem.asset.loadMediaSelectionGroup(for: .legible), player?.currentItem === nativeItem
-        {
-            nativeItem.selectMediaOptionAutomatically(in: group)
-            refreshReportedStreamSelection()
-        } else if !isLocalPlayback, intentChanged {
-            await rebuildCurrentItemPreservingPosition()
-        }
+        await selectTrack(.automatic, kind: .subtitle)
     }
 
     @discardableResult
@@ -453,7 +519,7 @@ final class PlaybackStore {
     }
 
     func playNextUp() async {
-        guard let nextUpItem else { return }
+        guard session.isActive, let nextUpItem, ContentRatingGate.admitsStored(nextUpItem) else { return }
         teardown(reportStopped: true)
         item = nextUpItem
         playbackIntent = PlaybackRequest(item: nextUpItem)
@@ -463,8 +529,70 @@ final class PlaybackStore {
         await prepare()
     }
 
+    #if os(tvOS)
+        var canTuneAdjacentChannel: Bool {
+            session.isActive && presentationIsActive && !usesPlaylistOrder && state == .ready
+                && hasStartedPlayback && playbackIsLive && item.type == .liveChannel
+                && item.id != nil && ContentRatingGate.admitsStored(item)
+        }
+
+        func tuneAdjacentChannel(_ direction: TVPageDirection) {
+            guard canTuneAdjacentChannel, liveChannelTask == nil, let currentID = item.id else { return }
+            let generation = preparationGeneration
+            let provider = session.mediaProvider
+            let session = self.session
+            liveChannelTask = Task { [weak self] in
+                defer {
+                    if self?.preparationGeneration == generation, !Task.isCancelled {
+                        self?.liveChannelTask = nil
+                    }
+                }
+                do {
+                    let channels = try await MediaPageLoader.collect { start, count in
+                        try await provider.liveTVChannels(startIndex: start, limit: count)
+                    }
+                    guard let self, !Task.isCancelled, preparationGeneration == generation,
+                          canTuneAdjacentChannel, item.id == currentID,
+                          let next = TVLiveChannelNavigation.adjacentChannel(
+                              to: currentID, direction: direction, in: channels, provider: provider.providerKind,
+                              policy: ContentRatingGate.storedPolicy()
+                          )
+                    else { return }
+                    let refreshed = try await session.references.currentItem(next)
+                    guard !Task.isCancelled, preparationGeneration == generation, canTuneAdjacentChannel,
+                          item.id == currentID, refreshed.id == next.id,
+                          refreshed.type == .liveChannel, ContentRatingGate.admitsStored(refreshed)
+                    else { return }
+
+                    // Release the outgoing live playback session before asking a
+                    // server with a limited number of tuners for the next channel.
+                    let startsPlaying = (player?.rate ?? 0) != 0
+                    liveChannelTask = nil
+                    teardown(reportStopped: true)
+                    let tuneGeneration = preparationGeneration
+                    item = refreshed
+                    playbackIntent = PlaybackRequest(item: refreshed)
+                    streamSelection = .none
+                    retryPositionTicks = nil
+                    state = .loading
+                    await session.playbackReports.flush()
+                    guard !Task.isCancelled, preparationGeneration == tuneGeneration, session.isActive else { return }
+                    await prepare(startTimeTicks: 0, startsPlaying: startsPlaying && presentationIsActive)
+                } catch {
+                    let failure = GusError(from: error)
+                    guard let self, !Task.isCancelled, !failure.isCancellation,
+                          preparationGeneration == generation, canTuneAdjacentChannel else { return }
+                    failure.handleIfUnauthorized(session: session)
+                    if session.isActive {
+                        trackSelectionNotice = String(localized: "Couldn't Change Channel")
+                    }
+                }
+            }
+        }
+    #endif
+
     /// Explicit playlist order bypasses the server's normal next-episode choice.
-    func playPlaylistItem(_ next: MediaItem, startTimeTicks: Int?, request: PlaybackRequest? = nil) async {
+    func playPlaylistItem(_ next: MediaItem, startTimeTicks: Int?, request: PlaybackRequest? = nil, startsPlaying: Bool = true) async {
         teardown(reportStopped: true)
         item = next
         playbackIntent = request ?? PlaybackRequest(item: next)
@@ -472,7 +600,7 @@ final class PlaybackStore {
         playbackIntent.startPositionTicks = startTimeTicks
         streamSelection = playbackIntent.streamSelection
         usesPlaylistOrder = true
-        await prepare(startTimeTicks: startTimeTicks)
+        await prepare(startTimeTicks: startTimeTicks, startsPlaying: startsPlaying)
     }
 
     private func rebuildCurrentItemPreservingPosition() async {
@@ -495,6 +623,14 @@ final class PlaybackStore {
 
     private func loadPlayback(startTimeTicks: Int?, replacingCurrentItem: Bool, resumeRate: Float = 1) async {
         preparationGeneration += 1
+        trackSelectionRequests.removeAll()
+        #if os(tvOS)
+            liveChannelTask?.cancel()
+            liveChannelTask = nil
+        #endif
+        nextEpisodeTask?.cancel()
+        nextEpisodeTask = nil
+        nextEpisodeLookupFinished = false
         let generation = preparationGeneration
         guard session.isActive else { return }
         player?.pause()
@@ -636,7 +772,7 @@ final class PlaybackStore {
                 existing.replaceCurrentItem(with: playerItem)
                 player = existing
             } else {
-                player = AVPlayer(playerItem: playerItem)
+                player = NowPlayingController.makePlayer(item: playerItem)
             }
             #if os(iOS) || os(tvOS) || os(macOS)
                 player.allowsExternalPlayback = true // AirPlay; not available on visionOS
@@ -664,11 +800,12 @@ final class PlaybackStore {
                 startTicks: playbackIsLive ? nil : effectiveStartTicks,
                 finishing: {
                     if !self.isTranscodedPlayback {
-                        if let audio = requestedTracks.audioStreamIndex {
-                            _ = await self.applyInPlaceMediaSelection(kind: .audio, streamIndex: audio)
-                        }
-                        if let subtitle = requestedTracks.subtitleStreamIndex {
-                            _ = await self.applyInPlaceMediaSelection(kind: .subtitle, streamIndex: subtitle >= 0 ? subtitle : nil)
+                        for (kind, index) in [(MediaStreamKind.audio, requestedTracks.audioStreamIndex), (.subtitle, requestedTracks.subtitleStreamIndex)] {
+                            guard let index, let group = await self.trackGroup(kind: kind, item: playerItem),
+                                  !Task.isCancelled, self.session.isActive, self.preparationGeneration == generation,
+                                  self.player?.currentItem === playerItem
+                            else { continue }
+                            _ = self.applyTrackInPlace(index >= 0 ? .stream(index) : .off, kind: kind, item: playerItem, group: group)
                         }
                     }
                     await self.refreshNativeTrackSelection(for: playerItem, generation: generation)
@@ -696,6 +833,7 @@ final class PlaybackStore {
                 nowPlaying.start(
                     player: player,
                     item: item,
+                    isLive: playbackIsLive,
                     artworkURL: isLocalPlayback
                         ? downloads?.localArtworkURL(for: item, serverID: session.server.id, userID: session.user.id)
                         : session.mediaProvider.artworkURLs(for: item, request: .init(role: .poster, maxWidth: 600)).first,
@@ -706,6 +844,7 @@ final class PlaybackStore {
                 nowPlaying.startVideo(
                     player: player,
                     item: item,
+                    isLive: playbackIsLive,
                     artworkURL: isLocalPlayback
                         ? downloads?.localArtworkURL(for: item, serverID: session.server.id, userID: session.user.id)
                         : session.mediaProvider.artworkURLs(for: item, request: .init(role: .poster, maxWidth: 600)).first,
@@ -736,7 +875,7 @@ final class PlaybackStore {
                     serverID: session.server.id, userID: session.user.id
                 ) ?? [])
             } else {
-                await loadNextUpIfNeeded()
+                prefetchNextEpisode()
             }
         } catch {
             guard generation == preparationGeneration else { return }
@@ -764,6 +903,13 @@ final class PlaybackStore {
         // Automatic next-episode preparation is independent of the view's task.
         // Invalidate its pending results even when its caller was not canceled.
         preparationGeneration += 1
+        trackSelectionRequests.removeAll()
+        #if os(tvOS)
+            liveChannelTask?.cancel()
+            liveChannelTask = nil
+        #endif
+        nextEpisodeTask?.cancel()
+        nextEpisodeTask = nil
         let finalTicks = currentPositionTicks()
         let context = hasStartedPlayback ? reportContext : nil
         let resource = playbackResource
@@ -914,7 +1060,8 @@ final class PlaybackStore {
     private func handlePlaybackEnded() {
         guard hasStartedPlayback, !playbackIsLive else { return }
         let completed = item
-        let next = nextUpItem
+        let prefetched = nextUpItem
+        let needsLookup = !isLocalPlayback && !nextEpisodeLookupFinished && completed.type == .episode
         let playlist = usesPlaylistOrder
         downloads?.deleteAfterCompletion(playingDownload)
         playingDownload = nil
@@ -922,17 +1069,32 @@ final class PlaybackStore {
         NextUpActivityStore.shared.recordCompletion(item: completed, scope: accountScope)
         if playlist {
             naturalCompletionRevision += 1
-        } else if PlaybackPreferences.autoPlaysNextEpisode, let next {
-            let generation = preparationGeneration
-            Task { [weak self] in
-                guard let self, session.isActive, preparationGeneration == generation else { return }
-                item = next
-                playbackIntent = PlaybackRequest(item: next)
-                streamSelection = .none
-                await prepare()
-            }
-        } else {
+            return
+        }
+        guard PlaybackPreferences.autoPlaysNextEpisode, prefetched != nil || needsLookup else {
             didFinishPlayback = true
+            return
+        }
+
+        let generation = preparationGeneration
+        nextEpisodeTask = Task { [weak self] in
+            guard let self else { return }
+            var next = prefetched
+            if next == nil, needsLookup {
+                next = try? await PlaybackDeadline.run(for: .seconds(3)) {
+                    try await Self.orderedEpisodeSuccessor(after: completed, provider: self.session.mediaProvider)
+                }
+            }
+            guard !Task.isCancelled, session.isActive, preparationGeneration == generation else { return }
+            nextEpisodeTask = nil
+            guard PlaybackPreferences.autoPlaysNextEpisode, let next, ContentRatingGate.admitsStored(next) else {
+                didFinishPlayback = true
+                return
+            }
+            item = next
+            playbackIntent = PlaybackRequest(item: next)
+            streamSelection = .none
+            await prepare()
         }
     }
 
@@ -1130,20 +1292,65 @@ final class PlaybackStore {
         return nil
     }
 
-    private func loadNextUpIfNeeded() async {
-        guard nextUpItem == nil, item.type == .episode, let seriesID = item.seriesID else { return }
+    private func prefetchNextEpisode() {
+        guard nextUpItem == nil, item.type == .episode, item.seriesID != nil else { return }
         let generation = preparationGeneration
-        let itemID = item.id
-        do {
-            let items = try await session.mediaProvider.nextUpItems(seriesID: seriesID, limit: 1)
-            guard !Task.isCancelled, generation == preparationGeneration,
-                  item.id == itemID, player != nil else { return }
-            nextUpItem = ContentRatingGate.filter(items).first { $0.id != item.id }
-        } catch {
-            let gusError = GusError(from: error)
-            guard !gusError.isCancellation else { return }
-            logger.error("Next-up load failed: \(gusError.localizedDescription, privacy: .private)")
+        let playing = item
+        nextEpisodeTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await PlaybackDeadline.run(for: .seconds(8)) {
+                    try await Self.orderedEpisodeSuccessor(after: playing, provider: self.session.mediaProvider)
+                }
+                guard !Task.isCancelled, session.isActive, generation == preparationGeneration else { return }
+                nextUpItem = result
+                nextEpisodeLookupFinished = true
+            } catch {
+                guard !GusError(from: error).isCancellation else { return }
+                logger.error("Next episode lookup failed: \(error.localizedDescription, privacy: .private)")
+            }
         }
+    }
+
+    /// Use the series browser's ordering, keeping the unfiltered successor so
+    /// a restriction stops autoplay instead of silently skipping an episode.
+    static func orderedEpisodeSuccessor(
+        after episode: MediaItem,
+        provider: any MediaProviderSession,
+        admits: (MediaItem) -> Bool = { ContentRatingGate.admitsStored($0) }
+    ) async throws -> MediaItem? {
+        guard episode.type == .episode, let itemID = episode.id, let seriesID = episode.seriesID else { return nil }
+        let seasons = try await provider.seasons(seriesID: seriesID)
+        guard let currentSeason = seasons.firstIndex(where: { $0.id != nil && $0.id == episode.parentID })
+            ?? episode.parentIndexNumber.flatMap({ number in seasons.firstIndex(where: { $0.indexNumber == number }) })
+        else { return nil }
+        let currentIsSpecials = (seasons[currentSeason].indexNumber ?? episode.parentIndexNumber) == 0
+        for index in currentSeason ..< seasons.endIndex {
+            let season = seasons[index]
+            if index != currentSeason {
+                if currentIsSpecials {
+                    break
+                }
+                if season.indexNumber == 0 {
+                    continue
+                }
+            }
+            guard let seasonID = season.id else { continue }
+            let episodes = try await MediaPageLoader.collect { offset, size in
+                try await provider.episodesPage(seriesID: seriesID, seasonID: seasonID, startIndex: offset, limit: size)
+            }
+            let candidates: ArraySlice<MediaItem>
+            if index == currentSeason {
+                guard let current = episodes.firstIndex(where: { $0.id == itemID }) else { return nil }
+                candidates = episodes.suffix(from: current + 1)
+            } else {
+                candidates = episodes[...]
+            }
+            if let candidate = candidates.first(where: { $0.type == .episode && $0.id != nil && $0.id != itemID }) {
+                return admits(candidate) ? candidate : nil
+            }
+        }
+        return nil
     }
 
     private func updateNextUpPrompt(time: Double, player: AVPlayer) {

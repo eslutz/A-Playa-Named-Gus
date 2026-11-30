@@ -15,6 +15,7 @@ struct BookActionButtons: View {
                 DetailPrimaryButton(progress?.isInProgress == true ? "Continue Reading" : "Read", systemImage: "book.fill") {
                     readerItem = ItemRef(item: item)
                 }
+                .accessibilityIdentifier("Detail.read")
                 .playerPresentation(item: $readerItem)
             #endif
 

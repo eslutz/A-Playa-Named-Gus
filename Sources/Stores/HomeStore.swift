@@ -567,7 +567,7 @@ final class HomeStore {
 
     /// Donates the rating-gated home content to Core Spotlight (no-op where the
     /// platform lacks it) so library items surface in system search, and refreshes the
-    /// optional tvOS Top Shelf snapshot when the app is signed with an App Group.
+    /// static tvOS Top Shelf fallback while signed profile isolation is pending.
     private func donateToSystemSearch() {
         guard session.isActive else { return }
         let personal = session.systemSurfacePreferences.personalHistoryEnabled ? systemNextItems : []
@@ -587,20 +587,8 @@ final class HomeStore {
 
     #if os(tvOS)
         func refreshTopShelf() {
-            guard session.isActive, AppModel.shared.currentSession === session, matchesRestriction,
-                  session.systemSurfacePreferences.personalHistoryEnabled else { return }
-            let provider = session.mediaProvider
-            let showSeriesProgress = UserDefaults.standard.bool(forKey: MediaItem.seriesProgressKey)
-            let shelfItems = systemNextItems.prefix(8).compactMap { item -> TopShelfSnapshot.Item? in
-                guard let id = item.id else { return nil }
-                return TopShelfSnapshot.Item(
-                    id: id,
-                    title: item.displayTitle,
-                    imageURL: provider.backdropImageURL(for: item, maxWidth: 1280),
-                    playbackProgress: item.cardProgress(showSeriesProgress: showSeriesProgress)
-                )
-            }
-            TopShelfSnapshot(items: Array(shelfItems), serverID: session.server.id, userID: session.user.id, restrictionRevision: restriction).save()
+            guard session.isActive, AppModel.shared.currentSession === session else { return }
+            TopShelfSnapshot.clear()
             TVTopShelfContentProvider.topShelfContentDidChange()
         }
     #endif

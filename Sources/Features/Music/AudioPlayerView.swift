@@ -419,6 +419,7 @@ struct AudioPlayerView: View {
 
 /// Entry fallback for audio reached through an existing presentation.
 struct AudioPlayerScreen: View {
+    @Environment(AppNavigationModel.self) private var appNavigation
     @Environment(AudioPlaybackCoordinator.self) private var audio
     @Environment(SessionStore.self) private var session
     @Environment(OfflineDownloadStore.self) private var downloads
@@ -434,7 +435,7 @@ struct AudioPlayerScreen: View {
             }
         }
         .task(id: PlaybackPresentationIdentity(request: playbackRequest ?? PlaybackRequest(item: item), sessionGeneration: session.lease.generation, localOnly: localOnly)) {
-            audio.play(tracks: [item], localOnly: localOnly, request: playbackRequest, session: session, downloads: downloads)
+            audio.play(tracks: [item], localOnly: localOnly, request: playbackRequest, session: session, downloads: downloads, presentationSceneID: appNavigation.sceneID)
         }
     }
 }

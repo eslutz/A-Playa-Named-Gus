@@ -4,11 +4,13 @@ import SwiftUI
 /// `Documentation/watchos-brief.md`: a remote for the household's other Jellyfin
 /// clients first, a lightweight standalone client (browse, on-watch audio, offline
 /// audio) second. Standalone-capable: signs in by itself via Quick Connect, with
-/// WatchConnectivity hand-off from the iPhone as an accelerator.
+/// optional Quick Connect approval on a paired iPhone.
 @main
 struct GusWatchApp: App {
     @State private var appModel = AppModel.shared
     @State private var offlineDownloads = OfflineDownloadStore.shared
+    @State private var audioPlayback = AudioPlaybackCoordinator()
+    @StoredContentPolicy private var contentPolicy
     @Environment(\.scenePhase) private var scenePhase
     private let shouldConnectToDemoServer: Bool
 
@@ -29,7 +31,28 @@ struct GusWatchApp: App {
             WatchRootView()
                 .environment(appModel)
                 .environment(offlineDownloads)
+                .environment(audioPlayback)
+                .alert(
+                    "Sign Out",
+                    isPresented: Binding(
+                        get: { appModel.signOutNotice != nil },
+                        set: {
+                            if !$0 {
+                                appModel.dismissSignOutNotice()
+                            }
+                        }
+                    )
+                ) {
+                    Button("OK", role: .cancel) { appModel.dismissSignOutNotice() }
+                } message: {
+                    Text(appModel.signOutNotice ?? "")
+                }
                 .onOpenURL { WatchShortcutNavigation.shared.open(url: $0) }
+                .onChange(of: contentPolicy) { _, policy in
+                    if let track = audioPlayback.store?.currentTrack, !policy.admits(track) {
+                        audioPlayback.stop()
+                    }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .background else { return }
                     Task { try? await DiagnosticsHub.shared.flush() }

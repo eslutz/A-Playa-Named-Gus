@@ -137,7 +137,7 @@ jobs:
         if: needs.changes.outputs.full != 'true'
         run: echo "Documentation-only change; lightweight validation runs in separate required jobs."
 
-      - name: Select Xcode 27.2 and verify macOS SDK
+      - name: Select Xcode 27.2 and verify Swift and macOS SDK
         if: needs.changes.outputs.full == 'true'
         run: |
           set -euo pipefail
@@ -147,6 +147,12 @@ jobs:
           fi
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
+          swift_version="$(xcrun swift --version)"
+          printf '%s\n' "$swift_version"
+          if ! printf '%s\n' "$swift_version" | grep -Eq 'Apple Swift version 6\.4(\.[0-9]+)?[[:space:]]'; then
+            echo "CI requires the Apple Swift 6.4 compiler."
+            exit 1
+          fi
           macos_sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
           if ! printf '%s\n' "$macos_sdk_version" | awk -F. '/^[0-9]+\.[0-9]+(\.[0-9]+)?$/ { ok = ($1 > 27 || ($1 == 27 && $2 >= 2)) } END { exit !ok }'; then
             echo "macOS SDK $macos_sdk_version is too old; CI requires 27.2 or later."

@@ -63,7 +63,7 @@ final class AppModel {
         var clearTopShelf: @MainActor () -> Void
         var clearBookState: @MainActor (_ scope: AccountScope) -> Void
         var clearDownloads: @MainActor (_ scope: AccountScope) -> Void
-        var clearWatchCredential: @MainActor (_ server: ServerConnection, _ user: StoredUser) -> Void
+        var cancelWatchApproval: @MainActor (_ server: ServerConnection, _ user: StoredUser) -> Void
 
         static let live = AccountCleanupActions(
             clearSearchIndex: { serverID, userID in
@@ -82,9 +82,9 @@ final class AppModel {
             clearDownloads: { scope in
                 OfflineDownloadStore.shared.deleteAll(serverID: scope.serverID, userID: scope.userID)
             },
-            clearWatchCredential: { server, user in
+            cancelWatchApproval: { server, user in
                 #if os(iOS) && canImport(WatchConnectivity)
-                    WatchSessionRelay.shared.clear(server: server, user: user)
+                    WatchSessionRelay.shared.cancelApproval(server: server, user: user)
                 #endif
             }
         )
@@ -106,6 +106,14 @@ final class AppModel {
     private var authenticationGeneration = UUID()
     private var retiringSessions: [SessionLease: Task<Void, Never>] = [:]
     private var transitionCount = 0
+    private var credentialSlots: [String: String] = [:]
+    private var accountIndexReadable = true
+    private(set) var signOutNotice: String?
+
+    func dismissSignOutNotice() {
+        signOutNotice = nil
+    }
+
     var isTransitioning: Bool {
         transitionCount > 0
     }
@@ -156,21 +164,15 @@ final class AppModel {
         self.userDefaults = userDefaults
         self.accountCleanup = accountCleanup
         self.clientFactory = clientFactory
-        servers = serverStore.loadServers()
-        users = serverStore.loadUsers()
-        lastSessionAccount = Self.loadLastSessionAccount(from: userDefaults)
+        loadSavedAccountState()
     }
 
     func synchronizeProfile(from session: SessionStore) {
         guard currentSession === session, let profile = session.profile.profile,
               profile.id == session.user.id else { return }
-        let previousUser = session.user
         session.user.name = profile.name ?? session.user.name
         session.user.primaryImageTag = profile.primaryImageTag
         upsert(user: session.user)
-        if previousUser != session.user, let token = storedToken(for: session.user) {
-            publishSessionToWatch(server: session.server, user: session.user, token: token)
-        }
     }
 
     // MARK: - Launch restore
@@ -222,9 +224,7 @@ final class AppModel {
     #if os(iOS)
         func reloadSavedAccountsForSessionRestore() {
             guard currentSession == nil, lastSessionAccount == nil || users.isEmpty else { return }
-            servers = serverStore.loadServers()
-            users = serverStore.loadUsers()
-            lastSessionAccount = Self.loadLastSessionAccount(from: userDefaults)
+            loadSavedAccountState()
         }
     #endif
 
@@ -232,41 +232,18 @@ final class AppModel {
     func restoreSavedSession(for user: StoredUser) async throws {
         guard let server = server(for: user) else { throw SessionSwitchError.missingServer }
         guard let token = storedToken(for: user) else {
+            #if os(watchOS)
+                if currentSession == nil {
+                    reauthentication = ReauthenticationRequest(server: server, user: user)
+                }
+            #endif
             throw SessionSwitchError.missingToken
         }
 
+        try saveLastAccount(SessionCredential(user: user).account)
         guard await activateSession(server: server, user: user, token: token) else { throw GusError.cancelled }
         DiagnosticsHub.shared.record(.sessionRestored)
-        publishSessionToWatch(server: server, user: user, token: token)
         logger.info("Restored session for user \(user.name, privacy: .private)")
-    }
-
-    /// Hands the active session to a paired Apple Watch (iOS only; no-op elsewhere).
-    private func publishSessionToWatch(server: ServerConnection, user: StoredUser, token: String) {
-        #if os(iOS) && canImport(WatchConnectivity)
-            WatchSessionRelay.shared.publish(server: server, user: user, token: token)
-        #endif
-    }
-
-    /// Adopts a session handed off from a companion device (the watch side of the
-    /// WatchConnectivity relay): persists the credential and signs in if signed out.
-    func adoptHandedOffSession(server: ServerConnection, user: StoredUser, token: String) async {
-        guard user.serverID == server.id, user.providerKind == server.providerKind, !token.isEmpty else { return }
-        tokenStore.setToken(token, for: SessionCredential(user: user))
-        upsert(server: server)
-        upsert(user: user)
-
-        if let currentSession {
-            guard currentSession.lease.credential == SessionCredential(user: user) else { return }
-            if !currentSession.isActive || currentSession.client.accessToken != token || currentSession.server.url != server.url {
-                _ = await activateSession(server: server, user: user, token: token)
-                return
-            }
-            currentSession.user = user
-            return
-        }
-        guard await activateSession(server: server, user: user, token: token) else { return }
-        logger.info("Adopted handed-off session for user \(user.name, privacy: .private)")
     }
 
     func switchToStoredUser(_ user: StoredUser) async throws {
@@ -277,40 +254,6 @@ final class AppModel {
             return
         }
         try await restoreSavedSession(for: user)
-    }
-
-    func clearHandedOffSession(serverID: String, userID: String) async {
-        let scope = AccountScope(serverID: serverID, userID: userID)
-        GusIntelligencePreferences.delete(scope: scope, defaults: userDefaults)
-        GusLibraryIntelligence.deleteCatalog(scope: scope)
-        BrowseSnapshotCache.delete(scope: scope)
-        SearchHistoryStore.delete(scope: scope, defaults: userDefaults)
-        guard let user = users.first(where: { $0.id == userID && $0.serverID == serverID }) else {
-            let credential = SessionCredential(serverID: serverID, userID: userID)
-            tokenStore.deleteToken(for: credential)
-            return
-        }
-
-        let credential = SessionCredential(user: user)
-        tokenStore.deleteToken(for: credential)
-        users.removeAll { $0.id == userID && $0.serverID == serverID }
-        serverStore.saveUsers(users)
-
-        guard currentSession?.lease.credential == credential else {
-            if lastSessionAccount == credential.account {
-                lastSessionAccount = nil
-            }
-            return
-        }
-
-        activationGeneration = UUID()
-        authenticationGeneration = UUID()
-        let generation = activationGeneration
-        await retireCurrentSession()
-        guard generation == activationGeneration else { return }
-        lastSessionAccount = nil
-        reauthentication = nil
-        currentSession = nil
     }
 
     func hasStoredToken(for user: StoredUser) -> Bool {
@@ -399,7 +342,6 @@ final class AppModel {
                     fallback: url
                 )
                 diagnostics.endInterval("ServerConnect", connectInterval)
-                diagnostics.record(.serverConnectSucceeded)
 
                 let info = response.value
                 let server = ServerConnection(
@@ -407,8 +349,11 @@ final class AppModel {
                     name: info.serverName ?? baseURL.host ?? "Jellyfin",
                     url: baseURL
                 )
-                upsert(server: server)
+                try storeConnectedServer(server)
+                diagnostics.record(.serverConnectSucceeded)
                 return server
+            } catch let error as AccountPersistenceError {
+                throw error
             } catch {
                 let gusError = GusError(from: error)
                 guard !gusError.isCancellation else {
@@ -454,7 +399,7 @@ final class AppModel {
         try await completeSignIn(to: server, result: result, fallbackName: username)
     }
 
-    func signIn(to server: ServerConnection, quickConnectSecret: String) async throws {
+    func signIn(to server: ServerConnection, quickConnectSecret: String, expectedUserID: String? = nil) async throws {
         authenticationGeneration = UUID()
         let generation = authenticationGeneration
         let client = clientFactory(server.url, nil, nil)
@@ -471,6 +416,9 @@ final class AppModel {
 
         try Task.checkCancellation()
         guard generation == authenticationGeneration else { throw GusError.cancelled }
+        if let expectedUserID, result.user?.id != expectedUserID {
+            throw ConnectError.authenticationFailed
+        }
         try await completeSignIn(
             to: server,
             result: result,
@@ -487,6 +435,7 @@ final class AppModel {
     func signOutCurrentUser() async {
         activationGeneration = UUID()
         authenticationGeneration = UUID()
+        signOutNotice = nil
         let generation = activationGeneration
         guard let session = currentSession else {
             if let reauthentication {
@@ -508,11 +457,23 @@ final class AppModel {
         #endif
 
         let client = session.client
-        Task { try? await client.signOut() } // best-effort server-side revoke
         removeAccount(server: session.server, user: session.user)
         lastSessionAccount = nil
         reauthentication = nil
         currentSession = nil
+        Task {
+            do {
+                try await PlaybackDeadline.run(for: .seconds(5)) {
+                    _ = try await client.send(Paths.reportSessionEnded)
+                }
+            } catch {
+                guard GusError(from: error) != .unauthorized, generation == activationGeneration else { return }
+                if signOutNotice == nil {
+                    signOutNotice = String(localized: "Signed out on this device. The server sign-out couldn’t be confirmed.")
+                }
+                logger.notice("Server sign-out not confirmed")
+            }
+        }
     }
 
     /// Expiry locks this account's content until reauthentication without deleting its
@@ -523,7 +484,9 @@ final class AppModel {
         authenticationGeneration = UUID()
         beginRetirement(of: session)
         reauthentication = ReauthenticationRequest(server: session.server, user: session.user)
-        tokenStore.deleteToken(for: lease.credential)
+        removeSavedCredential(lease.credential)
+        do { try saveLastAccount(lastSessionAccount) }
+        catch { logger.error("Could not save the account requiring reauthentication") }
         clearAccountData(server: session.server, user: session.user, preservingDownloads: true)
         currentSession = nil
     }
@@ -551,9 +514,10 @@ final class AppModel {
         GusLibraryIntelligence.deleteCatalog(scope: scope)
         BrowseSnapshotCache.delete(scope: scope)
         SearchHistoryStore.delete(scope: scope, defaults: userDefaults)
-        tokenStore.deleteToken(for: SessionCredential(user: user))
+        removeSavedCredential(SessionCredential(user: user))
         users.removeAll { SessionCredential(user: $0) == SessionCredential(user: user) }
-        serverStore.saveUsers(users)
+        do { try saveLastAccount(nil) }
+        catch { signOutNotice = error.localizedDescription }
     }
 
     private func activateSession(server: ServerConnection, user: StoredUser, token: String) async -> Bool {
@@ -607,6 +571,14 @@ final class AppModel {
             session.systemPrivacyDidChange(restoring: true)
         }
         reauthentication = nil
+        #if os(iOS) && canImport(WatchConnectivity)
+            if self === Self.shared {
+                #if DEBUG
+                    guard !Self.isDebugPreviewSession(session) else { return }
+                #endif
+                WatchSessionRelay.shared.publishOffer(for: session)
+            }
+        #endif
     }
 
     #if DEBUG
@@ -617,24 +589,81 @@ final class AppModel {
 
     // MARK: - Persistence helpers
 
-    private func upsert(server: ServerConnection) {
-        if let index = servers.firstIndex(where: { $0.id == server.id }) {
-            servers[index] = server
-        } else {
-            servers.append(server)
+    private func loadSavedAccountState() {
+        do {
+            let index = try serverStore.loadAccountState(legacyLastAccount: Self.loadLastSessionAccount(from: userDefaults))
+            servers = index.servers
+            users = index.users
+            credentialSlots = index.credentialSlots
+            lastSessionAccount = index.lastSessionAccount
+            accountIndexReadable = true
+            #if os(watchOS)
+                // Older Watch versions shared a Keychain slot format for both borrowed
+                // and standalone credentials. Preserve saved data and require a fresh
+                // Watch-owned credential without revoking a possible iPhone session.
+                for user in index.users {
+                    let credential = SessionCredential(user: user)
+                    if index.credentialSlots[credential.account] == nil {
+                        tokenStore.deleteToken(for: credential)
+                    }
+                }
+            #endif
+        } catch {
+            accountIndexReadable = false
+            logger.error("Could not load the account index")
         }
-        serverStore.saveServers(servers)
+    }
+
+    private func saveLastAccount(_ lastAccount: String?) throws {
+        guard accountIndexReadable else { throw AccountPersistenceError.accountIndexRead }
+        try serverStore.saveAccountIndex(.init(servers: servers, users: users, credentialSlots: credentialSlots, lastSessionAccount: lastAccount))
+    }
+
+    private func storeConnectedServer(_ server: ServerConnection) throws {
+        guard accountIndexReadable else { throw AccountPersistenceError.accountIndexRead }
+        var savedServers = servers
+        if let index = savedServers.firstIndex(where: { $0.id == server.id }) {
+            // A candidate address becomes the saved endpoint after authentication.
+            if users.contains(where: { $0.serverID == server.id }) {
+                return
+            }
+            if savedServers[index] == server {
+                return
+            }
+            savedServers[index] = server
+        } else {
+            savedServers.append(server)
+        }
+        try serverStore.saveAccountIndex(.init(servers: savedServers, users: users, credentialSlots: credentialSlots, lastSessionAccount: lastSessionAccount))
+        servers = savedServers
     }
 
     private func upsert(user: StoredUser) {
-        // Match on (id, serverID) — the same Jellyfin user id can exist on two servers,
-        // and sign-out removes on the same compound key.
-        if let index = users.firstIndex(where: { $0.id == user.id && $0.serverID == user.serverID }) {
-            users[index] = user
-        } else {
-            users.append(user)
+        let previous = users
+        users = usersReplacing(user)
+        do { try saveLastAccount(lastSessionAccount) }
+        catch {
+            users = previous
+            logger.error("Could not save the updated user profile")
         }
-        serverStore.saveUsers(users)
+    }
+
+    private func usersReplacing(_ user: StoredUser) -> [StoredUser] {
+        let credential = SessionCredential(user: user)
+        var updated = users
+        if let index = updated.firstIndex(where: { SessionCredential(user: $0) == credential }) {
+            updated[index] = user
+        } else {
+            updated.append(user)
+        }
+        return updated
+    }
+
+    private func removeSavedCredential(_ credential: SessionCredential) {
+        if let slot = credentialSlots.removeValue(forKey: credential.account) {
+            tokenStore.deleteToken(account: slot)
+        }
+        tokenStore.deleteToken(for: credential)
     }
 
     private func clearCurrentAccountDataIfNeeded(replacingWith user: StoredUser) {
@@ -654,7 +683,7 @@ final class AppModel {
             OfflinePlaybackProgressStore.shared.deleteCheckpoints(scope: scope)
             accountCleanup.clearDownloads(scope)
         }
-        accountCleanup.clearWatchCredential(server, user)
+        accountCleanup.cancelWatchApproval(server, user)
         JellyfinClientFactory.urlCache.removeAllCachedResponses()
     }
 
@@ -663,7 +692,7 @@ final class AppModel {
         result: AuthenticationResult,
         fallbackName: String
     ) async throws {
-        guard let token = result.accessToken,
+        guard let token = result.accessToken, !token.isEmpty,
               let userDto = result.user,
               let userID = userDto.id
         else { throw GusError(from: URLError(.cannotParseResponse)) }
@@ -675,18 +704,52 @@ final class AppModel {
             primaryImageTag: userDto.primaryImageTag
         )
 
-        tokenStore.setToken(token, for: SessionCredential(user: user))
-        upsert(server: server)
-        upsert(user: user)
-        lastSessionAccount = SessionCredential(user: user).account
+        guard accountIndexReadable else { throw AccountPersistenceError.accountIndexRead }
+        let credential = SessionCredential(user: user)
+        let slot = "credential-slot:" + UUID().uuidString
+        try tokenStore.storeToken(token, account: slot)
+        let previousSlot = credentialSlots[credential.account]
+        var slots = credentialSlots
+        slots[credential.account] = slot
+        var savedServers = servers
+        if let index = savedServers.firstIndex(where: { $0.id == server.id }) {
+            savedServers[index] = server
+        } else {
+            savedServers.append(server)
+        }
+        let savedUsers = usersReplacing(user)
+        do {
+            try serverStore.saveAccountIndex(.init(servers: savedServers, users: savedUsers, credentialSlots: slots, lastSessionAccount: credential.account))
+        } catch {
+            tokenStore.deleteToken(account: slot)
+            throw error
+        }
+
+        servers = savedServers
+        users = savedUsers
+        credentialSlots = slots
+        lastSessionAccount = credential.account
+        if let previousSlot {
+            tokenStore.deleteToken(account: previousSlot)
+        }
+        tokenStore.deleteToken(for: credential)
 
         guard await activateSession(server: server, user: user, token: token) else { throw GusError.cancelled }
-        publishSessionToWatch(server: server, user: user, token: token)
         logger.info("Signed in user \(user.name, privacy: .private)")
     }
 
     private func storedToken(for user: StoredUser) -> String? {
-        tokenStore.token(for: SessionCredential(user: user))
+        let credential = SessionCredential(user: user)
+        if let slot = credentialSlots[credential.account] {
+            return tokenStore.token(account: slot)
+        }
+        #if os(watchOS)
+            // A legacy record could contain a borrowed iPhone token. Restore it
+            // only after the Watch authenticates and obtains its own credential.
+            return nil
+        #else
+            return tokenStore.token(for: credential)
+        #endif
     }
 
     // MARK: - URL helpers
