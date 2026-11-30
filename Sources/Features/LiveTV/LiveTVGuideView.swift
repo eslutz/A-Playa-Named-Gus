@@ -15,6 +15,10 @@ struct LiveTVGuideView: View {
     @State private var playbackAfterDismissal: ItemRef?
     #if os(tvOS)
         @State private var isGuideVisible = false
+
+        private var canPage: Bool {
+            isGuideVisible && scenePhase == .active && selection == nil && store.session.isActive
+        }
     #endif
 
     private var calendar: Calendar {
@@ -99,6 +103,9 @@ struct LiveTVGuideView: View {
                             LiveTVGuideGrid(rows: rows, window: window, now: now, layout: layout, provider: store.session.mediaProvider) { program, channel in
                                 airingButton(program, channel, layout: layout)
                             }
+                            #if os(tvOS) && DEBUG
+                            .modifier(TVGuideSwiftUIPaging(isEnabled: canPage, preservesHorizontalPosition: true))
+                            #endif
                         } else {
                             scheduleList(rows)
                         }
@@ -106,7 +113,9 @@ struct LiveTVGuideView: View {
                     .id(LoadID(day: selectedDay, reset: reset))
                     #if os(tvOS)
                         .background {
-                            TVGuidePageInput(isEnabled: isGuideVisible && scenePhase == .active && selection == nil && store.session.isActive)
+                            if !TVGuideSwiftUIPaging.isRequested {
+                                TVGuidePageInput(isEnabled: canPage)
+                            }
                         }
                     #endif
                 }
@@ -231,22 +240,45 @@ struct LiveTVGuideView: View {
     }
 
     private func scheduleList(_ rows: [LiveTVGuideRow]) -> some View {
-        List(rows) { row in
-            Section {
-                ForEach(row.programs) { program in
-                    airingButton(program, row.channel.displayTitle, layout: nil)
+        Group {
+            #if os(tvOS) && DEBUG
+                if TVGuideSwiftUIPaging.isRequested {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: ContentSpacing.group) {
+                            ForEach(rows) { row in scheduleSection(row) }
+                        }
+                        .padding(.horizontal)
+                    }
+                    .focusSection()
+                    .modifier(TVGuideSwiftUIPaging(isEnabled: canPage))
+                } else {
+                    nativeScheduleList(rows)
                 }
-            } header: {
-                LiveTVGuideChannelLabel(
-                    name: row.channel.displayTitle, number: row.channel.channelNumber,
-                    artwork: store.session.mediaProvider.artworkURLs(for: row.channel, request: .init(role: .square, maxWidth: 160)),
-                    compact: false
-                )
-            }
+            #else
+                nativeScheduleList(rows)
+            #endif
         }
-        .listStyle(.plain)
         .refreshable { await refresh() }
         .accessibilityIdentifier("LiveTV.guide.list")
+    }
+
+    private func nativeScheduleList(_ rows: [LiveTVGuideRow]) -> some View {
+        List(rows) { row in scheduleSection(row) }
+            .listStyle(.plain)
+    }
+
+    private func scheduleSection(_ row: LiveTVGuideRow) -> some View {
+        Section {
+            ForEach(row.programs) { program in
+                airingButton(program, row.channel.displayTitle, layout: nil)
+            }
+        } header: {
+            LiveTVGuideChannelLabel(
+                name: row.channel.displayTitle, number: row.channel.channelNumber,
+                artwork: store.session.mediaProvider.artworkURLs(for: row.channel, request: .init(role: .square, maxWidth: 160)),
+                compact: false
+            )
+        }
     }
 
     private func airingButton(_ program: LiveTVGuideProgram, _ channel: String, layout: LiveTVGuideGridLayout?) -> some View {

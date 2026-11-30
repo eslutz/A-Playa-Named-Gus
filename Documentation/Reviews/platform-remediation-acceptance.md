@@ -66,6 +66,11 @@ Use a physical Apple TV, a compatible remote with Guide and channel/page keys,
 and a Live TV account with enough channels to fill several Guide viewports.
 Include an ineligible channel between two playable channels.
 
+To qualify SwiftUI Guide paging, pass `--gus-swiftui-guide-paging` as an
+application launch argument in a Debug build and repeat steps 1–4. Also compare
+both Guide layouts with the default input path. Keep the existing release path
+until the physical remote passes on the supported OS versions.
+
 1. Press Guide from browsing and from playback. Confirm the Guide opens in
    the active account and retains the stored list or timeline choice.
 2. Press Page Down and Page Up in both Guide layouts. Verify one viewport of

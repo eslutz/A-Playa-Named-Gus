@@ -527,3 +527,51 @@ private struct ArtworkProgressModifier: ViewModifier {
         }
     }
 #endif
+
+#if os(tvOS)
+    struct TVGuideSwiftUIPaging: ViewModifier {
+        static var isRequested: Bool {
+            #if DEBUG
+                ProcessInfo.processInfo.arguments.contains("--gus-swiftui-guide-paging")
+            #else
+                false
+            #endif
+        }
+
+        let isEnabled: Bool
+        var preservesHorizontalPosition = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var position = ScrollPosition()
+        @State private var geometry: ScrollGeometry?
+
+        func body(content: Content) -> some View {
+            if Self.isRequested {
+                content
+                    .scrollPosition($position)
+                    .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                        self.geometry = geometry
+                    }
+                    .pageCommand(value: Binding(get: { 0 }, set: page), in: -1 ... 1)
+            } else {
+                content
+            }
+        }
+
+        private func page(_ direction: Int) {
+            guard isEnabled, let geometry else { return }
+            let insets = geometry.contentInsets
+            let viewport = max(0, geometry.containerSize.height - insets.top - insets.bottom)
+            let y = geometry.contentOffset.y + insets.top
+            let lastPage = max(0, geometry.contentSize.height - viewport)
+            let target = min(max(y + CGFloat(direction) * viewport, 0), lastPage)
+            guard target != y else { return }
+            withAnimation(reduceMotion ? nil : .default) {
+                if preservesHorizontalPosition {
+                    position.scrollTo(x: max(0, geometry.contentOffset.x + insets.leading), y: target)
+                } else {
+                    position.scrollTo(y: target)
+                }
+            }
+        }
+    }
+#endif
