@@ -190,6 +190,9 @@ extension MediaItem {
                 identity.append(String(localized: "Episode \(episode.formatted())"))
             }
         }
+        if type == .liveChannel, let channelNumber {
+            identity.append(channelNumber)
+        }
         identity.append(displayTitle)
         if isBookFormat {
             identity += [bookAuthorText, yearText].compactMap { $0 }

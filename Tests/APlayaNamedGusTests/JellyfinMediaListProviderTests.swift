@@ -488,6 +488,16 @@ struct JellyfinLiveTVProviderTests {
     private let allowedUser = #"{"Id":"user","Policy":{"AuthenticationProviderId":"fixture-provider","PasswordResetProviderId":"fixture-reset","EnableLiveTvAccess":true,"EnableLiveTvManagement":false}}"#
     private let enabledInfo = #"{"IsEnabled":true,"EnabledUsers":["user"],"Services":[{"Name":"Emby"}]}"#
 
+    @Test("Live TV channel numbers retain the Jellyfin numbering")
+    func channelNumbers() async throws {
+        let fixture = try NativeListFixture(jsonResponses: [
+            (#"{"Items":[{"Id":"one","Type":"TvChannel","Number":"006.2"},{"Id":"two","Type":"TvChannel","ChannelNumber":"12"},{"Id":"three","Type":"TvChannel","Number":" "}],"TotalRecordCount":3}"#, 200),
+        ])
+        defer { fixture.finish() }
+        let page = try await fixture.provider.liveTVChannels(startIndex: 0, limit: 10)
+        #expect(page.items.map(\.channelNumber) == ["006.2", "12", nil])
+    }
+
     @Test("Scheduling uses the DVR defaults and transmits a single timer only after local authorization")
     func singleAiringWrite() async throws {
         let user = allowedUser.replacingOccurrences(of: "Management\":false", with: "Management\":true")

@@ -232,6 +232,7 @@ final class GusLaunchUITests: XCTestCase {
 
         func testLiveTVGuideRecordsAndTunes() async throws {
             continueAfterFailure = false
+            XCUIDevice.shared.orientation = .portrait
             let app = try await launchLiveTVGuide()
             defer {
                 app.terminate()
@@ -239,16 +240,18 @@ final class GusLaunchUITests: XCTestCase {
             }
             if UIDevice.current.userInterfaceIdiom == .pad {
                 rotate(app, to: .landscapeLeft)
-                let grid = app.descendants(matching: .any).matching(identifier: "LiveTV.guide.grid").firstMatch
-                XCTAssertTrue(grid.waitForExistence(timeout: 10), app.debugDescription)
             }
+            let grid = app.descendants(matching: .any).matching(identifier: "LiveTV.guide.grid").firstMatch
+            XCTAssertTrue(grid.waitForExistence(timeout: 10), app.debugDescription)
 
             let later = app.buttons["LiveTV.guide.airing.46020000000000000000000000000002"]
+            let live = app.buttons["LiveTV.guide.airing.46020000000000000000000000000001"]
             XCTAssertTrue(later.waitForExistence(timeout: 12), app.debugDescription)
             later.tap()
+            XCTAssertTrue(app.navigationBars["Fixture Later"].waitForExistence(timeout: 8), app.debugDescription)
             XCTAssertFalse(app.buttons["LiveTV.guide.watch"].exists)
             let record = app.buttons["LiveTV.guide.record"]
-            XCTAssertTrue(record.waitForExistence(timeout: 8))
+            XCTAssertTrue(record.waitForExistence(timeout: 8), app.debugDescription)
             record.tap()
             let confirm = app.alerts["Record Program?"]
             XCTAssertTrue(confirm.waitForExistence(timeout: 8), app.debugDescription)
@@ -256,7 +259,6 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Scheduled"].waitForExistence(timeout: 8), app.debugDescription)
             app.navigationBars.buttons["Close"].firstMatch.tap()
 
-            let live = app.buttons["LiveTV.guide.airing.46020000000000000000000000000001"]
             XCTAssertTrue(live.waitForExistence(timeout: 8))
             live.tap()
             let watch = app.buttons["LiveTV.guide.watch"]
@@ -265,6 +267,19 @@ final class GusLaunchUITests: XCTestCase {
             assertNativeVideoDismissal(in: app, captureName: "live-tv")
             XCTAssertTrue(live.waitForExistence(timeout: 8), app.debugDescription)
             XCTAssertTrue(live.isHittable, app.debugDescription)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                let channel = app.descendants(matching: .any).matching(identifier: "LiveTV.guide.channel.46010000000000000000000000000002").firstMatch
+                XCTAssertTrue(channel.exists, app.debugDescription)
+                let channelX = channel.frame.minX
+                let programX = later.frame.midX
+                let liveStartX = live.frame.minX
+                scrollGuideForward(grid, along: channel)
+                XCTAssertLessThan(later.frame.midX, programX - 15)
+                XCTAssertEqual(channel.frame.minX, channelX, accuracy: 3)
+                app.buttons["LiveTV.guide.now"].tap()
+                XCTAssertTrue(live.waitForExistence(timeout: 12), app.debugDescription)
+                XCTAssertEqual(live.frame.minX, liveStartX, accuracy: 3)
+            }
             let guide = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             guide.name = "live-tv-guide"
             guide.lifetime = .keepAlways
@@ -273,8 +288,10 @@ final class GusLaunchUITests: XCTestCase {
 
         func testLiveTVGuideViewOnlyAndUnconfirmedRecording() async throws {
             continueAfterFailure = false
-            let viewer = try await launchLiveTVGuide(username: "live-viewer")
+            let viewer = try await launchLiveTVGuide(username: "live-viewer", textSize: .accessibilityMedium)
             defer { viewer.terminate() }
+            let list = viewer.descendants(matching: .any).matching(identifier: "LiveTV.guide.list").firstMatch
+            XCTAssertTrue(list.waitForExistence(timeout: 10), viewer.debugDescription)
             let later = viewer.buttons["LiveTV.guide.airing.46020000000000000000000000000002"]
             XCTAssertTrue(later.waitForExistence(timeout: 12))
             later.tap()
@@ -285,7 +302,18 @@ final class GusLaunchUITests: XCTestCase {
             let app = try await launchLiveTVGuide()
             defer { app.terminate() }
             let uncertain = app.buttons["LiveTV.guide.airing.46020000000000000000000000000003"]
-            XCTAssertTrue(uncertain.waitForExistence(timeout: 12))
+            XCTAssertTrue(uncertain.waitForExistence(timeout: 12), app.debugDescription)
+            let grid = app.descendants(matching: .any).matching(identifier: "LiveTV.guide.grid").firstMatch
+            if grid.exists {
+                let channel = app.descendants(matching: .any).matching(identifier: "LiveTV.guide.channel.46010000000000000000000000000001").firstMatch
+                for _ in 0 ..< 3 {
+                    let frame = uncertain.frame
+                    if !frame.isEmpty, frame.midX > channel.frame.maxX, frame.midX < grid.frame.maxX {
+                        break
+                    }
+                    scrollGuideForward(grid, along: channel)
+                }
+            }
             uncertain.tap()
             let record = app.buttons["LiveTV.guide.record"]
             XCTAssertTrue(record.waitForExistence(timeout: 8))
@@ -352,8 +380,8 @@ final class GusLaunchUITests: XCTestCase {
             add(screenshot)
         }
 
-        private func launchLiveTVGuide(username: String = "live-dvr") async throws -> XCUIApplication {
-            let app = try await launchLiveTVFixture(username: username, route: "libraries")
+        private func launchLiveTVGuide(username: String = "live-dvr", textSize: UIContentSizeCategory? = nil) async throws -> XCUIApplication {
+            let app = try await launchLiveTVFixture(username: username, route: "libraries", textSize: textSize)
             let library = app.buttons["Live TV"].firstMatch
             XCTAssertTrue(library.waitForExistence(timeout: 20), app.debugDescription)
             library.tap()
@@ -363,7 +391,15 @@ final class GusLaunchUITests: XCTestCase {
             return app
         }
 
-        private func launchLiveTVFixture(username: String = "live-dvr", route: String) async throws -> XCUIApplication {
+        private func scrollGuideForward(_ grid: XCUIElement, along channel: XCUIElement) {
+            let viewport = grid.frame
+            let y = (channel.frame.midY - viewport.minY) / viewport.height
+            let start = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: y))
+            let end = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.44, dy: y))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+
+        private func launchLiveTVFixture(username: String = "live-dvr", route: String, textSize: UIContentSizeCategory? = nil) async throws -> XCUIApplication {
             let url = URL(string: "http://127.0.0.1:5064")!
             do {
                 let (data, _) = try await URLSession.shared.data(from: url.appending(path: "health"))
@@ -377,6 +413,9 @@ final class GusLaunchUITests: XCTestCase {
             app.launchEnvironment["GUS_DEMO_URL"] = url.absoluteString
             app.launchEnvironment["GUS_DEMO_USERNAME"] = username
             app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", route]
+            if let textSize {
+                app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize.rawValue]
+            }
             app.launch()
             return app
         }

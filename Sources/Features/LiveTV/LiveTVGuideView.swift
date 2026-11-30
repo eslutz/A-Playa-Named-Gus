@@ -53,13 +53,13 @@ struct LiveTVGuideView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let timelineFits = geometry.size.width >= 700 && !textSize.isAccessibilitySize
-            guide(timelineFits: timelineFits)
+            guide(layout: gridLayout(width: geometry.size.width))
         }
     }
 
-    private func guide(timelineFits: Bool) -> some View {
-        VStack(spacing: ContentSpacing.group) {
+    private func guide(layout: LiveTVGuideGridLayout?) -> some View {
+        let timelineFits = layout != nil
+        return VStack(spacing: ContentSpacing.group) {
             ViewThatFits(in: .horizontal) {
                 HStack {
                     dayPicker
@@ -95,8 +95,10 @@ struct LiveTVGuideView: View {
             ) {
                 if let window = store.guide.window, window.day == selectedDay {
                     Group {
-                        if timelineFits, !prefersScheduleList {
-                            LiveTVGuideGrid(rows: rows, window: window, now: now, rowButton: airingButton)
+                        if let layout, !prefersScheduleList {
+                            LiveTVGuideGrid(rows: rows, window: window, now: now, layout: layout, provider: store.session.mediaProvider) { program, channel in
+                                airingButton(program, channel, layout: layout)
+                            }
                         } else {
                             scheduleList(rows)
                         }
@@ -147,6 +149,19 @@ struct LiveTVGuideView: View {
     private struct LoadID: Equatable, Hashable {
         let day: Date
         let reset: Int
+    }
+
+    private func gridLayout(width: CGFloat) -> LiveTVGuideGridLayout? {
+        guard !textSize.isAccessibilitySize else { return nil }
+        if width >= 700 {
+            return .wide
+        }
+        #if os(iOS)
+            if width >= 300 {
+                return .compact
+            }
+        #endif
+        return nil
     }
 
     private var dayPicker: some View {
@@ -219,10 +234,14 @@ struct LiveTVGuideView: View {
         List(rows) { row in
             Section {
                 ForEach(row.programs) { program in
-                    airingButton(program, row.channel.displayTitle, false)
+                    airingButton(program, row.channel.displayTitle, layout: nil)
                 }
             } header: {
-                Text(row.channel.displayTitle)
+                LiveTVGuideChannelLabel(
+                    name: row.channel.displayTitle, number: row.channel.channelNumber,
+                    artwork: store.session.mediaProvider.artworkURLs(for: row.channel, request: .init(role: .square, maxWidth: 160)),
+                    compact: false
+                )
             }
         }
         .listStyle(.plain)
@@ -230,32 +249,42 @@ struct LiveTVGuideView: View {
         .accessibilityIdentifier("LiveTV.guide.list")
     }
 
-    private func airingButton(_ program: LiveTVGuideProgram, _ channel: String, _ inGrid: Bool) -> some View {
+    private func airingButton(_ program: LiveTVGuideProgram, _ channel: String, layout: LiveTVGuideGridLayout?) -> some View {
+        let inGrid = layout != nil
+        let compact = layout == .compact
         let scheduled = store.hasScheduled(program)
         let live = program.start <= now && now < program.end
         return Button {
             selection = program
         } label: {
-            VStack(alignment: .leading, spacing: ContentSpacing.caption) {
-                Text(program.name)
-                    .font(.headline)
-                    .lineLimit(inGrid ? 1 : nil)
+            VStack(alignment: .leading, spacing: compact ? 2 : ContentSpacing.caption) {
+                HStack(spacing: 4) {
+                    if compact, scheduled {
+                        Image(systemName: "record.circle")
+                    }
+                    Text(program.name)
+                        .lineLimit(inGrid ? 1 : nil)
+                }
+                .font(compact ? .subheadline.weight(live ? .semibold : .medium) : .headline)
                 HStack(spacing: ContentSpacing.group) {
                     Text(program.timeText)
-                    if scheduled {
+                    if scheduled, !compact {
                         Image(systemName: "record.circle")
                     } else if live, !inGrid {
                         Text("On Now")
                     }
                 }
-                .font(.subheadline)
+                .font(compact ? .caption : .subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(inGrid ? 1 : nil)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(inGrid ? ContentSpacing.group : 0)
+            .frame(maxHeight: compact ? .infinity : nil, alignment: .topLeading)
             .background {
-                if inGrid {
+                if compact, live {
+                    RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.24))
+                } else if inGrid {
                     RoundedRectangle(cornerRadius: 8).fill(.quaternary)
                 }
             }
@@ -299,22 +328,47 @@ private struct LiveTVGuideRow: Identifiable {
     }
 }
 
+private enum LiveTVGuideGridLayout {
+    case compact
+    case wide
+}
+
 private struct LiveTVGuideGrid<AiringButton: View>: View {
     let rows: [LiveTVGuideRow]
     let window: LiveTVGuideWindow
     let now: Date
-    @ViewBuilder let rowButton: (LiveTVGuideProgram, String, Bool) -> AiringButton
+    let layout: LiveTVGuideGridLayout
+    let provider: any MediaProviderSession
+    @ViewBuilder let rowButton: (LiveTVGuideProgram, String) -> AiringButton
     @State private var horizontalOffset: CGFloat = 0
+    @ScaledMetric(relativeTo: .subheadline) private var compactLaneHeight: CGFloat = 62
+    @ScaledMetric(relativeTo: .caption) private var compactHeaderHeight: CGFloat = 32
 
     #if os(tvOS)
-        private let channelWidth: CGFloat = 260
-        private let halfHourWidth: CGFloat = 220
-        private let laneHeight: CGFloat = 104
+        private let wideChannelWidth: CGFloat = 260
+        private let wideHalfHourWidth: CGFloat = 220
+        private let wideLaneHeight: CGFloat = 104
     #else
-        private let channelWidth: CGFloat = 160
-        private let halfHourWidth: CGFloat = 140
-        private let laneHeight: CGFloat = 66
+        private let wideChannelWidth: CGFloat = 160
+        private let wideHalfHourWidth: CGFloat = 140
+        private let wideLaneHeight: CGFloat = 66
     #endif
+
+    private var channelWidth: CGFloat {
+        layout == .compact ? 80 : wideChannelWidth
+    }
+
+    private var halfHourWidth: CGFloat {
+        layout == .compact ? 112 : wideHalfHourWidth
+    }
+
+    private var laneHeight: CGFloat {
+        layout == .compact ? compactLaneHeight : wideLaneHeight
+    }
+
+    private var headerHeight: CGFloat {
+        layout == .compact ? compactHeaderHeight : laneHeight
+    }
 
     private var timelineWidth: CGFloat {
         distance(to: window.end)
@@ -327,7 +381,10 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
                     ForEach(rows) { row in
                         let lanes = row.lanes
                         HStack(alignment: .top, spacing: 0) {
-                            pinnedChannel(Text(row.channel.displayTitle).font(.headline), height: CGFloat(lanes.count) * laneHeight)
+                            pinnedChannel(height: CGFloat(lanes.count) * laneHeight) {
+                                channelLabel(row.channel)
+                            }
+                            .accessibilityIdentifier("LiveTV.guide.channel." + row.id)
                             VStack(spacing: 0) {
                                 ForEach(lanes.indices, id: \.self) { index in
                                     lane(lanes[index], channel: row.channel.displayTitle)
@@ -337,7 +394,9 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
                     }
                 } header: {
                     HStack(spacing: 0) {
-                        pinnedChannel(Text("Channels").font(.headline), height: laneHeight)
+                        pinnedChannel(height: headerHeight) {
+                            Text("Channels").font(layout == .compact ? .caption.weight(.semibold) : .headline)
+                        }
                         timeHeader
                     }
                     .background(.background)
@@ -362,22 +421,31 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
             ForEach(0 ..< slots, id: \.self) { offset in
                 let date = window.start.addingTimeInterval(Double(offset) * 1800)
                 Text(date, format: .dateTime.hour().minute())
-                    .font(.subheadline.monospacedDigit())
+                    .font((layout == .compact ? Font.caption : .subheadline).monospacedDigit())
+                    .lineLimit(1)
                     .padding(.leading, ContentSpacing.group)
                     .frame(width: min(halfHourWidth, timelineWidth - distance(to: date)), alignment: .leading)
             }
         }
-        .frame(height: laneHeight)
+        .frame(height: headerHeight)
     }
 
-    private func pinnedChannel(_ label: Text, height: CGFloat) -> some View {
-        label
-            .lineLimit(2)
-            .padding(.horizontal, ContentSpacing.group)
-            .frame(width: channelWidth, height: height, alignment: .leading)
+    private func pinnedChannel(height: CGFloat, @ViewBuilder label: () -> some View) -> some View {
+        label()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: layout == .compact ? .center : .leading)
+            .padding(.horizontal, layout == .compact ? 3 : ContentSpacing.group)
+            .frame(width: channelWidth, height: height)
             .background(.background)
             .offset(x: horizontalOffset)
             .zIndex(1)
+    }
+
+    private func channelLabel(_ channel: MediaItem) -> some View {
+        LiveTVGuideChannelLabel(
+            name: channel.displayTitle, number: channel.channelNumber,
+            artwork: provider.artworkURLs(for: channel, request: .init(role: .square, maxWidth: 160)),
+            compact: layout == .compact
+        )
     }
 
     private func lane(_ programs: [LiveTVGuideProgram], channel: String) -> some View {
@@ -385,14 +453,14 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
             ForEach(programs) { program in
                 let start = distance(to: max(window.start, program.start))
                 let end = distance(to: min(window.end, program.end))
-                rowButton(program, channel, true)
+                rowButton(program, channel)
                     .frame(width: max(1, end - start - 2), height: laneHeight - 2)
                     .offset(x: start)
             }
             if window.start <= now, now < window.end {
                 Rectangle()
                     .fill(.tint)
-                    .frame(width: 1, height: laneHeight)
+                    .frame(width: layout == .compact ? 2 : 1, height: laneHeight)
                     .offset(x: distance(to: now))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -403,6 +471,67 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
 
     private func distance(to date: Date) -> CGFloat {
         CGFloat(date.timeIntervalSince(window.start) / 1800) * halfHourWidth
+    }
+}
+
+private struct LiveTVGuideChannelLabel: View {
+    let name: String
+    let number: String?
+    let artwork: [URL]
+    let compact: Bool
+    @State private var failedArtwork: [URL]?
+
+    private var showsArtwork: Bool {
+        !artwork.isEmpty && artwork != failedArtwork
+    }
+
+    var body: some View {
+        Group {
+            if compact {
+                VStack(spacing: 2) {
+                    logo
+                    if let number {
+                        Text(number)
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                    }
+                    if number == nil || !showsArtwork {
+                        Text(name)
+                            .font(.caption.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(number == nil && !showsArtwork ? 2 : 1)
+                    }
+                }
+                .padding(.horizontal, 3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.quaternary, in: .rect(cornerRadius: 8))
+                .padding(.bottom, 2)
+            } else {
+                HStack(spacing: ContentSpacing.caption) {
+                    if let number {
+                        Text(number)
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
+                    logo.frame(maxWidth: 44)
+                    Text(name).lineLimit(2)
+                }
+                .font(.headline)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text([number, name].compactMap { $0 }.joined(separator: ", ")))
+    }
+
+    @ViewBuilder
+    private var logo: some View {
+        if showsArtwork {
+            AsyncPoster(url: artwork.first, contentMode: .fit, placeholderSymbol: "tv", fallbackURLs: Array(artwork.dropFirst())) {
+                failedArtwork = artwork
+            }
+            .frame(height: 25)
+            .clipped()
+            .accessibilityHidden(true)
+        }
     }
 }
 
