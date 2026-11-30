@@ -259,11 +259,8 @@ struct ConnectServerView: View {
         if let errorMessage {
             Section {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
-                #if os(macOS)
-                    .foregroundStyle(Color(NSColor.systemRed))
-                #else
-                    .foregroundStyle(Color(UIColor.systemRed))
-                #endif
+
+                    .foregroundStyle(.red)
                     .font(.callout)
             }
         }

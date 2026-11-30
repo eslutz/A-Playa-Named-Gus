@@ -51,8 +51,7 @@ private struct GusThemeModifier: ViewModifier {
     #if os(iOS) || os(tvOS)
         @AppStorage(ThemePreference.defaultsKey) private var mode = ThemePreference.gus.rawValue
         @AppStorage(ThemePreference.customAccentKey) private var custom = ThemeAccent.gus.hex
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.colorSchemeContrast) private var contrast
+        @Environment(\.self) private var environment
     #endif
 
     func body(content: Content) -> some View {
@@ -60,16 +59,16 @@ private struct GusThemeModifier: ViewModifier {
             let preference = ThemePreference(rawValue: mode) ?? .gus
             let accent = preference == .custom ? ThemeAccent(hex: custom) ?? .gus : .gus
             let apple = preference == .apple
-            let dark = colorScheme == .dark
-            let fill: Color = apple ? Color(uiColor: .systemBlue) : accent.color
-            let tint: Color = apple ? .blue : accent.readable(onDark: dark, increasedContrast: contrast == .increased).color
-            let foreground: Color = apple ? Color(uiColor: ThemeAccent.appleActionForeground) : (accent.usesBlackForeground ? .black : .white)
+            let dark = environment.colorScheme == .dark
+            let fill: Color = apple ? .blue : accent.color
+            let tint: Color = apple ? .blue : accent.readable(onDark: dark, increasedContrast: environment.colorSchemeContrast == .increased).color
+            let foreground: Color = apple ? ThemeAccent.appleActionForeground(for: fill.resolve(in: environment)) : (accent.usesBlackForeground ? .black : .white)
             #if os(tvOS)
                 // TabView owns its native row styles; only remove the inherited theme tint here.
                 let content = content.tint(nil)
             #endif
             #if os(iOS)
-                let content = content.environment(\.gusSwitchTrack, apple ? Color(uiColor: .systemGreen) : accent.switchTrack(onDark: dark).color)
+                let content = content.environment(\.gusSwitchTrack, apple ? .green : accent.switchTrack(onDark: dark).color)
             #endif
             content.tint(tint)
                 .accentColor(tint)
@@ -84,12 +83,12 @@ private struct GusThemeModifier: ViewModifier {
 #if os(iOS) || os(tvOS)
     extension ThemeAccent {
         /// Keep the standard white label wherever Apple's resolved blue supports it.
-        static let appleActionForeground = UIColor { traits in
-            let fill = UIColor.systemBlue.resolvedColor(with: traits)
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
-            guard fill.getRed(&r, green: &g, blue: &b, alpha: nil) else { return .label }
-            let luminance = ThemeAccent(red: Double(r), green: Double(g), blue: Double(b)).luminance
-            return 1.05 / (luminance + 0.05) >= 4.5 ? .white : .black
+        static func appleActionForeground(for fill: Color.Resolved) -> Color {
+            1.05 / (ThemeAccent(resolved: fill).luminance + 0.05) >= 4.5 ? .white : .black
+        }
+
+        init(resolved: Color.Resolved) {
+            self.init(red: Double(resolved.red), green: Double(resolved.green), blue: Double(resolved.blue))
         }
 
         var color: Color {
@@ -109,6 +108,7 @@ private struct GusThemeModifier: ViewModifier {
         }
 
         struct ThemeSettingsControls: View {
+            @Environment(\.self) private var environment
             @AppStorage(ThemePreference.defaultsKey) private var mode = ThemePreference.gus.rawValue
             @AppStorage(ThemePreference.customAccentKey) private var custom = ThemeAccent.gus.hex
 
@@ -123,10 +123,7 @@ private struct GusThemeModifier: ViewModifier {
                     ColorPicker("Accent Color", selection: Binding(get: {
                         (ThemeAccent(hex: custom) ?? .gus).color
                     }, set: { color in
-                        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-                        if UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
-                            custom = ThemeAccent(red: Double(red), green: Double(green), blue: Double(blue)).hex
-                        }
+                        custom = ThemeAccent(resolved: color.resolve(in: environment)).hex
                     }), supportsOpacity: false)
                         .accessibilityIdentifier("Settings.accentColor")
                 }

@@ -236,7 +236,6 @@ private struct IntelligencePromptView: View {
             }
             .defaultScrollAnchor(.center, for: .alignment)
             .presentationDetents(dynamicType.isAccessibilitySize || kind == .cloud ? [.large] : [.medium, .large])
-            .presentationBackground(Color(uiColor: .secondarySystemBackground))
             .presentationDragIndicator(.visible)
         }
     }
@@ -286,60 +285,3 @@ extension View {
         preference(key: IntelligencePresentationKey.self, value: presented)
     }
 }
-
-@MainActor private final class IntelligenceWindowAnchor {
-    #if os(macOS)
-        weak var view: NSView?
-        var canPresent: Bool {
-            guard let window = view?.window else { return false }
-            return window.isKeyWindow && window.attachedSheet == nil && NSApp.modalWindow == nil
-        }
-    #elseif os(iOS) || os(visionOS)
-        weak var view: UIView?
-        var canPresent: Bool {
-            guard let window = view?.window, window.isKeyWindow else { return false }
-            // The system search controller can remain active after a search submit.
-            var presented = window.rootViewController?.presentedViewController
-            while let search = presented as? UISearchController {
-                presented = search.presentedViewController
-            }
-            return presented == nil
-        }
-    #else
-        var canPresent: Bool {
-            true
-        }
-    #endif
-}
-
-#if os(macOS)
-    private struct IntelligenceWindowReader: NSViewRepresentable {
-        let anchor: IntelligenceWindowAnchor
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView()
-            anchor.view = view
-            return view
-        }
-
-        func updateNSView(_ nsView: NSView, context: Context) {}
-    }
-#elseif os(iOS) || os(visionOS)
-    private struct IntelligenceWindowReader: UIViewRepresentable {
-        let anchor: IntelligenceWindowAnchor
-        func makeUIView(context: Context) -> UIView {
-            let view = UIView()
-            view.isUserInteractionEnabled = false
-            anchor.view = view
-            return view
-        }
-
-        func updateUIView(_ uiView: UIView, context: Context) {}
-    }
-#else
-    private struct IntelligenceWindowReader: View {
-        let anchor: IntelligenceWindowAnchor
-        var body: some View {
-            EmptyView()
-        }
-    }
-#endif

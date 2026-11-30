@@ -1494,6 +1494,9 @@
             let share = app.buttons["Book.share"].firstMatch
             XCTAssertEqual(share.label, "Share")
             share.tap()
+            let prepared = app.buttons["Book.sharePreparedFile"].firstMatch
+            XCTAssertTrue(prepared.waitForExistence(timeout: 15))
+            prepared.tap()
             let filename = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Fixture original edition")).firstMatch
             XCTAssertTrue(filename.waitForExistence(timeout: 15), app.debugDescription)
             let attachment = XCTAttachment(screenshot: app.screenshot())

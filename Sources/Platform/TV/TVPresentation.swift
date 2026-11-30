@@ -416,113 +416,36 @@ private struct ArtworkProgressModifier: ViewModifier {
         }
     }
 
-    /// Keeps the SwiftUI Guide's native List and grid scrolling. The anchor
-    /// matches the visible Guide viewport and observes the two physical buttons.
-    struct TVGuidePageInput: UIViewRepresentable {
+    struct TVGuideSwiftUIPaging: ViewModifier {
         let isEnabled: Bool
+        var preservesHorizontalPosition = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var position = ScrollPosition()
+        @State private var geometry: ScrollGeometry?
 
-        func makeUIView(context _: Context) -> Target {
-            Target()
+        func body(content: Content) -> some View {
+            content
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                    self.geometry = geometry
+                }
+                .pageCommand(value: Binding(get: { 0 }, set: page), in: -1 ... 1)
         }
 
-        func updateUIView(_ view: Target, context _: Context) {
-            view.canPage = isEnabled
-        }
-
-        static func dismantleUIView(_ view: Target, coordinator _: Void) {
-            view.detach()
-        }
-
-        final class Target: UIView, UIGestureRecognizerDelegate {
-            var canPage = false
-            private weak var observedWindow: UIWindow?
-            private lazy var pageRecognizers = TVPageDirection.allCases.map {
-                let recognizer = TVPagePressRecognizer(direction: $0, target: self, action: #selector(receivePagePress(_:)))
-                recognizer.delegate = self
-                return recognizer
-            }
-
-            init() {
-                super.init(frame: .zero)
-                isUserInteractionEnabled = false
-                accessibilityElementsHidden = true
-            }
-
-            @available(*, unavailable)
-            required init?(coder _: NSCoder) {
-                fatalError()
-            }
-
-            override func didMoveToWindow() {
-                super.didMoveToWindow()
-                guard window !== observedWindow else { return }
-                detach()
-                guard let window else { return }
-                observedWindow = window
-                for recognizer in pageRecognizers {
-                    window.addGestureRecognizer(recognizer)
+        private func page(_ direction: Int) {
+            guard isEnabled, let geometry else { return }
+            let insets = geometry.contentInsets
+            let viewport = max(0, geometry.containerSize.height - insets.top - insets.bottom)
+            let y = geometry.contentOffset.y + insets.top
+            let lastPage = max(0, geometry.contentSize.height - viewport)
+            let target = min(max(y + CGFloat(direction) * viewport, 0), lastPage)
+            guard target != y else { return }
+            withAnimation(reduceMotion ? nil : .default) {
+                if preservesHorizontalPosition {
+                    position.scrollTo(x: max(0, geometry.contentOffset.x + insets.leading), y: target)
+                } else {
+                    position.scrollTo(y: target)
                 }
-            }
-
-            func detach() {
-                if let observedWindow {
-                    for recognizer in pageRecognizers {
-                        observedWindow.removeGestureRecognizer(recognizer)
-                    }
-                }
-                observedWindow = nil
-            }
-
-            override func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
-                activeScrollView() != nil
-            }
-
-            @objc private func receivePagePress(_ recognizer: TVPagePressRecognizer) {
-                guard let scroll = activeScrollView() else { return }
-                let insets = scroll.adjustedContentInset
-                let viewport = max(0, scroll.bounds.height - insets.top - insets.bottom)
-                let top = -insets.top
-                let bottom = max(top, scroll.contentSize.height - scroll.bounds.height + insets.bottom)
-                let target = scroll.contentOffset.y + CGFloat(recognizer.direction.step) * viewport
-                let offset = CGPoint(x: scroll.contentOffset.x, y: min(max(top, target), bottom))
-                scroll.setContentOffset(offset, animated: !UIAccessibility.isReduceMotionEnabled)
-            }
-
-            private func activeScrollView() -> UIScrollView? {
-                guard canPage, !bounds.isEmpty, let window else { return nil }
-                var presented = window.rootViewController
-                while let next = presented?.presentedViewController, !next.isBeingDismissed {
-                    presented = next
-                }
-                guard let container = presented?.viewIfLoaded, isDescendant(of: container) else { return nil }
-
-                let viewport = convert(bounds, to: window)
-                let viewportArea = viewport.width * viewport.height
-                func matchingScrollView(in view: UIView) -> UIScrollView? {
-                    guard !view.isHidden, view.alpha > 0 else { return nil }
-                    if let scroll = view as? UIScrollView, scroll.isScrollEnabled {
-                        let frame = scroll.convert(scroll.bounds, to: window)
-                        let intersect = viewport.intersection(frame)
-                        if !intersect.isNull, intersect.width * intersect.height >= viewportArea * 0.9,
-                           scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height
-                        {
-                            return scroll
-                        }
-                    }
-                    return view.subviews.lazy.compactMap { matchingScrollView(in: $0) }.first
-                }
-
-                var host = superview
-                while let view = host {
-                    if let scroll = matchingScrollView(in: view) {
-                        return scroll
-                    }
-                    if view === container {
-                        break
-                    }
-                    host = view.superview
-                }
-                return nil
             }
         }
     }

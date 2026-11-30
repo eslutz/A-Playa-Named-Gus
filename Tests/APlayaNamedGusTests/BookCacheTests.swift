@@ -69,8 +69,12 @@ struct BookCacheTests {
         #expect(try Data(contentsOf: share) == data)
         provider.itemHandler = { _ in throw GusError.offline }
         provider.downloadBookHandler = { _ in throw GusError.offline }
-        #expect(try await files.localFile(for: item) == share)
-        #expect(try await files.fileForSharing(for: item) == share)
+        let cachedForReading = try await files.localFile(for: item)
+        let cachedForSharing = try await files.fileForSharing(for: item)
+        let originalPath = share.resolvingSymlinksInPath().path
+        #expect(cachedForReading.resolvingSymlinksInPath().path == originalPath)
+        #expect(cachedForSharing.resolvingSymlinksInPath().path == originalPath)
+        #expect(try Data(contentsOf: cachedForSharing) == data)
         var revoked = item
         revoked.canDownload = false
         await #expect(throws: GusError.forbidden) { try await files.fileForSharing(for: revoked) }
