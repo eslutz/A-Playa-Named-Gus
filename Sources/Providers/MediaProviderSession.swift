@@ -145,7 +145,8 @@ struct LiveTVGuidePage: Sendable {
 
 @MainActor
 protocol LiveTVGuideProviding: AnyObject {
-    func liveTVPrograms(from: Date, until: Date, channelID: String?, offset: Int, limit: Int) async throws -> LiveTVGuidePage
+    func liveTVPrograms(from: Date, until: Date?, channelID: String?, offset: Int, limit: Int) async throws -> LiveTVGuidePage
+    func latestLiveTVProgram(after: Date) async throws -> LiveTVGuideProgram?
     func liveTVProgram(id: String) async throws -> LiveTVGuideProgram
     func canManageRecordings() async throws -> Bool
     func scheduleLiveTVProgram(_ program: LiveTVGuideProgram, beforeSend: @MainActor () throws -> Void) async throws

@@ -509,11 +509,13 @@ class LiveTVHandler(Handler):
             return self.respond({"Items": [self.recording], "TotalRecordCount": 1})
         if path == "/LiveTv/Programs":
             programs = self.programs()
-            if "maxstartdate" in query and "minenddate" in query:
+            if "minenddate" in query:
                 start = datetime.fromisoformat(query["minenddate"])
+                programs = [p for p in programs if datetime.fromisoformat(p["EndDate"]) > start]
+            if "maxstartdate" in query:
                 end = datetime.fromisoformat(query["maxstartdate"])
-                programs = [p for p in programs if datetime.fromisoformat(p["EndDate"]) > start
-                            and datetime.fromisoformat(p["StartDate"]) < end]
+                programs = [p for p in programs if datetime.fromisoformat(p["StartDate"]) < end]
+            programs.sort(key=lambda program: program["StartDate"], reverse=query.get("sortorder") == "Descending")
             offset = int(query.get("startindex", 0))
             return self.respond({"Items": programs[offset:offset + 1], "TotalRecordCount": len(programs)})
         if path.startswith("/LiveTv/Programs/"):

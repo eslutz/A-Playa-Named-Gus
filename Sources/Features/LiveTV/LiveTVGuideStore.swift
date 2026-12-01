@@ -5,9 +5,12 @@ struct LiveTVGuideWindow: Equatable {
     let start: Date
     let end: Date
 
-    static func days(from now: Date, calendar: Calendar) -> [Date] {
+    static func selectableDays(from now: Date, through end: Date?, calendar: Calendar) -> ClosedRange<Date> {
         let today = calendar.startOfDay(for: now)
-        return (0 ..< 7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        guard let end, end > today else { return today ... today }
+        let endDay = calendar.startOfDay(for: end)
+        let lastDay = end == endDay ? calendar.startOfDay(for: end.addingTimeInterval(-1)) : endDay
+        return today ... max(today, lastDay)
     }
 
     init(day: Date, now: Date, calendar: Calendar) {
@@ -35,7 +38,35 @@ final class LiveTVGuideStore {
     private(set) var programs: [LiveTVGuideProgram] = []
     private(set) var canRecord = false
     private(set) var recordingOutcomes: [String: ActionOutcome] = [:]
+    private(set) var listingsEnd: Date?
+    private var coverageGeneration = 0
     private var generation = 0
+
+    func loadCoverage(after date: Date, session: SessionStore) async {
+        guard let provider = session.mediaProvider as? any LiveTVGuideProviding else { return }
+        coverageGeneration += 1
+        let request = coverageGeneration
+        do {
+            let end = try await Self.listingsEnd(after: date, provider: provider)
+            try Self.validate(session)
+            guard coverageGeneration == request else { return }
+            listingsEnd = end
+        } catch {
+            guard coverageGeneration == request, session.isActive else { return }
+            // Keep the last verified range through a transient failure.
+            GusError(from: error).handleIfUnauthorized(session: session)
+        }
+    }
+
+    static func listingsEnd(after date: Date, provider: any LiveTVGuideProviding) async throws -> Date? {
+        guard let latest = try await provider.latestLiveTVProgram(after: date) else { return nil }
+        // An earlier-starting airing can end later, including across midnight.
+        let tail = try await collect(matching: { $0.end > latest.end }) { offset, limit in
+            try await provider.liveTVPrograms(from: latest.end, until: nil, channelID: nil, offset: offset, limit: limit)
+        }
+        let end = tail.map(\.end).max() ?? latest.end
+        return end > date ? end : nil
+    }
 
     func load(_ window: LiveTVGuideWindow, session: SessionStore) async {
         generation += 1
@@ -127,6 +158,10 @@ final class LiveTVGuideStore {
     }
 
     static func collect(_ window: LiveTVGuideWindow, page: (Int, Int) async throws -> LiveTVGuidePage) async throws -> [LiveTVGuideProgram] {
+        try await collect(matching: window.overlaps, page: page)
+    }
+
+    private static func collect(matching includes: (LiveTVGuideProgram) -> Bool, page: (Int, Int) async throws -> LiveTVGuidePage) async throws -> [LiveTVGuideProgram] {
         let limit = 200
         var offset = 0
         var total: Int?
@@ -148,7 +183,7 @@ final class LiveTVGuideStore {
             if !ids.isEmpty, !seenPages.insert(ids).inserted {
                 throw GusError.server(String(localized: "The server did not advance to the next page. Try again."))
             }
-            programs += result.programs.filter { window.overlaps($0) && seen.insert($0.id).inserted }
+            programs += result.programs.filter { includes($0) && seen.insert($0.id).inserted }
             offset += result.rawCount
             if total.map({ offset >= $0 }) ?? (result.rawCount < limit) {
                 return programs

@@ -287,7 +287,19 @@ struct BrowseRefinementTests {
         let day = try #require(calendar.date(from: DateComponents(year: 2026, month: month, day: month == 3 ? 8 : 1)))
         let window = LiveTVGuideWindow(day: day, now: day.addingTimeInterval(-3600), calendar: calendar)
         #expect(window.end.timeIntervalSince(window.start) == Double(month == 3 ? 23 : 25) * 3600)
-        #expect(LiveTVGuideWindow.days(from: day, calendar: calendar).dropFirst().first == window.end)
+        #expect(LiveTVGuideWindow.selectableDays(from: day, through: window.end, calendar: calendar) == day ... day)
+        #expect(LiveTVGuideWindow.selectableDays(from: day, through: window.end.addingTimeInterval(60), calendar: calendar) == day ... window.end)
+    }
+
+    @Test("guide dates extend beyond a week only when listings reach them")
+    func guideSelectableRange() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let today = calendar.startOfDay(for: .now)
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: today))
+        let fortnight = try #require(calendar.date(byAdding: .day, value: 14, to: today))
+        #expect(LiveTVGuideWindow.selectableDays(from: today, through: nil, calendar: calendar) == today ... today)
+        #expect(LiveTVGuideWindow.selectableDays(from: today, through: tomorrow.addingTimeInterval(60), calendar: calendar) == today ... tomorrow)
+        #expect(LiveTVGuideWindow.selectableDays(from: today, through: fortnight.addingTimeInterval(60), calendar: calendar) == today ... fortnight)
     }
 
     @Test("explicit saved season survives resume alignment and refresh")

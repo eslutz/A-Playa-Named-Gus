@@ -25,16 +25,30 @@ struct LiveTVGuideView: View {
         .autoupdatingCurrent
     }
 
-    private var days: [Date] {
-        LiveTVGuideWindow.days(from: now, calendar: calendar)
+    private var selectableDays: ClosedRange<Date> {
+        LiveTVGuideWindow.selectableDays(from: now, through: store.guide.listingsEnd, calendar: calendar)
     }
 
     private var selectedDay: Date {
-        if let day, days.contains(day) {
+        let range = selectableDays
+        if let day = day.map({ calendar.startOfDay(for: $0) }), range.contains(day) {
             return day
         }
-        return calendar.startOfDay(for: now)
+        return range.lowerBound
     }
+
+    #if os(tvOS)
+        private var days: [Date] {
+            let range = selectableDays
+            var days = [range.lowerBound]
+            var date = range.lowerBound
+            while let interval = calendar.dateInterval(of: .day, for: date), interval.end <= range.upperBound {
+                date = interval.end
+                days.append(date)
+            }
+            return days
+        }
+    #endif
 
     private var rows: [LiveTVGuideRow] {
         let programs = store.guide.programs.filter {
@@ -129,6 +143,10 @@ struct LiveTVGuideView: View {
                 await load(day: date)
             }
         }
+        .task(id: CoverageID(day: selectableDays.lowerBound, isActive: scenePhase == .active)) {
+            guard scenePhase == .active else { return }
+            await store.guide.loadCoverage(after: .now, session: store.session)
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             now = .now
@@ -151,6 +169,11 @@ struct LiveTVGuideView: View {
                 }
             }
         }
+    }
+
+    private struct CoverageID: Equatable {
+        let day: Date
+        let isActive: Bool
     }
 
     private struct LoadID: Equatable, Hashable {
@@ -196,8 +219,7 @@ struct LiveTVGuideView: View {
             .accessibilityValue(selectedDay.formatted(date: .complete, time: .omitted))
             .accessibilityIdentifier("LiveTV.guide.date")
         #else
-            let today = calendar.startOfDay(for: now)
-            DatePicker("Guide Date", selection: daySelection, in: today ... (days.last ?? today), displayedComponents: .date)
+            DatePicker("Guide Date", selection: daySelection, in: selectableDays, displayedComponents: .date)
                 .datePickerStyle(.compact)
                 .labelsHidden()
                 .accessibilityIdentifier("LiveTV.guide.date")
@@ -248,7 +270,8 @@ struct LiveTVGuideView: View {
         async let channels: Void = store.reload(.channels)
         async let timers: Void = store.reload(.scheduled)
         async let permission: Void = store.guide.loadRecordingPermission(session: store.session)
-        _ = await(guide, channels, timers, permission)
+        async let coverage: Void = store.guide.loadCoverage(after: .now, session: store.session)
+        _ = await(guide, channels, timers, permission, coverage)
     }
 
     private func scheduleList(_ rows: [LiveTVGuideRow]) -> some View {
