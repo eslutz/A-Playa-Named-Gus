@@ -176,6 +176,10 @@ final class GusLaunchUITests: XCTestCase {
             play.tap()
             let openedWhileLoading = nativeVisionClose(in: app).waitForExistence(timeout: 10)
             let showedAppClose = app.buttons["VideoPlayer.close"].exists
+            let loadingControls = XCTAttachment(string: app.debugDescription)
+            loadingControls.name = "Native controls before stream resolution"
+            loadingControls.lifetime = .keepAlways
+            add(loadingControls)
             try await updateFixture(url, action: "release-playback", id: movieID)
             XCTAssertTrue(openedWhileLoading, app.debugDescription)
             XCTAssertFalse(showedAppClose)
@@ -200,7 +204,7 @@ final class GusLaunchUITests: XCTestCase {
             close.tap()
 
             XCTAssertTrue(play.waitForExistence(timeout: 10), app.debugDescription)
-            XCTAssertTrue(play.isHittable)
+            XCTAssertTrue(play.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
             XCTAssertTrue(app.buttons["ContentLink.detailDone"].exists, app.debugDescription)
             XCTAssertFalse(close.exists, app.debugDescription)
         }
@@ -238,17 +242,27 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertFalse(failure.exists)
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(play.isHittable)
+            XCTAssertTrue(play.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
 
-            try await updateFixture(base, action: "fail-playback", id: movieID)
-            play.tap()
+            #if os(visionOS)
+                try await updateFixture(base, action: "hold-playback", id: movieID)
+                play.tap()
+                XCTAssertTrue(close.waitForExistence(timeout: 10))
+                try await updateFixture(base, action: "fail-playback", id: movieID)
+            #else
+                try await updateFixture(base, action: "fail-playback", id: movieID)
+                play.tap()
+            #endif
             XCTAssertTrue(failure.waitForExistence(timeout: 15))
+            #if os(visionOS)
+                XCTAssertTrue(close.waitForNonExistence(timeout: 10), app.debugDescription)
+            #endif
             XCTAssertTrue(app.buttons["Try again"].isHittable)
             XCTAssertTrue(recoveryClose.isHittable)
             recoveryClose.tap()
-            XCTAssertTrue(recoveryClose.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(recoveryClose.waitForNonExistence(timeout: 5), app.debugDescription)
             XCTAssertFalse(failure.exists)
-            XCTAssertTrue(play.isHittable)
+            XCTAssertTrue(play.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
         }
 
         private func navigationFixture() async throws -> URL {

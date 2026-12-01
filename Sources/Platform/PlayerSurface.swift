@@ -469,7 +469,9 @@ import SwiftUI
 
         final class PresentationAnchor: UIViewController, AVExperienceController.Delegate {
             let playerController = AVPlayerViewController()
-            let waitingPlayer = AVPlayer()
+            // A zero-duration item lets AVKit finish opening its window even
+            // when resolution fails before the real player is available.
+            let waitingPlayer = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
             var bindingUpdate: Task<Void, Never>?
             var close: (() -> Void)?
             private var opening: Task<Void, Never>?
