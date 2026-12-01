@@ -173,7 +173,8 @@ final class GusLaunchUITests: XCTestCase {
             let play = app.buttons["Detail.play"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 20), app.debugDescription)
             try await updateFixture(url, action: "hold-playback", id: movieID)
-            play.tap()
+            // Repeated fixture runs can leave Resume at the final video frame.
+            app.buttons["Detail.restart"].firstMatch.tap()
             let openedWhileLoading = nativeVisionClose(in: app).waitForExistence(timeout: 10)
             let showedAppClose = app.buttons["VideoPlayer.close"].exists
             let loadingControls = XCTAttachment(string: app.debugDescription)
