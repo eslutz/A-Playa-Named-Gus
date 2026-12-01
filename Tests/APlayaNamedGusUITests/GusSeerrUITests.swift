@@ -39,7 +39,7 @@
             XCTAssertTrue(restored, "Back showed \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
             XCTAssertTrue(app.buttons["Open in Gus"].firstMatch.exists)
             goBack(to: "Gus Fixture Show", in: app)
-            goBack(to: "Popular TV Series", in: app)
+            goBack(to: "Popular TV series", in: app)
             goBack(to: "Discover", in: app)
             if UIDevice.current.userInterfaceIdiom == .phone, app.tabBars.buttons["More"].isSelected {
                 goBack(to: "More", in: app)
@@ -78,7 +78,7 @@
             goBack(to: "Gus Fixture Actor", in: app)
             XCTAssertTrue(movie.waitForExistence(timeout: 8))
             goBack(to: "Gus Fixture Show", in: app)
-            goBack(to: "Popular TV Series", in: app)
+            goBack(to: "Popular TV series", in: app)
             goBack(to: "Discover", in: app)
             finishConnectedSession(app)
         }
@@ -92,13 +92,13 @@
             let filters = app.buttons["Filters"].firstMatch
             XCTAssertTrue(filters.waitForExistence(timeout: 10))
             filters.tap()
-            let mediaType = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Media Type,")).firstMatch
+            let mediaType = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Media type,")).firstMatch
             XCTAssertTrue(mediaType.waitForExistence(timeout: 10))
             mediaType.tap()
             app.buttons["Movies"].firstMatch.tap()
-            XCTAssertEqual(mediaType.label, "Media Type, Movies")
+            XCTAssertEqual(mediaType.label, "Media type, Movies")
             app.buttons["Apply"].tap()
-            let nextPage = app.buttons["Load More"].firstMatch
+            let nextPage = app.buttons["Load more"].firstMatch
             reveal(nextPage, in: app)
             nextPage.tap()
             let movie = app.buttons["Seerr.title.movie.950000019"].firstMatch
@@ -114,7 +114,7 @@
             XCTAssertEqual(movie.frame.midY, position, accuracy: 40)
             filters.tap()
             XCTAssertTrue(mediaType.waitForExistence(timeout: 10))
-            XCTAssertEqual(mediaType.label, "Media Type, Movies")
+            XCTAssertEqual(mediaType.label, "Media type, Movies")
             app.buttons["Cancel"].tap()
             goBack(to: "Discover", in: app)
             finishConnectedSession(app)
@@ -165,32 +165,39 @@
         }
 
         func testDailyTrendingCarousel() async throws {
-            let app = try await connectedDiscover()
+            let app = try await connectedDiscover(demoURL: "http://127.0.0.1:5062")
             defer { app.terminate() }
             let carousel = app.descendants(matching: .any).matching(identifier: "Seerr.carousel").firstMatch
             XCTAssertTrue(carousel.waitForExistence(timeout: 10))
-            let firstPage = app.buttons["Seerr.carousel.page.1"]
-            let secondPage = app.buttons["Seerr.carousel.page.2"]
-            let lastPage = app.buttons["Seerr.carousel.page.8"]
-            XCTAssertTrue(lastPage.waitForExistence(timeout: 10))
-            XCTAssertFalse(app.buttons["Seerr.carousel.page.9"].exists)
-            XCTAssertFalse(app.buttons["View Title"].exists)
+            let position = app.descendants(matching: .any)["Seerr.carousel.position"]
+            let previous = app.buttons["Seerr.carousel.previous"]
+            let next = app.buttons["Seerr.carousel.next"]
+            XCTAssertTrue(position.waitForExistence(timeout: 10))
+            XCTAssertTrue(previous.isHittable && next.isHittable)
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Seerr.carousel.page.")).firstMatch.exists)
             let pause = app.buttons["Seerr.carousel.pause"].firstMatch
+            let initial = try XCTUnwrap((position.value as? String)?.split(separator: " ").dropFirst().first.flatMap { Int($0) })
             if pause.exists {
-                let indicators = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Seerr.carousel.page."))
-                let current = indicators.matching(NSPredicate(format: "selected == true")).firstMatch
-                let page = try XCTUnwrap(current.identifier.split(separator: ".").last.flatMap { Int($0) })
-                waitForSelection(app.buttons["Seerr.carousel.page." + String(page % 8 + 1)], timeout: 20)
+                waitForPage(initial % 8 + 1, position: position, timeout: 20)
                 pause.tap()
+                XCTAssertEqual(pause.label, "Play slideshow")
             }
-            firstPage.tap()
-            waitForSelection(firstPage)
-            waitForCenteredCard(firstPage.label, in: carousel, app: app)
+            var page = try XCTUnwrap((position.value as? String)?.split(separator: " ").dropFirst().first.flatMap { Int($0) })
+            while page > 1 {
+                previous.tap()
+                page -= 1
+                waitForPage(page, position: position)
+            }
+            previous.tap()
+            waitForPage(8, position: position)
+            next.tap()
+            waitForPage(1, position: position)
             carousel.swipeLeft()
-            waitForSelection(secondPage)
-            lastPage.tap()
-            waitForSelection(lastPage)
-            let selectedName = lastPage.label
+            waitForPage(2, position: position)
+            let card = featuredTitle(in: app)
+            XCTAssertTrue(card.waitForExistence(timeout: 10))
+            let selectedName = card.label.components(separatedBy: ", ").dropLast().joined(separator: ", ")
+            XCTAssertFalse(selectedName.isEmpty)
             waitForCenteredCard(selectedName, in: carousel, app: app)
             capture("seerr-trending-carousel")
             carousel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
@@ -246,8 +253,8 @@
         private func checkRequestButtons(in app: XCUIApplication, expectedSize: CGSize?, appearance: String) {
             var movieSize = expectedSize
             for (feed, id, title, label) in [
-                ("popularMovies", "movie.950000001", "Popular Movies", "Request"),
-                ("popularTV", "tv.950000002", "Popular TV Series", "Request Seasons"),
+                ("popularMovies", "movie.950000001", "Popular movies", "Request"),
+                ("popularTV", "tv.950000002", "Popular TV series", "Request seasons"),
             ] {
                 let all = app.buttons["Seerr.feed." + feed + ".showAll"].firstMatch
                 reveal(all, in: app)
@@ -298,14 +305,14 @@
                 related.tap()
                 XCTAssertTrue(app.navigationBars[feed == "popularMovies" ? "Fixture Festival 3" : "Fixture Festival 4"].waitForExistence(timeout: 12))
                 let movie = feed == "popularMovies"
-                for parent in [movie ? "Similar Movies" : "Similar Series", name, movie ? "Popular Movies" : "Popular TV Series", "Discover"] {
+                for parent in [movie ? "Similar movies" : "Similar series", name, movie ? "Popular movies" : "Popular TV series", "Discover"] {
                     goBack(to: parent, in: app)
                 }
             }
 
             // Walk the server's shelf order from the top again.
-            let firstPage = app.buttons["Seerr.carousel.page.1"]
-            for _ in 0 ..< 8 where !firstPage.isHittable {
+            let previousPage = app.buttons["Seerr.carousel.previous"]
+            for _ in 0 ..< 8 where !previousPage.isHittable {
                 app.swipeDown()
             }
             for (category, titleID) in [
@@ -342,8 +349,8 @@
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Seerr.hero.")).firstMatch
         }
 
-        private func waitForSelection(_ page: XCUIElement, timeout: TimeInterval = 10) {
-            let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: page)
+        private func waitForPage(_ page: Int, position: XCUIElement, timeout: TimeInterval = 10) {
+            let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Page \(page) of 8"), object: position)
             XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: timeout), .completed)
         }
 
@@ -376,16 +383,16 @@
             openMovieReview(app)
             submit(app)
             assertPendingConfirmation(app)
-            assertIPadActionSize(app.buttons["View My Requests"].firstMatch)
+            assertIPadActionSize(app.buttons["View my requests"].firstMatch)
             capture("seerr-movie-pending")
-            app.buttons["View My Requests"].firstMatch.tap()
-            XCTAssertTrue(app.navigationBars["My Requests"].waitForExistence(timeout: 10))
+            app.buttons["View my requests"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 10))
             capture("seerr-confirmation-history")
             if UIDevice.current.userInterfaceIdiom == .pad {
                 XCTAssertTrue(app.sidebarToggle.exists)
                 XCTAssertFalse(app.buttons["Close"].exists)
             } else {
-                app.navigationBars["My Requests"].buttons.firstMatch.tap()
+                app.navigationBars["My requests"].buttons.firstMatch.tap()
                 app.buttons["Close"].firstMatch.tap()
             }
 
@@ -402,19 +409,19 @@
             openDiscover(app)
             openHistory(app)
             openRequestRow(app)
-            XCTAssertTrue(app.staticTexts["Media Availability"].waitForExistence(timeout: 10))
-            assertMetadataValue("Requested By", contains: "Gus Fixture Manager", in: app)
-            let cancel = app.buttons["Cancel My Request"].firstMatch
+            XCTAssertTrue(app.staticTexts["Media availability"].waitForExistence(timeout: 10))
+            assertMetadataValue("Requested by", contains: "Gus Fixture Manager", in: app)
+            let cancel = app.buttons["Cancel my request"].firstMatch
             reveal(cancel, in: app)
             cancel.tap()
-            confirm("Cancel My Request", in: app)
-            XCTAssertTrue(app.staticTexts["Request Removed"].waitForExistence(timeout: 15))
+            confirm("Cancel my request", in: app)
+            XCTAssertTrue(app.staticTexts["Request removed"].waitForExistence(timeout: 15))
             capture("seerr-own-request-removed")
             state = try await fixtureState()
             XCTAssertTrue(state.requests.isEmpty)
             XCTAssertEqual(state.events.filter { $0.method == "DELETE" && $0.path == "/api/v1/request/1" }.count, 1)
             XCTAssertEqual(requestPosts(state), 1)
-            assertEmptyHistory("My Requests", in: app)
+            assertEmptyHistory("My requests", in: app)
             capture("seerr-own-history-refreshed-empty")
             // Leave the dedicated demo account disconnected from the temporary fixture.
             app.terminate()
@@ -430,14 +437,14 @@
             openDiscover(app)
             openMovieReview(app)
             submit(app)
-            XCTAssertTrue(app.staticTexts["Check Request Before Retrying"].waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Check request before retrying"].waitForExistence(timeout: 20))
             XCTAssertFalse(app.buttons["Seerr.submitRequest"].exists)
             var state = try await fixtureState()
             XCTAssertEqual(state.requests.count, 1, "The fixture committed before returning HTTP 500")
             XCTAssertEqual(requestPosts(state), 1)
             capture("seerr-uncertain-submission")
 
-            let check = app.buttons["Check Request"].firstMatch
+            let check = app.buttons["Check request"].firstMatch
             reveal(check, in: app)
             check.tap()
             assertPendingConfirmation(app)
@@ -461,24 +468,24 @@
             let menu = app.buttons["Seerr.menu"].firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 10))
             menu.tap()
-            let manage = app.buttons["Manage Requests"].firstMatch
+            let manage = app.buttons["Manage requests"].firstMatch
             XCTAssertTrue(manage.waitForExistence(timeout: 5))
             manage.tap()
-            XCTAssertTrue(app.navigationBars["Manage Requests"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.navigationBars["Manage requests"].waitForExistence(timeout: 10))
             openRequestRow(app)
-            assertMetadataValue("Request", contains: "Pending Approval", in: app)
-            let approve = app.buttons["Approve Request"].firstMatch
+            assertMetadataValue("Request", contains: "Pending approval", in: app)
+            let approve = app.buttons["Approve request"].firstMatch
             reveal(approve, in: app)
             capture("seerr-manager-request-review")
             approve.tap()
-            confirm("Approve Request", in: app)
+            confirm("Approve request", in: app)
             XCTAssertTrue(app.staticTexts["Seerr confirmed this request is approved."].waitForExistence(timeout: 15))
             capture("seerr-manager-approved-readback")
             let state = try await fixtureState()
             XCTAssertEqual(state.requests.first?.status, 2)
             XCTAssertEqual(state.events.filter { $0.method == "POST" && $0.path == "/api/v1/request/1/approve" }.count, 1)
             XCTAssertEqual(requestPosts(state), 1)
-            assertEmptyHistory("Manage Requests", in: app)
+            assertEmptyHistory("Manage requests", in: app)
             capture("seerr-pending-manager-history-refreshed-empty")
         }
 
@@ -523,7 +530,7 @@
         }
 
         private func disconnect(_ app: XCUIApplication) {
-            let button = app.buttons["Disconnect This Device"].firstMatch
+            let button = app.buttons["Disconnect this device"].firstMatch
             reveal(button, in: app)
             button.tap()
             confirm("Disconnect", in: app)
@@ -538,7 +545,7 @@
             let integration = app.buttons["Seerr"].firstMatch
             reveal(integration, in: app)
             integration.tap()
-            XCTAssertTrue(app.navigationBars["Discover Settings"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.navigationBars["Discover settings"].waitForExistence(timeout: 10))
         }
 
         private func assertIPadActionSize(_ button: XCUIElement) {
@@ -550,7 +557,7 @@
         private func connect(_ app: XCUIApplication) {
             // Keychain entries outlive app processes and test cases. Reset the
             // connection through its public UI rather than relying on install state.
-            let disconnect = app.buttons["Disconnect This Device"].firstMatch
+            let disconnect = app.buttons["Disconnect this device"].firstMatch
             if disconnect.waitForExistence(timeout: 2) {
                 reveal(disconnect, in: app)
                 disconnect.tap()
@@ -605,7 +612,7 @@
             } else if selectSidebarSection("Discover", in: app) {
                 // Regular-width iPad uses the native split-view sidebar.
             } else {
-                if app.navigationBars["Discover Settings"].exists {
+                if app.navigationBars["Discover settings"].exists {
                     let back = app.navigationBars.buttons["Settings"].firstMatch
                     XCTAssertTrue(back.waitForExistence(timeout: 5))
                     back.tap()
@@ -624,7 +631,7 @@
             let collection = app.collectionViews["Sidebar"].firstMatch
             let table = app.tables["Sidebar"].firstMatch
             if !collection.exists, !table.exists {
-                let toggle = app.buttons.matching(NSPredicate(format: "label IN %@", ["Show Sidebar", "Toggle Sidebar", "Sidebar"])).firstMatch
+                let toggle = app.buttons.matching(NSPredicate(format: "label IN %@", ["Show sidebar", "Toggle Sidebar", "Sidebar"])).firstMatch
                 if toggle.exists, toggle.isHittable {
                     toggle.tap()
                 }
@@ -668,7 +675,7 @@
             let request = app.buttons["Request"].firstMatch
             reveal(request, in: app)
             request.tap()
-            XCTAssertTrue(app.navigationBars["Review Request"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.navigationBars["Review request"].waitForExistence(timeout: 10))
         }
 
         private func submit(_ app: XCUIApplication) {
@@ -684,7 +691,7 @@
 
         private func assertPendingConfirmation(_ app: XCUIApplication) {
             XCTAssertTrue(app.staticTexts["Request submitted"].waitForExistence(timeout: 20))
-            XCTAssertTrue(app.staticTexts["Pending Approval"].exists)
+            XCTAssertTrue(app.staticTexts["Pending approval"].exists)
         }
 
         private func backToDiscover(_ app: XCUIApplication) {
@@ -697,12 +704,12 @@
         private func openHistory(_ app: XCUIApplication) {
             let menu = app.buttons["Seerr.menu"].firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 10))
-            let history = app.buttons["My Requests"].firstMatch
+            let history = app.buttons["My requests"].firstMatch
             XCTAssertFalse(history.exists, "Discover shows My Requests only inside its menu")
             menu.tap()
             XCTAssertTrue(history.waitForExistence(timeout: 10))
             history.tap()
-            XCTAssertTrue(app.navigationBars["My Requests"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 10))
         }
 
         private func assertEmptyHistory(_ title: String, in app: XCUIApplication) {
@@ -710,7 +717,7 @@
             XCTAssertTrue(back.waitForExistence(timeout: 10))
             back.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
-            XCTAssertTrue(app.staticTexts["No Requests"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["No requests"].waitForExistence(timeout: 15))
         }
 
         private func openRequestRow(_ app: XCUIApplication) {
@@ -808,7 +815,7 @@
             discover.click()
             let connect = app.buttons["Seerr.connect"]
             XCTAssertTrue(connect.waitForExistence(timeout: 10))
-            let hide = app.descendants(matching: .any).matching(identifier: "Hide Menu Item").firstMatch
+            let hide = app.descendants(matching: .any).matching(identifier: "Hide menu item").firstMatch
             XCTAssertTrue(hide.waitForExistence(timeout: 5))
             XCTAssertGreaterThanOrEqual(hide.frame.minY, connect.frame.maxY)
             connect.click()

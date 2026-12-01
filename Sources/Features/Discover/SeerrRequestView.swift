@@ -62,6 +62,7 @@ private struct SeerrRequestForm: View {
                                 Section { Text(message).foregroundStyle(.secondary) }
                             }
                         }
+                        .lookToScroll(.vertical)
                         .gusTVRequestReview(title: draft.title)
                     }
                 } else {

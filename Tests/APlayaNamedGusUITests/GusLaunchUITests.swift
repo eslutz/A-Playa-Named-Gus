@@ -12,6 +12,83 @@ final class GusLaunchUITests: XCTestCase {
         XCTAssertTrue(connectButton(in: app).waitForExistence(timeout: 5))
     }
 
+    #if os(visionOS)
+        func testVisionForYouInvitationRecordsDecline() {
+            continueAfterFailure = false
+            let app = makeApp()
+            app.launchArguments += ["--gus-debug-preview-session", "--gus-disable-cloud-sync", "--gus-intelligence-test-local", "--gus-intelligence-test-suite", UUID().uuidString]
+            app.launch()
+            defer { app.terminate() }
+
+            let decline = app.buttons["Intelligence.prompt.decline"]
+            XCTAssertTrue(decline.waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertTrue(decline.isHittable)
+            XCTAssertTrue(app.buttons["Intelligence.prompt.allow"].isHittable)
+            XCTAssertTrue(app.staticTexts["Intelligence.prompt.message"].exists)
+            capture("vision-for-you-invitation")
+            decline.tap()
+            XCTAssertTrue(decline.waitForNonExistence(timeout: 5))
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(app.buttons["Search"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertFalse(decline.exists)
+        }
+
+        func testVisionSearchLeadsTabBarAndHomeOpensByDefault() {
+            continueAfterFailure = false
+            let app = makeApp()
+            app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "--gus-debug-preview-session", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported"]
+            app.launch()
+            defer { app.terminate() }
+
+            let homeTitle = app.navigationBars["Home"]
+            XCTAssertTrue(homeTitle.waitForExistence(timeout: 20), app.debugDescription)
+            let search = app.buttons["Search"].firstMatch
+            let home = app.buttons["Home"].firstMatch
+            XCTAssertTrue(search.isHittable, app.debugDescription)
+            XCTAssertTrue(home.isHittable, app.debugDescription)
+            XCTAssertLessThan(search.frame.midY, home.frame.midY)
+            search.tap()
+            XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            home.tap()
+            XCTAssertTrue(homeTitle.waitForExistence(timeout: 10), app.debugDescription)
+        }
+
+        func testVisionVideoClosesToOriginWithOneAction() async throws {
+            continueAfterFailure = false
+            let url = try XCTUnwrap(URL(string: "http://127.0.0.1:5064"))
+            guard let (data, _) = try? await URLSession.shared.data(from: url.appending(path: "health")),
+                  String(decoding: data, as: UTF8.self).contains("gus-live-tv")
+            else { throw XCTSkip("Start the local synthetic Live TV playback fixture.") }
+
+            let app = makeApp()
+            app.launchEnvironment["GUS_DEMO_URL"] = url.absoluteString
+            app.launchEnvironment["GUS_DEMO_USERNAME"] = "live-viewer"
+            app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "item/46010000000000000000000000000003"]
+            app.launch()
+            defer { app.terminate() }
+
+            let play = app.buttons["Detail.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 20), app.debugDescription)
+            play.tap()
+
+            let close = app.buttons.matching(NSPredicate(
+                format: "label IN %@ AND NOT (identifier IN %@)", ["Back", "Close", "Done"],
+                ["ContentLink.detailDone", "VideoPlayer.close"]
+            )).firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 35), app.debugDescription)
+            XCTAssertFalse(app.buttons["VideoPlayer.close"].exists)
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label IN %@", ["Expand", "Enter Full Screen"])).firstMatch.exists)
+            capture("vision-ready-video-native-close")
+            close.tap()
+
+            XCTAssertTrue(play.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(play.isHittable)
+            XCTAssertTrue(app.buttons["ContentLink.detailDone"].exists, app.debugDescription)
+            capture("vision-native-close-returned-to-detail")
+        }
+    #endif
+
     #if os(iOS)
         func testLocalServersClosesBackToConnect() {
             continueAfterFailure = false
@@ -30,7 +107,7 @@ final class GusLaunchUITests: XCTestCase {
             if prompt.waitForExistence(timeout: 2) {
                 permission.buttons.matching(NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow"])).firstMatch.tap()
             }
-            let sheet = app.navigationBars["Local Servers"]
+            let sheet = app.navigationBars["Local servers"]
             XCTAssertTrue(sheet.waitForExistence(timeout: 5))
             let close = sheet.buttons["Close"]
             XCTAssertTrue(close.isHittable)
@@ -49,9 +126,9 @@ final class GusLaunchUITests: XCTestCase {
             app.launch()
             defer { app.terminate() }
 
-            let later = app.buttons["Not Now"]
+            let later = app.buttons["Not now"]
             XCTAssertTrue(later.waitForExistence(timeout: 20))
-            XCTAssertTrue(app.buttons["Check Age Range"].isHittable)
+            XCTAssertTrue(app.buttons["Check age range"].isHittable)
             later.tap()
             XCTAssertTrue(app.buttons["Settings.profile"].waitForExistence(timeout: 15))
             app.terminate()
@@ -75,7 +152,7 @@ final class GusLaunchUITests: XCTestCase {
             authorizer.tap()
             let field = app.textFields["Six-digit code"]
             XCTAssertTrue(field.waitForExistence(timeout: 10))
-            let authorize = app.buttons["Authorize Device"]
+            let authorize = app.buttons["Authorize device"]
             field.tap()
             field.typeText("12345")
             XCTAssertFalse(authorize.isEnabled)
@@ -96,7 +173,7 @@ final class GusLaunchUITests: XCTestCase {
             let photo = app.buttons["Profile.picture"]
             XCTAssertTrue(photo.waitForExistence(timeout: 10))
             photo.tap()
-            let remove = app.buttons["Remove Photo"].firstMatch
+            let remove = app.buttons["Remove photo"].firstMatch
             XCTAssertTrue(remove.waitForExistence(timeout: 5))
             remove.tap()
             XCTAssertTrue(app.buttons["Profile.save"].isEnabled)
@@ -117,7 +194,7 @@ final class GusLaunchUITests: XCTestCase {
             let app = try await openProfileFixture("profile-disabled")
             defer { app.terminate() }
             app.buttons["Cancel"].firstMatch.tap()
-            let logs = app.buttons["Client Logs"].firstMatch
+            let logs = app.buttons["Client logs"].firstMatch
             for _ in 0 ..< 12 where !logs.isHittable {
                 app.swipeUp()
             }
@@ -132,7 +209,7 @@ final class GusLaunchUITests: XCTestCase {
             let event = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ClientLogs.event.")).firstMatch
             XCTAssertTrue(event.waitForExistence(timeout: 5))
             event.tap()
-            XCTAssertTrue(app.navigationBars["Event Details"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["Event details"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["Recorded"].exists)
         }
 
@@ -174,7 +251,7 @@ final class GusLaunchUITests: XCTestCase {
             open.tap()
             XCTAssertTrue(close.waitForExistence(timeout: 10))
             try await updateNavigationFixture(base, action: "fail-profile", id: userID)
-            XCTAssertTrue(app.buttons["Try Again"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 15))
             XCTAssertFalse(app.buttons["Profile.save"].exists)
             close.tap()
             XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
@@ -214,8 +291,8 @@ final class GusLaunchUITests: XCTestCase {
             let retry = app.buttons["Retry"].firstMatch
             XCTAssertTrue(retry.isHittable)
             retry.tap()
-            app.buttons["Choose Replacement"].firstMatch.tap()
-            let replacement = app.navigationBars["Choose Replacement"]
+            app.buttons["Choose replacement"].firstMatch.tap()
+            let replacement = app.navigationBars["Choose replacement"]
             XCTAssertTrue(replacement.waitForExistence(timeout: 5))
             replacement.buttons["Cancel"].tap()
             XCTAssertTrue(status.waitForExistence(timeout: 5))
@@ -279,7 +356,7 @@ final class GusLaunchUITests: XCTestCase {
             let record = app.buttons["LiveTV.guide.record"]
             XCTAssertTrue(record.waitForExistence(timeout: 8), app.debugDescription)
             record.tap()
-            let confirm = app.alerts["Record Program?"]
+            let confirm = app.alerts["Record program?"]
             XCTAssertTrue(confirm.waitForExistence(timeout: 8), app.debugDescription)
             confirm.buttons["Record"].tap()
             XCTAssertTrue(app.staticTexts["Scheduled"].waitForExistence(timeout: 8), app.debugDescription)
@@ -344,13 +421,13 @@ final class GusLaunchUITests: XCTestCase {
             let record = app.buttons["LiveTV.guide.record"]
             XCTAssertTrue(record.waitForExistence(timeout: 8))
             record.tap()
-            let confirm = app.alerts["Record Program?"]
-            let retry = app.alerts["Retry Recording Request?"]
+            let confirm = app.alerts["Record program?"]
+            let retry = app.alerts["Retry recording request?"]
             if confirm.waitForExistence(timeout: 5) {
                 confirm.buttons["Record"].tap()
             } else {
                 XCTAssertTrue(retry.waitForExistence(timeout: 5))
-                retry.buttons["Send Again"].tap()
+                retry.buttons["Send again"].tap()
             }
             XCTAssertTrue(app.staticTexts["Recording request accepted. Check the schedule to confirm."].waitForExistence(timeout: 8))
             record.tap()
@@ -459,7 +536,7 @@ final class GusLaunchUITests: XCTestCase {
 
             let play = app.buttons["Detail.play"].firstMatch
             let close = app.buttons["VideoPlayer.close"]
-            let failure = app.staticTexts["Can't Play This"].firstMatch
+            let failure = app.staticTexts["Can't play this"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 20))
             try await updateNavigationFixture(base, action: "hold-playback", id: movieID)
             play.tap()
@@ -473,7 +550,7 @@ final class GusLaunchUITests: XCTestCase {
             try await updateNavigationFixture(base, action: "fail-playback", id: movieID)
             play.tap()
             XCTAssertTrue(failure.waitForExistence(timeout: 15))
-            XCTAssertTrue(app.buttons["Try Again"].isHittable)
+            XCTAssertTrue(app.buttons["Try again"].isHittable)
             XCTAssertTrue(close.isHittable)
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
@@ -546,7 +623,7 @@ final class GusLaunchUITests: XCTestCase {
             let app = try await launchNavigationFixture(route: "downloaded")
             defer { app.terminate(); XCUIDevice.shared.orientation = .portrait }
 
-            let field = app.searchFields.matching(NSPredicate(format: "placeholderValue == %@", "Search Downloads")).firstMatch
+            let field = app.searchFields.matching(NSPredicate(format: "placeholderValue == %@", "Search downloads")).firstMatch
             let filters = app.segmentedControls
             XCTAssertTrue(filters.buttons["All"].waitForExistence(timeout: 20))
             for title in ["Movies", "All", "Movies"] {
@@ -555,7 +632,7 @@ final class GusLaunchUITests: XCTestCase {
                 XCTAssertTrue(option.isSelected)
                 XCTAssertTrue(field.waitForExistence(timeout: 5))
                 XCTAssertTrue(field.isHittable, "The native Downloads search field must be reachable above the tab bar")
-                XCTAssertEqual(field.placeholderValue, "Search Downloads")
+                XCTAssertEqual(field.placeholderValue, "Search downloads")
                 let tabBar = app.tabBars.firstMatch
                 if tabBar.exists, tabBar.isHittable {
                     XCTAssertFalse(field.frame.intersects(tabBar.frame))
@@ -587,11 +664,11 @@ final class GusLaunchUITests: XCTestCase {
             let app = try await launchNavigationFixture(route: "downloaded")
             defer { app.terminate() }
 
-            let field = app.searchFields.matching(NSPredicate(format: "placeholderValue == %@", "Search Downloads")).firstMatch
+            let field = app.searchFields.matching(NSPredicate(format: "placeholderValue == %@", "Search downloads")).firstMatch
             let options = app.buttons["Downloads.options"].firstMatch
             XCTAssertTrue(options.waitForExistence(timeout: 20))
             options.tap()
-            app.buttons["Manage Downloads"].tap()
+            app.buttons["Manage downloads"].tap()
             XCTAssertTrue(field.waitForNonExistence(timeout: 5))
             app.typeKey("f", modifierFlags: .command)
             XCTAssertTrue(field.waitForExistence(timeout: 8))

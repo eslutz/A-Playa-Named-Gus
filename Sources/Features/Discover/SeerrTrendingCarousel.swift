@@ -92,12 +92,6 @@ struct SeerrTrendingCarousel: View {
         let deadline: ContinuousClock.Instant
     }
 
-    #if os(tvOS)
-        private let indicatorSpacing: CGFloat = 12
-    #else
-        private let indicatorSpacing: CGFloat = 0
-    #endif
-
     init(titles: [SeerrTitle], day: Date, store: SeerrStore, canSaveSelection: Bool = true) {
         self.titles = titles
         self.day = day
@@ -107,8 +101,7 @@ struct SeerrTrendingCarousel: View {
     }
 
     var body: some View {
-        let media = titles.filter { $0.mediaType == .movie || $0.mediaType == .tv }
-        let byID = Dictionary(media.map { ($0.seerrCatalogID, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = Dictionary(titles.map { ($0.seerrCatalogID, $0) }, uniquingKeysWith: { first, _ in first })
         let previous = try? JSONDecoder().decode(DailyTrendingSelection.self, from: savedSelection)
         let selection = DailyTrendingSelection(day: day, candidates: Array(byID.keys), previous: previous)
         let pages = selection.ids.compactMap { byID[$0] }
@@ -122,44 +115,26 @@ struct SeerrTrendingCarousel: View {
 
         Group {
             if !pages.isEmpty {
-                VStack(spacing: 4) {
-                    pager(pages: pages, current: pages[index])
-                        .accessibilityIdentifier("Seerr.carousel")
-
-                    if pages.count > 1 {
-                        HStack(spacing: indicatorSpacing) {
-                            ForEach(Array(pages.enumerated()), id: \.element.seerrCatalogID) { offset, title in
-                                Button {
-                                    showPage(title.seerrCatalogID)
-                                } label: {
-                                    pageDot(id: title.seerrCatalogID, selected: index == offset, showsProgress: allowsRotation, rotating: rotating)
-                                        .accessibilityHidden(true)
-                                        .frame(minWidth: 26, minHeight: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .focused($focusedControl, equals: "indicator." + title.seerrCatalogID)
-                                .accessibilityLabel(title.displayTitle)
-                                .accessibilityValue(Text("\(offset + 1) of \(pages.count)"))
-                                .accessibilityAddTraits(index == offset ? .isSelected : [])
-                                .accessibilityIdentifier("Seerr.carousel.page.\(offset + 1)")
-                            }
-                            if allowsRotation {
-                                Button { paused.toggle() } label: {
-                                    Image(systemName: paused ? "play.fill" : "pause.fill")
-                                        .frame(minWidth: 44, minHeight: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .focused($focusedControl, equals: "playback")
-                                .accessibilityLabel(paused ? "Play Slideshow" : "Pause Slideshow")
-                                .accessibilityIdentifier("Seerr.carousel.pause")
+                let navigationControls = controls(pages: pages, index: index, allowsRotation: allowsRotation, rotating: rotating)
+                let featuredPager = pager(pages: pages, current: pages[index])
+                    .accessibilityIdentifier("Seerr.carousel")
+                Group {
+                    #if os(visionOS)
+                        featuredPager.overlay(alignment: .bottom) {
+                            if pages.count > 1 {
+                                navigationControls
+                                    .background(.regularMaterial, in: Capsule())
+                                    .padding(.bottom, 12)
                             }
                         }
-                        .buttonStyle(.borderless)
-                        .tvFocusSection()
-                        #if os(iOS) || os(visionOS)
-                            .simultaneousGesture(SpatialTapGesture().onEnded { _ in focusedControl = nil })
-                        #endif
-                    }
+                    #else
+                        VStack(spacing: 4) {
+                            featuredPager
+                            if pages.count > 1 {
+                                navigationControls
+                            }
+                        }
+                    #endif
                 }
                 .onGeometryChange(for: Bool.self) { proxy in
                     guard let viewport = proxy.bounds(of: .scrollView(axis: .vertical)) else { return true }
@@ -188,7 +163,7 @@ struct SeerrTrendingCarousel: View {
         .onChange(of: selection.ids, initial: true) { _, ids in
             if selectedID.map(ids.contains) != true {
                 selectedID = ids.first
-                #if os(macOS)
+                #if os(macOS) || os(visionOS)
                     if let first = ids.first {
                         scrollPosition.scrollTo(id: first, anchor: .center)
                     }
@@ -197,29 +172,79 @@ struct SeerrTrendingCarousel: View {
         }
     }
 
-    @ViewBuilder private func pageDot(id: String, selected: Bool, showsProgress: Bool, rotating: Bool) -> some View {
-        if selected, showsProgress {
-            TimelineView(.animation(paused: !rotating)) { _ in
-                let progress = timing.pageID == id ? timing.progress(at: ContinuousClock.now) : 0
-                Circle().strokeBorder(.tint, lineWidth: 1.5)
-                    .overlay(alignment: .leading) {
-                        Rectangle()
-                            .fill(.tint)
-                            .frame(width: 10 * CGFloat(progress))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .environment(\.layoutDirection, .leftToRight)
-                            .clipShape(Circle())
-                    }
+    private func controls(pages: [SeerrTitle], index: Int, allowsRotation: Bool, rotating: Bool) -> some View {
+        #if os(visionOS)
+            let controlSpacing: CGFloat = 16
+        #else
+            let controlSpacing: CGFloat = 4
+        #endif
+        return HStack(spacing: controlSpacing) {
+            arrow(forward: false) { showPage(pages[(index + pages.count - 1) % pages.count].seerrCatalogID) }
+            HStack(spacing: 5) {
+                ForEach(Array(pages.enumerated()), id: \.element.seerrCatalogID) { offset, title in
+                    pageDot(id: title.seerrCatalogID, selected: index == offset, showsProgress: allowsRotation, rotating: rotating)
+                }
             }
-            .frame(width: 10, height: 10)
-        } else {
-            Image(systemName: selected ? "circle.fill" : "circle")
-                .font(.caption2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Trending")
+            .accessibilityValue(Text("Page \(index + 1) of \(pages.count)"))
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityIdentifier("Seerr.carousel.position")
+            arrow(forward: true) { showPage(pages[(index + 1) % pages.count].seerrCatalogID) }
+            if allowsRotation {
+                Button { paused.toggle() } label: {
+                    Image(systemName: paused ? "play.fill" : "pause.fill")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Circle())
+                }
+                .focused($focusedControl, equals: "playback")
+                .accessibilityLabel(paused ? "Play Slideshow" : "Pause Slideshow")
+                .accessibilityIdentifier("Seerr.carousel.pause")
+            }
         }
+        .buttonStyle(.borderless)
+        .tvFocusSection()
+        #if os(iOS) || os(visionOS)
+            .simultaneousGesture(SpatialTapGesture().onEnded { _ in focusedControl = nil })
+        #endif
+    }
+
+    private func arrow(forward: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: forward ? "chevron.forward" : "chevron.backward")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Circle())
+        }
+        .focused($focusedControl, equals: forward ? "next" : "previous")
+        .accessibilityLabel(forward ? "Next Page" : "Previous Page")
+        .accessibilityIdentifier(forward ? "Seerr.carousel.next" : "Seerr.carousel.previous")
+    }
+
+    private func pageDot(id: String, selected: Bool, showsProgress: Bool, rotating: Bool) -> some View {
+        let diameter: CGFloat = 12
+        return Circle()
+            .fill(.secondary.opacity(0.35))
+            .overlay {
+                if selected {
+                    if showsProgress {
+                        TimelineView(.animation(paused: !rotating)) { _ in
+                            let progress = timing.pageID == id ? timing.progress(at: ContinuousClock.now) : 0
+                            Rectangle()
+                                .fill(.primary)
+                                .scaleEffect(x: progress, anchor: .leading)
+                                .clipShape(Circle())
+                        }
+                        Circle().strokeBorder(.primary, lineWidth: 1)
+                    } else {
+                        Circle().fill(.primary)
+                    }
+                }
+            }
+            .frame(width: diameter, height: diameter)
     }
 
     @ViewBuilder private func pager(pages: [SeerrTitle], current: SeerrTitle) -> some View {
-        #if !os(macOS)
+        #if os(iOS) || os(tvOS)
             // TabView needs an intrinsic height when embedded in a vertical feed. Size it
             // against the current card, including the stacked caption at large text sizes.
             SeerrFeaturedCard(title: current, measuring: true)
@@ -228,13 +253,13 @@ struct SeerrTrendingCarousel: View {
                 .overlay {
                     TabView(selection: Binding(get: { selectedID ?? current.seerrCatalogID }, set: { selectedID = $0 })) {
                         ForEach(pages, id: \.seerrCatalogID) { title in
-                            cardLink(title)
+                            cardLink(title, showsControls: pages.count > 1)
+                                .accessibilityHidden(title.seerrCatalogID != current.seerrCatalogID)
                                 .tag(title.seerrCatalogID)
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
-                    .lookToScroll(.horizontal)
-                    #if os(iOS) || os(visionOS)
+                    #if os(iOS)
                         .simultaneousGesture(DragGesture().updating($dragging) { _, state, _ in state = true })
                     #endif
                 }
@@ -243,7 +268,7 @@ struct SeerrTrendingCarousel: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(pages, id: \.seerrCatalogID) { title in
-                        cardLink(title)
+                        cardLink(title, showsControls: pages.count > 1)
                             .accessibilityHidden(title.seerrCatalogID != current.seerrCatalogID)
                             .containerRelativeFrame(.horizontal)
                             .id(title.seerrCatalogID)
@@ -251,6 +276,7 @@ struct SeerrTrendingCarousel: View {
                 }
                 .scrollTargetLayout()
             }
+            .lookToScroll(.horizontal)
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(.paging)
             .scrollPosition($scrollPosition, anchor: .center)
@@ -263,9 +289,9 @@ struct SeerrTrendingCarousel: View {
         #endif
     }
 
-    private func cardLink(_ title: SeerrTitle) -> some View {
+    private func cardLink(_ title: SeerrTitle, showsControls: Bool) -> some View {
         NavigationLink(value: store.navigationRoute(.title(title.mediaType ?? .unknown, title.id))) {
-            SeerrFeaturedCard(title: title).contentShape(Rectangle())
+            SeerrFeaturedCard(title: title, showsControls: showsControls).contentShape(Rectangle())
         }
         .posterNavigationStyle()
         .focused($focusedControl, equals: title.seerrCatalogID)
@@ -276,7 +302,7 @@ struct SeerrTrendingCarousel: View {
 
     private func showPage(_ id: String) {
         guard selectedID != id else { return }
-        #if os(macOS)
+        #if os(macOS) || os(visionOS)
             withAnimation(reduceMotion ? nil : .snappy) {
                 scrollPosition.scrollTo(id: id, anchor: .center)
             }
@@ -300,8 +326,12 @@ struct SeerrTrendingCarousel: View {
 
 private struct SeerrFeaturedCard: View {
     let title: SeerrTitle
+    var showsControls = false
     var measuring = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if os(visionOS)
+        @Environment(\.detailArtworkViewportHeight) private var viewportHeight
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -311,6 +341,31 @@ private struct SeerrFeaturedCard: View {
                 Spacer(minLength: 0)
             }
             .padding(32)
+        #elseif os(visionOS)
+            // Leave the lower band for the native controls over the artwork. A long
+            // accessibility caption can expand the card instead of covering the controls.
+            caption
+                .foregroundStyle(.white)
+                .padding(.horizontal, DetailPageMetrics.horizontalInset)
+                .padding(.top, 44)
+                .padding(.bottom, showsControls ? 80 : 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: min(520, max(240, (viewportHeight ?? 620) * 0.65)), alignment: .bottomLeading)
+                .background {
+                    GeometryReader { geometry in
+                        AsyncPoster(
+                            url: SeerrArtwork.url(path: title.backdropPath, width: "w1280"),
+                            placeholderSymbol: "film",
+                            fallbackURLs: [SeerrArtwork.url(path: title.posterPath, width: "w780")].compactMap { $0 }
+                        )
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                    }
+                    .overlay {
+                        LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                    }
+                    .accessibilityHidden(true)
+                }
         #else
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 12) {

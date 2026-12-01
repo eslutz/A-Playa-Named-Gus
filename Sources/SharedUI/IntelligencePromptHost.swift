@@ -94,10 +94,52 @@ private struct IntelligencePromptView: View {
     var body: some View {
         #if os(iOS)
             IntelligencePhonePrompt(kind: prompt == .forYou ? .forYou : .cloud, respond: respond)
+        #elseif os(visionOS)
+            if prompt == .forYou {
+                visionInvitation
+            } else {
+                platformSheet
+            }
         #else
             platformSheet
         #endif
     }
+
+    #if os(visionOS)
+        @Environment(\.dynamicTypeSize) private var typeSize
+
+        private var visionInvitation: some View {
+            VStack(spacing: 24) {
+                VStack(spacing: 12) {
+                    Image(systemName: "sparkles")
+                        .font(.largeTitle).accessibilityHidden(true)
+                    Text("Enable For You?")
+                        .font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Get recommendations based on your Jellyfin favorites and playback history.")
+                        .accessibilityIdentifier("Intelligence.prompt.message")
+                    Text("Gus Settings → Library Intelligence → Show For You.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("Intelligence.prompt.settingsPath")
+                }
+                .multilineTextAlignment(.center)
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 16))
+                    : AnyLayout(HStackLayout(spacing: 16))
+                layout {
+                    Button("Not Now", role: .cancel) { respond(false) }
+                        .accessibilityIdentifier("Intelligence.prompt.decline")
+                    Button("Enable For You") { respond(true) }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("Intelligence.prompt.allow")
+                }
+                .controlSize(.large)
+            }
+            .padding(32)
+            .frame(idealWidth: 480, maxWidth: 520)
+            .scrollWhenNeeded()
+            .presentationSizing(.fitted)
+        }
+    #endif
 
     #if !os(iOS)
         private var platformSheet: some View {
@@ -153,7 +195,7 @@ private struct IntelligencePromptView: View {
                 switch self {
                 case .forYou: "Gus Settings → Library Intelligence → Show For You."
                 case .cloud: "Gus Settings → Library Intelligence → Allow Private Cloud Compute."
-                case .forYouSync: "Gus Settings → iCloud Sync → Sync For You to Apple TV."
+                case .forYouSync: "Gus Settings → iCloud sync → Sync For You to Apple TV."
                 }
             }
 

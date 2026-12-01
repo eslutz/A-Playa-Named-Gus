@@ -76,6 +76,7 @@ struct SeerrRequestsView: View {
                 .allowsHitTesting(false)
             }
         }
+        .lookToScroll(.vertical)
         .navigationTitle(managing ? "Manage Requests" : "My Requests")
         .task(id: "\(store.revision):\(filter.rawValue):\(refreshID)") { await load(reset: true) }
         .refreshable { await load(reset: true) }
@@ -326,6 +327,7 @@ private struct SeerrRequestDetailView: View {
                 ContentUnavailableView("Request Unavailable", systemImage: "tray")
             }
         }
+        .lookToScroll(.vertical)
         .navigationTitle(displayTitle)
         .task(id: accessRevision) { await load() }
         .refreshable { await load() }

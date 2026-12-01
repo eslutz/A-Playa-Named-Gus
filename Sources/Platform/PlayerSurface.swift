@@ -417,34 +417,99 @@ import SwiftUI
     }
 
 #elseif os(visionOS)
-    /// visionOS-native `AVPlayerViewController` surface. AVKit owns the playback chrome,
-    /// including expanded and immersive experience controls where the OS supports them.
+    /// The exclusive playing surface of the session's full-screen cover.
     struct VisionPlayerSurface: UIViewControllerRepresentable {
         let player: AVPlayer
-        let controlsEnabled: Bool
+        let store: PlaybackStore
+        let playlists: SavedMediaStore?
+        let close: () -> Void
 
-        func makeUIViewController(context _: Context) -> AVPlayerViewController {
+        func makeCoordinator() -> Coordinator {
+            Coordinator(close: close)
+        }
+
+        func makeUIViewController(context: Context) -> AVPlayerViewController {
             let controller = AVPlayerViewController()
             controller.player = player
-            controller.showsPlaybackControls = controlsEnabled
-            controller.view.isUserInteractionEnabled = controlsEnabled
+            controller.delegate = context.coordinator
             controller.allowsPictureInPicturePlayback = false
             controller.canStartPictureInPictureAutomaticallyFromInline = false
             controller.updatesNowPlayingInfoCenter = false
             controller.appliesPreferredDisplayCriteriaAutomatically = true
-
             controller.experienceController.allowedExperiences = .recommended(including: [.expanded, .immersive])
             controller.experienceController.configuration.expanded.automaticTransitionToImmersive = .default
-
             return controller
         }
 
-        func updateUIViewController(_ controller: AVPlayerViewController, context _: Context) {
-            controller.showsPlaybackControls = controlsEnabled
-            controller.view.isUserInteractionEnabled = controlsEnabled
+        func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
             if controller.player !== player {
                 controller.player = player
             }
+            context.coordinator.close = close
+            let hasDetails = store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
+                store.stereoFallbackNotice != nil || store.trackSelectionNotice != nil || playlists?.errorMessage != nil
+            if hasDetails, controller.customInfoViewControllers.isEmpty {
+                let info = UIHostingController(rootView: VisionPlaybackDetails(store: store, playlists: playlists))
+                info.title = String(localized: "Playback Details")
+                info.preferredContentSize = CGSize(width: 440, height: 220)
+                controller.customInfoViewControllers = [info]
+            } else if !hasDetails, !controller.customInfoViewControllers.isEmpty {
+                controller.customInfoViewControllers = []
+            }
+        }
+
+        static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
+            coordinator.close = nil
+            controller.delegate = nil
+            controller.player = nil
+        }
+
+        @MainActor final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
+            var close: (() -> Void)?
+
+            init(close: @escaping () -> Void) {
+                self.close = close
+            }
+
+            func playerViewController(_ playerViewController: AVPlayerViewController, willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
+                coordinator.animate(alongsideTransition: nil) { [weak self] transition in
+                    if !transition.isCancelled {
+                        self?.close?()
+                    }
+                }
+            }
+        }
+    }
+
+    private struct VisionPlaybackDetails: View {
+        let store: PlaybackStore
+        let playlists: SavedMediaStore?
+        @State private var pendingSource: PlaybackStore.SourceOption?
+
+        var body: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if store.isSpatialPlaybackActive {
+                        Label("Spatial", systemImage: "view.3d")
+                    }
+                    if let notice = store.stereoFallbackNotice {
+                        Label(notice, systemImage: "info.circle")
+                    }
+                    if let notice = store.trackSelectionNotice {
+                        Text(notice)
+                        Button("OK") { store.trackSelectionNotice = nil }
+                    }
+                    if let playlists {
+                        SavedPlaylistErrorBanner().environment(playlists)
+                    }
+                    if store.hasSupplementalPlaybackOptions {
+                        PlaybackOptionsMenu(store: store, pendingSource: $pendingSource)
+                    }
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .playbackSourceConfirmation($pendingSource, store: store)
         }
     }
 

@@ -66,8 +66,8 @@ final class WatchBrowseUITests: XCTestCase {
         }
         XCTAssertTrue(searchLink.waitForExistence(timeout: 8))
         searchLink.tap()
-        XCTAssertTrue(app.navigationBars["Search Library"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.buttons["Natural Language"].exists)
+        XCTAssertTrue(app.navigationBars["Search library"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Natural language"].exists)
     }
 
     func testWatchForYouInvitationPersistsNotNow() throws {

@@ -19,7 +19,7 @@
             decline.tap()
             XCTAssertTrue(decline.waitForNonExistence(timeout: 5))
 
-            let heading = app.staticTexts["Recently Added Movies"].firstMatch
+            let heading = app.staticTexts["Recently added movies"].firstMatch
             XCTAssertTrue(heading.waitForExistence(timeout: 30))
             let window = app.frame
             for _ in 0 ..< 8 where heading.frame.minY > window.midY {
@@ -169,7 +169,7 @@
             episodeCard.press(forDuration: 1)
             let menuHierarchy = XCTAttachment(string: app.debugDescription)
             menuHierarchy.name = "next-up-context-menu-hierarchy"; menuHierarchy.lifetime = .keepAlways; add(menuHierarchy)
-            for label in ["Remove from Next Up", "Mark Watched", "Mark Unwatched", "Add to Playlist", "Add to Collection"] {
+            for label in ["Remove from Next Up", "Mark watched", "Mark unwatched", "Add to playlist", "Add to collection"] {
                 XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 5), label)
             }
             app.buttons["Remove from Next Up"].tap()
@@ -185,7 +185,7 @@
             XCTAssertTrue(movieCard.waitForExistence(timeout: 30))
             XCTAssertFalse(episodeCard.exists)
             movieCard.press(forDuration: 1)
-            app.buttons["Mark Watched"].tap()
+            app.buttons["Mark watched"].tap()
             let marked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !movieProgress.exists }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [marked], timeout: 15), .completed)
             let watched = try await demoRequest("/Items/" + movieID + "?userId=" + userID, token: token)
@@ -196,7 +196,7 @@
             app.launchArguments = arguments + ["--gus-route", "item/" + movieID]
             app.launch()
             XCTAssertTrue(app.buttons["Detail.actions"].waitForExistence(timeout: 30))
-            app.buttons["Detail.actions"].tap(); app.buttons["Mark as Unwatched"].tap()
+            app.buttons["Detail.actions"].tap(); app.buttons["Mark as unwatched"].tap()
             let add = app.buttons["Add to Next Up"]
             XCTAssertTrue(add.waitForExistence(timeout: 10))
             // Wait for the acknowledged mutation before reading Jellyfin's state.
@@ -289,7 +289,7 @@
             let created = try await nativeList(named: name, kind: "Playlist")
             XCTAssertNotNil(created)
             app.staticTexts[name].tap()
-            XCTAssertTrue(app.buttons["Add Items"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Add items"].waitForExistence(timeout: 5))
             app.buttons["Playlist.more"].tap()
             app.buttons["Edit"].tap()
             let renameField = app.textFields["Name"].firstMatch
@@ -297,8 +297,8 @@
             // Native select-all replacement is more reliable than a string of
             // backspaces across hardware/software keyboard configurations.
             renameField.press(forDuration: 1)
-            if app.buttons["Select All"].exists {
-                app.buttons["Select All"].tap()
+            if app.buttons["Select all"].exists {
+                app.buttons["Select all"].tap()
             } else {
                 renameField.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
                 renameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: name.count))
@@ -347,7 +347,7 @@
             let row = revealPlaylistRow(named: name, in: app)
             XCTAssertTrue(row.exists); row.tap()
             for (query, title) in [("Sneeze", "Edison Kinetoscopic Record of a Sneeze (1894)"), ("May Irwin", "May Irwin Kiss (1896)")] {
-                app.buttons["Add Items"].tap()
+                app.buttons["Add items"].tap()
                 let search = app.searchFields.firstMatch
                 XCTAssertTrue(search.waitForExistence(timeout: 10))
                 search.tap(); search.typeText(query)
@@ -362,7 +362,7 @@
             let entries = try await nativeEntries(listID: nativeID, playlist: true)
             XCTAssertEqual(entries.compactMap { $0["Name"] as? String }, ["Edison Kinetoscopic Record of a Sneeze (1894)", "May Irwin Kiss (1896)"])
             app.buttons["Playlist.playbackOptions"].tap()
-            let setup = app.navigationBars["Playback Options"]
+            let setup = app.navigationBars["Playback options"]
             XCTAssertTrue(setup.waitForExistence(timeout: 10))
             let play = app.buttons["VideoPlayback.setup.play"].firstMatch
             let trackMenu = app.buttons["VideoPlayback.setup"].firstMatch
@@ -374,7 +374,7 @@
             play.tap()
             let done = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.buttons["Playlist.play"].isHittable && app.staticTexts["Item 1 of 2"].exists }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 180), .completed)
-            XCTAssertFalse(app.staticTexts["Playlist Finished"].exists)
+            XCTAssertFalse(app.staticTexts["Playlist finished"].exists)
             XCTAssertEqual(app.buttons["Playlist.play"].label, "Play")
             let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             after.name = "design-ordered-playlist-natural-completion"; after.lifetime = .keepAlways; add(after)
@@ -402,14 +402,14 @@
             XCTAssertTrue(movies.waitForExistence(timeout: 20)); movies.tap()
             let collections = app.buttons["Library.collections"].firstMatch
             XCTAssertTrue(collections.waitForExistence(timeout: 10)); collections.tap()
-            XCTAssertTrue(app.buttons["New Collection"].waitForExistence(timeout: 10))
-            app.buttons["New Collection"].tap()
+            XCTAssertTrue(app.buttons["New collection"].waitForExistence(timeout: 10))
+            app.buttons["New collection"].tap()
             let field = app.textFields["Name"].firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap(); field.typeText(name); app.buttons["Save"].tap()
             let row = app.staticTexts[name].firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 10)); row.tap()
-            app.navigationBars.buttons["More"].firstMatch.tap(); app.buttons["Add Titles"].tap()
+            app.navigationBars.buttons["More"].firstMatch.tap(); app.buttons["Add titles"].tap()
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 10))
             search.tap(); search.typeText("Sneeze")
@@ -447,14 +447,14 @@
             capture.name = "native-collection-membership"; capture.lifetime = .keepAlways; add(capture)
             app.staticTexts[title].press(forDuration: 1)
             app.buttons["Remove from " + name].firstMatch.tap()
-            XCTAssertTrue(app.staticTexts["No Titles"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["No titles"].waitForExistence(timeout: 10))
             let after = try await nativeEntries(listID: id, playlist: false)
             XCTAssertTrue(after.isEmpty)
-            app.navigationBars.buttons["More"].firstMatch.tap(); app.buttons["Delete Collection"].tap()
-            app.buttons["Delete Collection"].firstMatch.tap()
+            app.navigationBars.buttons["More"].firstMatch.tap(); app.buttons["Delete collection"].tap()
+            app.buttons["Delete collection"].firstMatch.tap()
             let returnedToMovie = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 let play = app.buttons["Detail.play"]
-                return play.exists && play.isHittable && app.staticTexts[title].firstMatch.exists && !app.buttons["Delete Collection"].exists && !app.staticTexts[name].exists
+                return play.exists && play.isHittable && app.staticTexts[title].firstMatch.exists && !app.buttons["Delete collection"].exists && !app.staticTexts[name].exists
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [returnedToMovie], timeout: 10), .completed)
             let deleted = try await nativeList(named: name, kind: "BoxSet")
@@ -531,7 +531,7 @@
             let staged = try await nativeEntries(listID: id, playlist: true)
             XCTAssertEqual(staged.count, 1)
             app.buttons["Cancel"].firstMatch.tap()
-            app.buttons["Discard Changes"].firstMatch.tap()
+            app.buttons["Discard changes"].firstMatch.tap()
             XCTAssertTrue(save.waitForNonExistence(timeout: 5))
             let afterCancel = try await nativeEntries(listID: id, playlist: true)
             XCTAssertEqual(afterCancel.count, 1)
@@ -543,12 +543,12 @@
             XCTAssertTrue(save.waitForNonExistence(timeout: 15))
             let remaining = try await nativeEntries(listID: id, playlist: true)
             XCTAssertTrue(remaining.isEmpty)
-            app.buttons["Playlist.more"].tap(); app.buttons["Delete Playlist"].tap()
-            XCTAssertTrue(app.alerts["Delete Playlist?"].waitForExistence(timeout: 5))
+            app.buttons["Playlist.more"].tap(); app.buttons["Delete playlist"].tap()
+            XCTAssertTrue(app.alerts["Delete playlist?"].waitForExistence(timeout: 5))
             app.alerts.buttons["Cancel"].tap()
             let retained = try await nativeList(named: name, kind: "Playlist")
             XCTAssertNotNil(retained)
-            app.buttons["Playlist.more"].tap(); app.buttons["Delete Playlist"].tap()
+            app.buttons["Playlist.more"].tap(); app.buttons["Delete playlist"].tap()
             app.alerts.buttons["Delete"].tap()
             XCTAssertTrue(app.buttons["Playlist.more"].waitForNonExistence(timeout: 10))
             let deleted = try await nativeList(named: name, kind: "Playlist")
@@ -571,8 +571,8 @@
 
             let qualityPicker = app.descendants(matching: .any).matching(identifier: "Settings.streamingQuality").firstMatch
             for (label, explanation) in [
-                ("About Streaming Quality", "Maximum lets compatible files play at original quality."),
-                ("About Remembering Episode Tracks", "Gus remembers the audio and subtitle choices"),
+                ("About streaming quality", "Maximum lets compatible files play at original quality."),
+                ("About remembering episode tracks", "Gus remembers the audio and subtitle choices"),
             ] {
                 let help = app.buttons[label]
                 for _ in 0 ..< 5 where !help.isHittable {
@@ -582,7 +582,7 @@
                 let message = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", explanation)).firstMatch
                 XCTAssertFalse(message.exists)
                 let toggle = app.switches["Settings.rememberEpisodeTracks"]
-                let control = label == "About Streaming Quality" ? qualityPicker : toggle
+                let control = label == "About streaming quality" ? qualityPicker : toggle
                 XCTAssertTrue(control.isHittable)
                 let originalSetting = try XCTUnwrap(control.value as? String)
                 XCTAssertLessThanOrEqual(help.frame.maxX, control.frame.minX + 1)
@@ -640,16 +640,16 @@
             XCTAssertTrue(next.exists); XCTAssertTrue(restart.exists)
             XCTAssertLessThan(next.frame.minX, restart.frame.minX)
             XCTAssertGreaterThanOrEqual(restart.frame.height, 44)
-            XCTAssertFalse(app.buttons["Mark as Watched"].exists)
+            XCTAssertFalse(app.buttons["Mark as watched"].exists)
             app.buttons["Detail.actions"].tap()
-            for label in ["Add to Playlist", "Add to Collection", "Mark as Watched"] {
+            for label in ["Add to playlist", "Add to collection", "Mark as watched"] {
                 XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 5), label)
             }
             let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             capture.name = "item-detail-management-menu"; capture.lifetime = .keepAlways; add(capture)
             // Another client marks it watched after this menu captured its action.
             _ = try await demoRequest("/UserItems/" + movieID + "/UserData?userId=" + userID, token: token, body: ["Played": true, "PlaybackPositionTicks": ticks])
-            app.buttons["Mark as Watched"].tap()
+            app.buttons["Mark as watched"].tap()
             XCTAssertTrue(app.buttons["Detail.play"].waitForExistence(timeout: 10))
             let play = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Play"), object: app.buttons["Detail.play"])
             XCTAssertEqual(XCTWaiter.wait(for: [play], timeout: 10), .completed)

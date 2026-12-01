@@ -28,6 +28,17 @@ struct LiveTVGuideWindow: Equatable {
     func overlaps(_ program: LiveTVGuideProgram) -> Bool {
         program.end > start && program.start < end
     }
+
+    /// The pinned channel column covers the leading portion of the scroll viewport.
+    func visibleTimeRange(offset: CGFloat, viewportWidth: CGFloat, channelWidth: CGFloat, halfHourWidth: CGFloat) -> Range<Date>? {
+        guard viewportWidth > channelWidth, halfHourWidth > 0 else { return nil }
+        let secondsPerPoint = 1800 / halfHourWidth
+        let duration = min(end.timeIntervalSince(start), (viewportWidth - channelWidth) * secondsPerPoint)
+        guard duration > 0 else { return nil }
+        let startOffset = min(max(0, offset * secondsPerPoint), end.timeIntervalSince(start) - duration)
+        let lower = start.addingTimeInterval(startOffset)
+        return lower ..< min(end, lower.addingTimeInterval(duration))
+    }
 }
 
 @MainActor

@@ -52,6 +52,7 @@ struct SeerrIssuesView: View {
                 ContentUnavailableView("Issues Unavailable", systemImage: "exclamationmark.bubble", description: Text("Your Seerr account does not have permission to view issues."))
             }
         }
+        .lookToScroll(.vertical)
         .navigationTitle("My Issues")
         .toolbar {
             if store.user?.canViewIssues == true {
@@ -156,6 +157,7 @@ struct SeerrReportIssueView: View {
             .accessibilityValue(actionOutcome?.accessibilityValue ?? "")
             .modifier(SeerrSupportOperationLifetime(operation: $operation))
             .onChange(of: contentPolicy.revision) { _, _ in confirmingRetry = false }
+            .lookToScroll(.vertical)
             .navigationTitle("Report an Issue")
             .toolbar { ToolbarItem { Button("Cancel") { dismiss() }.disabled(submitting) } }
             .confirmationDialog("Allow another report for \(title.displayTitle)?", isPresented: $confirmingRetry, titleVisibility: .visible) {
@@ -268,6 +270,7 @@ private struct SeerrIssueDetailView: View {
         .accessibilityValue(actionOutcome?.accessibilityValue ?? "")
         .modifier(SeerrSupportOperationLifetime(operation: $operation))
         .onChange(of: restrictionID) { _, _ in confirmingStatus = false; confirmingCommentRetry = false }
+        .lookToScroll(.vertical)
         .navigationTitle("Issue #\(issueID)")
         .toolbar { SeerrRefreshToolbar(loading: loading) { Task { await load() } } }
         .task(id: "\(store.revision):\(restrictionID)") { await load() }
@@ -411,6 +414,7 @@ struct SeerrBlocklistView: View {
             }
         }
         .accessibilityValue(actionOutcome?.accessibilityValue ?? "")
+        .lookToScroll(.vertical)
         .navigationTitle("Blocklist")
         .toolbar {
             if store.user?.canViewBlocklist == true {
@@ -513,9 +517,10 @@ struct SeerrBlocklistAction: View {
     @Environment(SeerrStore.self) private var store
     let title: SeerrTitle
     @StoredContentPolicy private var contentPolicy
+    let confirmedRequest: Int
+    @Binding var disabled: Bool
     var onChanged: () -> Void = {}
     @State private var actionOutcome: ActionOutcome?
-    @State private var confirming = false
     @State private var loading = false
     @State private var completed = false
     @State private var message: String?
@@ -529,13 +534,14 @@ struct SeerrBlocklistAction: View {
             VStack(alignment: .leading) {
                 if completed {
                     Text("Added to Blocklist").foregroundStyle(.secondary)
-                } else {
-                    Button("Add to Blocklist", role: .destructive) { confirming = true }.disabled(loading || requiresRefresh)
+                } else if loading {
+                    ProgressView()
                 }
                 if let message {
                     Text(message).foregroundStyle(.secondary)
                 }
             }
+            .onChange(of: loading || requiresRefresh || completed, initial: true) { _, value in disabled = value }
             .toolbar {
                 if requiresRefresh {
                     SeerrRefreshToolbar(loading: loading) {
@@ -548,11 +554,10 @@ struct SeerrBlocklistAction: View {
                     }
                 }
             }
-            .confirmationDialog("Block \(title.displayTitle)?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Block \(title.displayTitle)", role: .destructive) { operation = Task { await add() } }
-            } message: { Text("This prevents Seerr requests for this title for all users.") }
+            .onChange(of: confirmedRequest) { _, _ in
+                operation = Task { await add() }
+            }
             .modifier(SeerrSupportOperationLifetime(operation: $operation))
-            .onChange(of: contentPolicy.revision) { _, _ in confirming = false }
         }
     }
 
@@ -569,7 +574,7 @@ struct SeerrBlocklistAction: View {
         defer { loading = false }
         do {
             try await store.refreshUser()
-            guard expected == store.revision, !Task.isCancelled else { return }
+            guard expected == store.revision, !Task.isCancelled, store.user?.canManageBlocklist == true, store.admits(title) else { return }
             try await store.requireClient().addToBlocklist(title: title)
             guard expected == store.revision, !Task.isCancelled else { return }
             actionOutcome = .accepted
@@ -606,8 +611,10 @@ struct SeerrBlocklistAction: View {
                 requiresRefresh = false
                 message = nil
             }
-            store.recordBlock(mediaType: type, id: title.id, blocked: completed)
-            onChanged()
+            if completed {
+                store.recordBlock(mediaType: type, id: title.id, blocked: true)
+                onChanged()
+            }
         } catch {
             guard expected == store.revision, !Task.isCancelled else { return }
             if actionOutcome == .accepted || actionOutcome == .uncertain {
@@ -691,6 +698,7 @@ struct SeerrPreferencesView: View {
         .seerrFormStyle()
         .accessibilityValue(actionOutcome?.accessibilityValue ?? "")
         .modifier(SeerrSupportOperationLifetime(operation: $operation))
+        .lookToScroll(.vertical)
         .navigationTitle("Seerr Preferences")
         .toolbar {
             SeerrRefreshToolbar(loading: loading) {

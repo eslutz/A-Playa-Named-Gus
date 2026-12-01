@@ -4,7 +4,7 @@
 
     extension XCUIApplication {
         var sidebarToggle: XCUIElement {
-            buttons.matching(NSPredicate(format: "label IN %@", ["Show Sidebar", "Hide Sidebar", "Toggle Sidebar"])).firstMatch
+            buttons.matching(NSPredicate(format: "label IN %@", ["Show sidebar", "Hide sidebar", "Toggle Sidebar"])).firstMatch
         }
 
         func openMoreIndex() -> Bool {
@@ -287,7 +287,7 @@
                 if route == "home", UIDevice.current.userInterfaceIdiom == .pad {
                     capture("more")
                 }
-                if route == "home", let show = button("Show All", app) {
+                if route == "home", let show = button("NextUp.showAll", app) {
                     show.tap()
                     capture("next-up")
                 }
@@ -312,13 +312,13 @@
                 app.swipeUp()
             }
             XCTAssertTrue(theme.waitForExistence(timeout: 10))
-            theme.tap(); app.buttons["Apple Default"].firstMatch.tap()
+            theme.tap(); app.buttons["Apple default"].firstMatch.tap()
             capture("theme-apple")
             app.terminate(); app.launch()
             for _ in 0 ..< 8 where !theme.isHittable {
                 app.swipeUp()
             }
-            XCTAssertTrue(theme.label.contains("Apple Default"))
+            XCTAssertTrue(theme.label.contains("Apple default"))
             theme.tap(); app.buttons["Custom"].firstMatch.tap()
             capture("theme-custom")
             let picker = app.buttons["Settings.accentColor"]
@@ -348,7 +348,7 @@
             capture("theme-gus")
             let home = launch("home")
             XCTAssertTrue(waitForRoot(home))
-            if let show = button("Show All", home) {
+            if let show = button("NextUp.showAll", home) {
                 show.tap()
                 let layout = home.buttons["NextUp.displayMode"]
                 XCTAssertTrue(layout.waitForExistence(timeout: 10))
@@ -396,8 +396,8 @@
             let populated = NSPredicate(format: "value == %@ AND enabled == true", testName)
             await fulfillment(of: [XCTNSPredicateExpectation(predicate: populated, object: username)], timeout: 15)
             XCTAssertTrue(app.buttons["Profile.picture"].exists)
-            XCTAssertTrue(app.secureTextFields["New Password"].exists)
-            XCTAssertTrue(app.secureTextFields["Confirm New Password"].exists)
+            XCTAssertTrue(app.secureTextFields["New password"].exists)
+            XCTAssertTrue(app.secureTextFields["Confirm new password"].exists)
             XCTAssertFalse(save.exists && save.isEnabled)
             capture("profile")
             username.tap(); username.typeText(" discard")
@@ -409,7 +409,7 @@
             await fulfillment(of: [XCTNSPredicateExpectation(predicate: populated, object: username)], timeout: 15)
             username.tap(); username.typeText(" updated")
             username.typeText("\n")
-            let current = app.secureTextFields["Current Password"]
+            let current = app.secureTextFields["Current password"]
             for _ in 0 ..< 6 where !current.isHittable {
                 app.swipeUp()
             }
@@ -464,7 +464,7 @@
                 if type == "Movie", let actions = button("Detail.actions", app) {
                     actions.tap()
                     capture("movie-actions")
-                    if let add = button("Add to Playlist", app) {
+                    if let add = button("Add to playlist", app) {
                         add.tap()
                         capture("add-to-playlist")
                     }
@@ -485,7 +485,7 @@
             let clear = app.buttons["Search.clearRecent"].firstMatch
             func clearAll() {
                 clear.tap()
-                let confirm = app.alerts.buttons["Clear Search History"].firstMatch
+                let confirm = app.alerts.buttons["Clear search history"].firstMatch
                 XCTAssertTrue(confirm.waitForExistence(timeout: 5))
                 confirm.tap()
             }
@@ -531,7 +531,7 @@
 
             XCTAssertTrue(typed.waitForExistence(timeout: 8))
             typed.press(forDuration: 1.2)
-            let remove = app.buttons["Remove from History"].firstMatch
+            let remove = app.buttons["Remove from history"].firstMatch
             XCTAssertTrue(remove.waitForExistence(timeout: 5))
             remove.tap()
             XCTAssertTrue(typed.waitForNonExistence(timeout: 5))
@@ -878,7 +878,7 @@
             field.tap()
             field.typeText("zzzz-no-match-98765")
             dismissKeyboard(app)
-            XCTAssertTrue(app.staticTexts["No Results"].waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["No results"].waitForExistence(timeout: 20))
             capture("search-empty")
 
             let settings = launch("settings")
@@ -907,7 +907,7 @@
                 capture("audio-player")
                 let queue = app.buttons["Queue"].firstMatch
                 if queue.waitForExistence(timeout: 5) {
-                    let previous = app.buttons["Previous Track"].firstMatch
+                    let previous = app.buttons["Previous track"].firstMatch
                     if UIDevice.current.userInterfaceIdiom != .pad {
                         XCTAssertEqual(queue.frame.midY, previous.frame.midY, accuracy: 2)
                         XCTAssertGreaterThan(queue.frame.midY, app.frame.height * 0.65)
@@ -946,7 +946,7 @@
                 }
             }
             let app = launch("home")
-            let showAll = app.buttons["Show All"].firstMatch
+            let showAll = app.buttons["NextUp.showAll"].firstMatch
             XCTAssertTrue(showAll.waitForExistence(timeout: 30)); showAll.tap()
             let layout = app.buttons["NextUp.displayMode"]
             XCTAssertTrue(layout.waitForExistence(timeout: 10))
@@ -976,7 +976,7 @@
                 }
             }
             let app = launch("home")
-            let showAll = app.buttons["Show All"].firstMatch
+            let showAll = app.buttons["NextUp.showAll"].firstMatch
             XCTAssertTrue(showAll.waitForExistence(timeout: 30)); showAll.tap()
             let layout = app.buttons["NextUp.displayMode"]
             XCTAssertTrue(layout.waitForExistence(timeout: 10))
@@ -1010,7 +1010,7 @@
             let options = app.buttons["Downloads.options"].firstMatch
             XCTAssertTrue(options.waitForExistence(timeout: 10))
             options.tap()
-            let manage = app.buttons["Manage Downloads"].firstMatch
+            let manage = app.buttons["Manage downloads"].firstMatch
             XCTAssertTrue(manage.waitForExistence(timeout: 5))
             manage.tap()
         }
@@ -1018,7 +1018,7 @@
         func testSettingsMenusAndDownloads() {
             let app = launch("settings")
             XCTAssertTrue(app.buttons["Settings.profile"].waitForExistence(timeout: 30))
-            for (prefix, name) in [("Streaming Quality", "settings-quality"), ("Appearance", "settings-appearance"), ("Limit Content Ratings", "settings-rating")] {
+            for (prefix, name) in [("Streaming quality", "settings-quality"), ("Appearance", "settings-appearance"), ("Limit content ratings", "settings-rating")] {
                 for _ in 0 ..< 6 {
                     let target = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
                     if target.exists, target.isHittable {
@@ -1047,7 +1047,7 @@
             let viewer = gallery.navigationBars[title]
             let close = viewer.buttons["Close"]
             XCTAssertTrue(close.waitForExistence(timeout: 20))
-            XCTAssertTrue(viewer.buttons["Play Slideshow"].exists)
+            XCTAssertTrue(viewer.buttons["Play slideshow"].exists)
             capture("photo-viewer")
             close.tap()
             XCTAssertTrue(viewer.waitForNonExistence(timeout: 10))
@@ -1064,7 +1064,7 @@
             }
             if let item = media.first(where: { $0["name"] == "Dracula" }), let id = item["id"] {
                 let app = launch("item/" + id, keywordOnly: true)
-                let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue Reading"])).firstMatch
+                let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue reading"])).firstMatch
                 if read.waitForExistence(timeout: 30) {
                     read.tap()
                     XCTAssertTrue(app.buttons["BookReader.done"].waitForExistence(timeout: 30))
@@ -1086,13 +1086,13 @@
             let libraryMode = try XCTUnwrap(button("Libraries.displayMode", libraries))
             libraryMode.tap()
             XCTAssertTrue(musicLibrary.waitForExistence(timeout: 10))
-            XCTAssertFalse(libraries.staticTexts["Something Went Wrong"].exists)
+            XCTAssertFalse(libraries.staticTexts["Something went wrong"].exists)
             capture("libraries-grid")
 
             let movies = launch("home")
             XCTAssertTrue(waitForRoot(movies))
-            XCTAssertTrue(movies.staticTexts["Recently Added Movies"].firstMatch.waitForExistence(timeout: 30))
-            XCTAssertFalse(movies.staticTexts["Some Content Could Not Be Refreshed"].exists)
+            XCTAssertTrue(movies.staticTexts["Recently added movies"].firstMatch.waitForExistence(timeout: 30))
+            XCTAssertFalse(movies.staticTexts["Some content could not be refreshed"].exists)
             XCTAssertTrue(openDestination("Movies", movies))
             let collectionsLink = movies.buttons["Library.collections"]
             XCTAssertTrue(collectionsLink.waitForExistence(timeout: 10))
@@ -1209,11 +1209,11 @@
             downloaded.buttons["Downloads.select"].tap()
             XCTAssertFalse(downloaded.buttons["Downloads.deleteSelected"].exists)
             capture("downloads-select-none")
-            let selectAll = downloaded.buttons["Select All"]
+            let selectAll = downloaded.buttons["Select all"]
             XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
             selectAll.tap()
             XCTAssertTrue(downloaded.buttons["Downloads.deleteSelected"].exists)
-            downloaded.buttons["Deselect All"].tap()
+            downloaded.buttons["Deselect all"].tap()
             XCTAssertFalse(downloaded.buttons["Downloads.deleteSelected"].exists)
             let row = downloaded.staticTexts[title].firstMatch
             for _ in 0 ..< 5 where !row.isHittable {
@@ -1226,10 +1226,10 @@
             XCTAssertTrue(delete.waitForExistence(timeout: 5))
             XCTAssertTrue(delete.isHittable)
             delete.tap()
-            XCTAssertTrue(downloaded.alerts["Delete Downloads?"].waitForExistence(timeout: 5))
+            XCTAssertTrue(downloaded.alerts["Delete downloads?"].waitForExistence(timeout: 5))
             capture("downloads-delete-confirmation")
             if createdHere {
-                downloaded.alerts.buttons["Delete Download"].tap()
+                downloaded.alerts.buttons["Delete download"].tap()
             } else {
                 downloaded.alerts.buttons["Cancel"].tap()
             }
@@ -1260,7 +1260,7 @@
             let large = launch("downloaded", largeText: true)
             XCTAssertTrue(large.staticTexts[title].firstMatch.waitForExistence(timeout: 30))
             if UIDevice.current.userInterfaceIdiom == .pad {
-                let hide = large.buttons["Hide Sidebar"]
+                let hide = large.buttons["Hide sidebar"]
                 if hide.isHittable {
                     hide.tap()
                 }
@@ -1288,8 +1288,8 @@
                     normal.swipeDown()
                 }
                 delete.tap()
-                XCTAssertTrue(normal.alerts["Delete Downloads?"].waitForExistence(timeout: 5))
-                normal.alerts.buttons["Delete Download"].tap()
+                XCTAssertTrue(normal.alerts["Delete downloads?"].waitForExistence(timeout: 5))
+                normal.alerts.buttons["Delete download"].tap()
             }
         }
 
@@ -1371,7 +1371,7 @@
             let titles = title == "Shows" ? ["Shows", "Series"] : [title]
             if UIDevice.current.userInterfaceIdiom == .pad {
                 let sidebar = app.collectionViews["Sidebar"].firstMatch
-                let show = app.buttons["Show Sidebar"]
+                let show = app.buttons["Show sidebar"]
                 if show.isHittable {
                     show.tap()
                 }
@@ -1471,7 +1471,7 @@
             book.tap()
             let read = app.buttons["Detail.read"].firstMatch
             XCTAssertTrue(read.waitForExistence(timeout: 15))
-            XCTAssertTrue(["Read", "Continue Reading"].contains(read.label))
+            XCTAssertTrue(["Read", "Continue reading"].contains(read.label))
             XCTAssertTrue(read.isHittable)
             read.tap()
             XCTAssertTrue(app.buttons["BookReader.settings"].waitForExistence(timeout: 25))
@@ -1517,8 +1517,8 @@
                 let complete = app.buttons["Detail.bookComplete"].firstMatch
                 let resetAction = app.buttons["Detail.bookReset"].firstMatch
                 menu.tap()
-                XCTAssertEqual(complete.label, index == 1 ? "Mark as Read" : "Mark as Finished")
-                XCTAssertEqual(resetAction.label, index == 1 ? "Mark as Unread" : "Mark as Unfinished")
+                XCTAssertEqual(complete.label, index == 1 ? "Mark as read" : "Mark as finished")
+                XCTAssertEqual(resetAction.label, index == 1 ? "Mark as unread" : "Mark as unfinished")
                 complete.tap()
 
                 menu.tap()
@@ -1539,7 +1539,7 @@
             launchBookDetail(1, in: app, destination: isPad ? "play" : "item")
             defer { app.terminate() }
 
-            let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue Reading"])).firstMatch
+            let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue reading"])).firstMatch
             func tapRead() {
                 XCTAssertTrue(read.waitForExistence(timeout: 25))
                 for _ in 0 ..< 8 where !read.isHittable {
@@ -1566,9 +1566,9 @@
             XCTAssertEqual(progress.label, location)
 
             settings.tap()
-            XCTAssertTrue(app.navigationBars["Reading Settings"].waitForExistence(timeout: 5))
-            let animation = app.switches["Animate Page Turns"].firstMatch
-            let reset = app.buttons["Reset to Defaults"].firstMatch
+            XCTAssertTrue(app.navigationBars["Reading settings"].waitForExistence(timeout: 5))
+            let animation = app.switches["Animate page turns"].firstMatch
+            let reset = app.buttons["Reset to defaults"].firstMatch
             for _ in 0 ..< 5 where !reset.isHittable {
                 app.swipeUp()
             }
@@ -1647,7 +1647,7 @@
             let app = XCUIApplication()
             defer { app.terminate() }
             for (index, title, action) in [
-                (1, "Fixture Printed Book", "Continue Reading"),
+                (1, "Fixture Printed Book", "Continue reading"),
                 (2, "Fixture Audiobook", "Resume"),
             ] {
                 app.terminate()
@@ -1665,7 +1665,7 @@
                 screenshot.name = title
                 screenshot.lifetime = .keepAlways
                 add(screenshot)
-                XCTAssertFalse(app.staticTexts["Cast & Crew"].exists)
+                XCTAssertFalse(app.staticTexts["Cast & crew"].exists)
                 XCTAssertFalse(app.staticTexts["Fixture Studio"].exists)
 
                 XCTAssertFalse(app.staticTexts["Credits"].exists)
@@ -1680,8 +1680,8 @@
 
                 let menu = app.buttons["Detail.actions"].firstMatch
                 menu.tap()
-                XCTAssertEqual(app.buttons["Detail.bookComplete"].firstMatch.label, index == 1 ? "Mark as Read" : "Mark as Finished")
-                XCTAssertEqual(app.buttons["Detail.bookReset"].firstMatch.label, index == 1 ? "Mark as Unread" : "Mark as Unfinished")
+                XCTAssertEqual(app.buttons["Detail.bookComplete"].firstMatch.label, index == 1 ? "Mark as read" : "Mark as finished")
+                XCTAssertEqual(app.buttons["Detail.bookReset"].firstMatch.label, index == 1 ? "Mark as unread" : "Mark as unfinished")
                 XCTAssertEqual(app.buttons["Book.share"].exists, index == 1)
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8)).tap()
 
@@ -1709,7 +1709,7 @@
 
         private func openShelf(_ destination: String, in app: XCUIApplication) {
             if UIDevice.current.userInterfaceIdiom == .pad {
-                let show = app.buttons["Show Sidebar"]
+                let show = app.buttons["Show sidebar"]
                 if show.isHittable {
                     show.tap()
                 }
@@ -1754,7 +1754,7 @@
             defer { app.terminate() }
             openShelf("Books", in: app)
 
-            let new = app.buttons["New Series"].firstMatch
+            let new = app.buttons["New series"].firstMatch
             XCTAssertTrue(new.waitForExistence(timeout: 15))
             new.tap()
             let bookID = "42000000000000000000000000000001"
@@ -1766,7 +1766,7 @@
             name.tap()
             name.typeText("Created Series")
             XCTAssertEqual(name.value as? String, "Created Series")
-            let review = app.buttons["Review Changes"].firstMatch
+            let review = app.buttons["Review changes"].firstMatch
             XCTAssertTrue(review.isEnabled)
             review.tap()
             let save = app.buttons["Save"].firstMatch
@@ -1781,7 +1781,7 @@
             XCTAssertTrue(created.waitForExistence(timeout: 20))
 
             app.buttons["Fixture Saga"].firstMatch.tap()
-            let edit = app.buttons["Edit Series"].firstMatch
+            let edit = app.buttons["Edit series"].firstMatch
             XCTAssertTrue(edit.waitForExistence(timeout: 12))
             edit.tap()
             name.tap()
@@ -1815,7 +1815,7 @@
             let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixture Printed Book")).firstMatch
             XCTAssertTrue(book.waitForExistence(timeout: 12))
             book.press(forDuration: 1)
-            app.buttons["Add to Collection"].firstMatch.tap()
+            app.buttons["Add to collection"].firstMatch.tap()
             let name = "Reading Together"
             let field = app.textFields["Name"].firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -1823,7 +1823,7 @@
             field.typeText(name)
             XCTAssertEqual(field.value as? String, name)
             field.typeText("\n")
-            let create = app.buttons["Create and Add"].firstMatch
+            let create = app.buttons["Create and add"].firstMatch
             XCTAssertTrue(create.isEnabled)
             create.tap()
             XCTAssertTrue(field.waitForNonExistence(timeout: 10))
@@ -1837,7 +1837,7 @@
             collection.tap()
             XCTAssertTrue(app.staticTexts["Fixture Printed Book"].firstMatch.waitForExistence(timeout: 10))
             app.navigationBars.buttons["More"].firstMatch.tap()
-            app.buttons["Add Titles"].firstMatch.tap()
+            app.buttons["Add titles"].firstMatch.tap()
             app.buttons["Audiobooks"].firstMatch.tap()
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 10))
@@ -1864,7 +1864,7 @@
 
             openShelf("Movies", in: app)
             link.tap()
-            XCTAssertTrue(app.staticTexts["No Matching Collections"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["No matching collections"].waitForExistence(timeout: 10))
             XCTAssertFalse(collection.exists)
             openShelf("Collections", in: app)
             XCTAssertTrue(collection.waitForExistence(timeout: 10))

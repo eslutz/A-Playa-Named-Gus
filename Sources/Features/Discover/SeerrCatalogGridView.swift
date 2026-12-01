@@ -352,6 +352,7 @@ private struct SeerrCatalogFilterView: View {
                 }
                 Button("Reset Filters") { draft = SeerrCatalogFilters() }
             }
+            .lookToScroll(.vertical)
             .navigationTitle("Filters")
             .task(id: store.revision) { await loadLanguages() }
             .toolbar {

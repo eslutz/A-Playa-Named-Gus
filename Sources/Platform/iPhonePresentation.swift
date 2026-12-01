@@ -174,6 +174,8 @@ private struct IPhoneProminentForegroundModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS)
             content.foregroundStyle(foreground)
+        #elseif os(visionOS)
+            content
         #else
             content.foregroundStyle(Color.gusProminentActionForeground)
         #endif

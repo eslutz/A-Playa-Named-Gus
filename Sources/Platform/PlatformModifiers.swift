@@ -1,5 +1,23 @@
 import SwiftUI
 
+#if os(visionOS)
+    /// Keeps short sets of choices at their intrinsic width and gives longer labels room in a menu.
+    struct VisionSectionPickerStyle: ViewModifier {
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+        func body(content: Content) -> some View {
+            if dynamicTypeSize.isAccessibilitySize {
+                content.pickerStyle(.menu)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    content.pickerStyle(.segmented).fixedSize(horizontal: true, vertical: false)
+                    content.pickerStyle(.menu)
+                }
+            }
+        }
+    }
+#endif
+
 extension Scene {
     /// Menu-bar commands where SwiftUI exposes them; no-op on tvOS.
     @SceneBuilder

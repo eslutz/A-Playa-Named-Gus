@@ -331,7 +331,7 @@ private struct NextUpRail: View {
             HStack {
                 Text("Next Up").gusPhoneRailHeading().accessibilityAddTraits(.isHeader)
                 Spacer()
-                NavigationLink("Show All", value: GusRoute.nextUp)
+                ShelfSeeAllLink(title: String(localized: "Next Up"), route: .nextUp)
                     .accessibilityIdentifier("NextUp.showAll")
                     .gusTVFocus(id: "all", section: "home.next.control", ids: ["all"], context: root.selectedSectionID)
             }
@@ -552,10 +552,10 @@ struct MediaRail: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     if let latestKind {
-                        NavigationLink("Show All", value: GusRoute.libraryGrid(.latest(latestKind)))
+                        ShelfSeeAllLink(title: title, route: .libraryGrid(.latest(latestKind)))
                             .gusTVFocus(id: "all", section: (focusKey ?? "latest:" + latestKind.rawValue) + ":control", ids: ["all"], context: focusContext ?? root.selectedSectionID)
                     } else if let library {
-                        NavigationLink("Show All", value: GusRoute.libraryGrid(.library(library)))
+                        ShelfSeeAllLink(title: title, route: .libraryGrid(.library(library)))
                             .gusTVFocus(id: "all", section: (focusKey ?? "library:" + (library.id ?? title)) + ":control", ids: ["all"], context: focusContext ?? root.selectedSectionID)
                     }
                 }

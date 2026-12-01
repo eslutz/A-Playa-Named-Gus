@@ -243,6 +243,11 @@ private struct TabRootView: View {
             #if os(tvOS)
                 Tab("Search", systemImage: "magnifyingglass", value: RootNavigationState.searchID, role: .search) { SectionStack(sectionID: RootNavigationState.searchID) }
             #endif
+            #if os(visionOS)
+                Tab("Search", systemImage: "magnifyingglass", value: RootNavigationState.searchID) {
+                    SectionStack(sectionID: RootNavigationState.searchID)
+                }
+            #endif
             ForEach(direct) { section in
                 Tab(value: section.id) { SectionStack(sectionID: section.id) } label: {
                     #if os(iOS) || os(tvOS)
@@ -257,7 +262,7 @@ private struct TabRootView: View {
                     Label("More", systemImage: "ellipsis")
                 }
             }
-            #if os(iOS) || os(visionOS)
+            #if os(iOS)
                 Tab(value: RootNavigationState.searchID, role: .search) {
                     SectionStack(sectionID: RootNavigationState.searchID)
                 }

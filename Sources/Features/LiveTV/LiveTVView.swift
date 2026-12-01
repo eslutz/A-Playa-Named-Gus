@@ -27,6 +27,15 @@ struct LiveTVView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        #if os(visionOS)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            sectionPicker
+                .modifier(VisionSectionPickerStyle())
+                .padding(.horizontal)
+                .padding(.vertical, ContentSpacing.group)
+        }
+        #endif
         .navigationTitle("Live TV")
         .task {
             if store == nil {
@@ -85,13 +94,9 @@ struct LiveTVView: View {
                     if let message = store.actionStatusMessage {
                         Text(message).font(.callout).foregroundStyle(.secondary).padding()
                     }
-                    Picker("Section", selection: $section) {
-                        ForEach(LiveTVSection.allCases) { section in
-                            Text(section.title).tag(section)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding()
+                    #if !os(visionOS)
+                        sectionPicker.pickerStyle(.segmented).padding()
+                    #endif
 
                     if section == .guide {
                         LiveTVGuideView(store: store, day: $guideDay, reset: $guideReset) { reference in
@@ -103,6 +108,14 @@ struct LiveTVView: View {
                 }
                 .frame(maxWidth: PageContentMetrics.maxWidth)
                 .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var sectionPicker: some View {
+        Picker("Section", selection: $section) {
+            ForEach(LiveTVSection.allCases) { section in
+                Text(section.title).tag(section)
             }
         }
     }
@@ -141,7 +154,11 @@ struct LiveTVView: View {
                         placeholderSymbol: "tv",
                         fallbackURLs: session.mediaProvider.artworkURLs(for: channel, request: .init(role: .square, maxWidth: 120))
                     )
+                    #if os(visionOS)
+                    .frame(width: 48, height: 40)
+                    #else
                     .frame(width: 56, height: 56)
+                    #endif
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -155,11 +172,21 @@ struct LiveTVView: View {
                         }
                     }
                 }
+                #if os(visionOS)
+                .padding(.horizontal, ContentSpacing.group)
+                .padding(.vertical, ContentSpacing.caption)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .contentShape(.rect)
+                .visionHoverEffect(.rect(cornerRadius: 12))
+                #endif
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(channel.mediaAccessibility.label)
-            .accessibilityValue(channel.mediaAccessibility.value)
+            #if os(visionOS)
+                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+            #endif
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(channel.mediaAccessibility.label)
+                .accessibilityValue(channel.mediaAccessibility.value)
             #if os(iOS)
                 .contextMenu {
                     VideoPlaybackSetupButton(item: channel) { choices in

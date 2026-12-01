@@ -74,6 +74,7 @@ struct SeerrSettingsView: View {
             }
         }
         .seerrFormStyle()
+        .lookToScroll(.vertical)
         .navigationTitle("Discover Settings")
         .gusTVTask(isPresented: $showingSetup) { SeerrConnectView() }
         .confirmationDialog("Disconnect Seerr on this device?", isPresented: $confirmingDisconnect, titleVisibility: .visible) {

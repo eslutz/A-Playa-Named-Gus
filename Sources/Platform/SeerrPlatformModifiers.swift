@@ -4,6 +4,8 @@ extension View {
     @ViewBuilder func gusSeerrHideButtonStyle() -> some View {
         #if os(macOS)
             buttonStyle(.link)
+        #elseif os(visionOS)
+            buttonStyle(.borderless).controlSize(.regular)
         #else
             self
         #endif
@@ -13,6 +15,9 @@ extension View {
         #if os(macOS)
             // The scrollable setup pages have no intrinsic height for a fitted sheet.
             frame(minWidth: 400, idealWidth: 480, minHeight: 360, idealHeight: 520)
+                .presentationSizing(.fitted)
+        #elseif os(visionOS)
+            frame(idealWidth: 520, idealHeight: 360)
                 .presentationSizing(.fitted)
         #else
             self

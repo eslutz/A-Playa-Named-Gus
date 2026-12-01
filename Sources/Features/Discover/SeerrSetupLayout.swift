@@ -23,6 +23,15 @@ struct SeerrSetupLayout<Content: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .gusTVCanvas()
             }
+        #elseif os(visionOS)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) { content }
+                    .padding(32)
+                    .frame(maxWidth: 520, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+            }
+            .lookToScroll(.vertical)
+            .scrollBounceBehavior(.basedOnSize)
         #else
             GeometryReader { geometry in
                 ScrollView {

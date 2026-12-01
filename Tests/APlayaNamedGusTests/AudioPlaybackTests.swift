@@ -45,7 +45,7 @@ struct AudioPlaybackTests {
         #expect(book.bookBrowseSubtitle == "Writer · 2024")
         #expect(book.bookNarratorNames == ["Reader"])
         #expect(book.mediaAccessibility.label.contains("Writer"))
-        #expect(book.completionActionTitle == "Mark as Read")
+        #expect(book.completionActionTitle == "Mark as read")
         #expect(MediaItem(type: .boxSet, userData: progress).playbackProgress == nil)
         #expect(MediaItem(type: .boxSet, userData: progress).mediaAccessibility.value.isEmpty)
         #expect(MediaItem(type: .playlist, userData: progress).playbackProgress == 0.2)

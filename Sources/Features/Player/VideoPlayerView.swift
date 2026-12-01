@@ -42,228 +42,75 @@ struct VideoPlayerView: View {
     #endif
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-
-            // Keep the native renderer attached through preparation → ready.
-            // Readiness changes chrome/overlays, never the surface's identity.
-            #if !os(iOS)
-                if let store, let player = store.player {
-                    #if os(visionOS)
-                        if store.isFramePackedImmersivePlaybackActive {
-                            Color.black
-                                .ignoresSafeArea(edges: [.horizontal, .bottom])
-                                .overlay {
-                                    if !cinema.isOpen {
-                                        Button("Return to 2D", systemImage: "rectangle") {
-                                            store.fallbackToWindowed2D()
-                                        }
-                                    }
-                                }
+        playbackContent
+            .gusTVVideoLifecycle(store: store)
+            .accessibilityAction(.escape) {
+                closePlayback()
+            }
+            .task(id: retryGeneration) {
+                if store == nil {
+                    let store = PlaybackStore(request: playbackRequest ?? PlaybackRequest(item: item), session: session, playbackRefresh: playbackRefresh, downloads: downloads, localOnly: localOnly)
+                    store.gusSetTVPresentationActive(scenePhase == .active)
+                    self.store = store
+                    if let playlistID {
+                        playlist = VideoPlaylistPlaybackCoordinator(playlistID: playlistID, entryID: playlistEntryID, fromBeginning: playlistFromBeginning, shuffled: playlistShuffled, entryRequest: playbackRequest, playlists: playlists, session: session, downloads: downloads, serverLists: serverLists)
+                    }
+                    let task = Task {
+                        if let playlist {
+                            await playlist.start(store, startsPlaying: startsPlaying)
                         } else {
-                            PlayerSurface(player: player, store: store, onSelectSource: { pendingSource = $0 })
-                                .ignoresSafeArea(edges: [.horizontal, .bottom])
-                        }
-                    #else
-                        PlayerSurface(player: player, store: store, onSelectSource: { pendingSource = $0 })
-                        #if os(tvOS)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .accessibilityIdentifier("VideoPlayer.surface")
-                        #endif
-                            .ignoresSafeArea(edges: [.horizontal, .bottom])
-                    #endif
-                }
-
-            #endif
-            if let message = playlist?.errorMessage {
-                ContentUnavailableView {
-                    Label("Playlist Paused", systemImage: "exclamationmark.triangle")
-                } description: { Text(message) } actions: {
-                    playlistRecoveryActions
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.black)
-            } else if case let .failed(message)? = store?.state {
-                ContentUnavailableView {
-                    Label("Can't Play This", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(message)
-                } actions: {
-                    if playlist != nil {
-                        playlistRecoveryActions
-                    } else {
-                        Button("Try Again") {
-                            preparation?.cancel()
-                            if let store {
-                                Task { await store.prepare(startsPlaying: startsPlaying) }
-                            }
+                            await store.prepare(startsPlaying: startsPlaying)
                         }
                     }
+                    preparation = task
+                    await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.black)
-            } else if store?.state != .ready {
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.black)
             }
-        }
-        #if os(tvOS)
-        // Let the presentation set AVKit's viewport during both preparation
-        // and playback.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
-        #endif
-        #if os(iOS)
-        .background {
-            IOSFullscreenPlayer(
-                store: store, player: store?.player, isReady: store?.state == .ready,
-                needsRecovery: needsIOSRecovery, didFinish: store?.didFinishPlayback == true || playlist?.finished == true,
-                notice: iosPlaybackNotice, dismissNotice: dismissIOSPlaybackNotice,
-                close: closePlayback, teardown: endPlayback
-            )
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        #endif
-        #if os(iOS) || os(tvOS) || os(visionOS)
-        .overlay(alignment: .topLeading) {
-            if store?.state != .ready || playlist?.errorMessage != nil {
-                GusCloseButton { closePlayback() }
-                    .padding()
-                    .accessibilityIdentifier("VideoPlayer.close")
+            .onChange(of: store?.hasStartedPlayback ?? false) { _, started in
+                if started, let store {
+                    playlist?.checkpoint(store, activity: true)
+                }
             }
-        }
-        #endif
-        #if os(macOS) || os(visionOS)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let store, store.state == .ready, hasPlaybackOptions(store) {
-                playbackOptions(store)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding()
-                    .background(.bar)
+            .task(id: store?.naturalCompletionRevision) {
+                guard let store, store.naturalCompletionRevision > 0, let playlist else { return }
+                await playlist.completed(store)
+                #if !os(iOS)
+                    if playlist.finished {
+                        dismiss()
+                    }
+                #endif
             }
-        }
+            .task(id: playlistID) {
+                guard playlistID != nil else { return }
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                    if let store, store.state == .ready {
+                        playlist?.checkpoint(store)
+                    }
+                }
+            }
+            .task(id: store?.player.map(ObjectIdentifier.init)) {
+                attachSharePlayPlayer()
+            }
+            .task(id: store?.item.id) {
+                attachSharePlayPlayer()
+            }
+        #if os(visionOS)
+            .task(id: cinemaUpdateIdentity) {
+                guard let store else { return }
+                await syncFramePackedCinemaIfNeeded(store)
+            }
         #endif
         #if !os(iOS)
-        .confirmationDialog("Switch Version", isPresented: Binding(get: { pendingSource != nil }, set: {
-            if !$0 {
-                pendingSource = nil
-            }
-        }), titleVisibility: .visible) {
-            if let source = pendingSource, let store {
-                Button("Start Over") { pendingSource = nil; Task { await store.selectMediaSource(id: source.id, fromBeginning: true) } }
-                Button("Resume at \(PlaybackTime.accessibilityDuration(seconds: PlaybackTime.seconds(fromTicks: store.positionTicks)))") { pendingSource = nil; Task { await store.selectMediaSource(id: source.id, fromBeginning: false) } }
-                    .disabled(!PlaybackActionPosition.canResume(at: store.positionTicks, durationTicks: source.runTimeTicks))
-                Button("Cancel", role: .cancel) { pendingSource = nil }
-            }
-        } message: {
-            Text("Choose where playback should begin in this version. Versions may have different timelines.")
-        }
-        .safeAreaInset(edge: .top) {
-            if let store, let notice = store.trackSelectionNotice {
-                HStack {
-                    Text(notice)
-                    Button("OK") { store.trackSelectionNotice = nil }
-                }.padding().background(.regularMaterial)
-            }
-            if playlistID != nil {
-                SavedPlaylistErrorBanner()
-            }
-        }
-        #endif
-        .gusTVVideoLifecycle(store: store)
-        .accessibilityAction(.escape) {
-            closePlayback()
-        }
-        #if os(visionOS)
-        .overlay(alignment: .topTrailing) {
-            if let store, store.isSpatialPlaybackActive || store.stereoFallbackNotice != nil {
-                VStack(alignment: .trailing, spacing: 8) {
-                    if store.isSpatialPlaybackActive {
-                        SpatialPlaybackBadge()
-                    }
-
-                    if let notice = store.stereoFallbackNotice {
-                        StereoFallbackNotice(text: notice)
-                    }
-                }
-                .padding()
-            }
-        }
-        #endif
-        .task(id: retryGeneration) {
-            if store == nil {
-                let store = PlaybackStore(request: playbackRequest ?? PlaybackRequest(item: item), session: session, playbackRefresh: playbackRefresh, downloads: downloads, localOnly: localOnly)
-                store.gusSetTVPresentationActive(scenePhase == .active)
-                self.store = store
-                if let playlistID {
-                    playlist = VideoPlaylistPlaybackCoordinator(playlistID: playlistID, entryID: playlistEntryID, fromBeginning: playlistFromBeginning, shuffled: playlistShuffled, entryRequest: playbackRequest, playlists: playlists, session: session, downloads: downloads, serverLists: serverLists)
-                }
-                let task = Task {
-                    if let playlist {
-                        await playlist.start(store, startsPlaying: startsPlaying)
-                    } else {
-                        await store.prepare(startsPlaying: startsPlaying)
-                    }
-                }
-                preparation = task
-                await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-            }
-        }
-        .onChange(of: store?.hasStartedPlayback ?? false) { _, started in
-            if started, let store {
-                playlist?.checkpoint(store, activity: true)
-            }
-        }
-        .task(id: store?.naturalCompletionRevision) {
-            guard let store, store.naturalCompletionRevision > 0, let playlist else { return }
-            await playlist.completed(store)
-            #if !os(iOS)
-                if playlist.finished {
+            .onChange(of: store?.didFinishPlayback ?? false) { _, finished in
+                if finished {
                     dismiss()
                 }
-            #endif
-        }
-        .task(id: playlistID) {
-            guard playlistID != nil else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                if let store, store.state == .ready {
-                    playlist?.checkpoint(store)
-                }
-            }
-        }
-        .task(id: store?.player.map(ObjectIdentifier.init)) {
-            attachSharePlayPlayer()
-        }
-        .task(id: store?.item.id) {
-            attachSharePlayPlayer()
-        }
-        #if os(visionOS)
-        .task(id: cinemaUpdateIdentity) {
-            guard let store else { return }
-            await syncFramePackedCinemaIfNeeded(store)
-        }
-        #endif
-        #if !os(iOS)
-        .onChange(of: store?.didFinishPlayback ?? false) { _, finished in
-            if finished {
-                dismiss()
-            }
         }
         #endif
         .onChange(of: playlists.identityRevision) { _, _ in
             if playlistID != nil {
-                preparation?.cancel()
-                if let store {
-                    playlist?.stop(store)
-                }
-                dismiss()
+                closePlayback()
             }
         }
         #if !os(iOS)
@@ -300,6 +147,159 @@ struct VideoPlayerView: View {
         }
     }
 
+    /// SessionPlayerHost presents this content in its fullScreenCover. AVKit must
+    /// be the only rendered view during ordinary visionOS playback to vend Back.
+    @ViewBuilder private var playbackContent: some View {
+        #if os(visionOS)
+            if let store, store.state == .ready, let player = store.player,
+               playlist?.errorMessage == nil, !store.isFramePackedImmersivePlaybackActive
+            {
+                VisionPlayerSurface(player: player, store: store, playlists: playlistID == nil ? nil : playlists, close: closePlayback)
+            } else {
+                playbackStatus
+            }
+        #else
+            playbackStatus
+        #endif
+    }
+
+    private var showsRecoveryClose: Bool {
+        #if os(visionOS)
+            // This surface is shown only during preparation, recovery and Cinema.
+            true
+        #else
+            store?.state != .ready || playlist?.errorMessage != nil
+        #endif
+    }
+
+    private var playbackStatus: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            // Keep the native renderer attached through preparation → ready.
+            // Readiness changes chrome/overlays, never the surface's identity.
+            #if os(tvOS) || os(macOS)
+                if let store, let player = store.player {
+                    PlayerSurface(player: player, store: store, onSelectSource: { pendingSource = $0 })
+                    #if os(tvOS)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("VideoPlayer.surface")
+                    #endif
+                        .ignoresSafeArea(edges: [.horizontal, .bottom])
+                }
+            #elseif os(visionOS)
+                if let store, store.state == .ready, store.isFramePackedImmersivePlaybackActive, !cinema.isOpen {
+                    Button("Return to 2D", systemImage: "rectangle") {
+                        store.fallbackToWindowed2D()
+                    }
+                }
+            #endif
+            if let message = playlist?.errorMessage {
+                ContentUnavailableView {
+                    Label("Playlist Paused", systemImage: "exclamationmark.triangle")
+                } description: { Text(message) } actions: {
+                    playlistRecoveryActions
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black)
+            } else if case let .failed(message)? = store?.state {
+                ContentUnavailableView {
+                    Label("Can't Play This", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(message)
+                } actions: {
+                    if playlist != nil {
+                        playlistRecoveryActions
+                    } else {
+                        Button("Try Again") {
+                            preparation?.cancel()
+                            if let store {
+                                preparation = Task { await store.prepare(startsPlaying: startsPlaying) }
+                            }
+                        }
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black)
+            } else if store?.state != .ready {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black)
+            }
+        }
+        #if os(tvOS)
+        // Let the presentation set AVKit's viewport during both preparation
+        // and playback.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        #endif
+        #if os(iOS)
+        .background {
+            IOSFullscreenPlayer(
+                store: store, player: store?.player, isReady: store?.state == .ready,
+                needsRecovery: needsIOSRecovery, didFinish: store?.didFinishPlayback == true || playlist?.finished == true,
+                notice: iosPlaybackNotice, dismissNotice: dismissIOSPlaybackNotice,
+                close: closePlayback, teardown: endPlayback
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        #endif
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        .overlay(alignment: .topLeading) {
+            if showsRecoveryClose {
+                GusCloseButton { closePlayback() }
+                    .padding()
+                    .accessibilityIdentifier("VideoPlayer.close")
+            }
+        }
+        #endif
+        #if os(macOS)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let store, store.state == .ready, store.hasSupplementalPlaybackOptions {
+                PlaybackOptionsMenu(store: store, pendingSource: $pendingSource)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding()
+                    .background(.bar)
+            }
+        }
+        #endif
+        #if !os(iOS)
+        .playbackSourceConfirmation($pendingSource, store: store)
+        .safeAreaInset(edge: .top) {
+            if let store, let notice = store.trackSelectionNotice {
+                HStack {
+                    Text(notice)
+                    Button("OK") { store.trackSelectionNotice = nil }
+                }.padding().background(.regularMaterial)
+            }
+            if playlistID != nil {
+                SavedPlaylistErrorBanner()
+            }
+        }
+        #endif
+        #if os(visionOS)
+        .overlay(alignment: .topTrailing) {
+            if let store, store.isSpatialPlaybackActive || store.stereoFallbackNotice != nil {
+                VStack(alignment: .trailing, spacing: 8) {
+                    if store.isSpatialPlaybackActive {
+                        SpatialPlaybackBadge()
+                    }
+
+                    if let notice = store.stereoFallbackNotice {
+                        StereoFallbackNotice(text: notice)
+                    }
+                }
+                .padding()
+            }
+        }
+        #endif
+    }
+
     private func endPlayback() {
         guard !didEndPlayback else { return }
         didEndPlayback = true
@@ -317,6 +317,7 @@ struct VideoPlayerView: View {
     }
 
     private func closePlayback() {
+        guard !didEndPlayback else { return }
         endPlayback()
         dismiss()
     }
@@ -342,64 +343,6 @@ struct VideoPlayerView: View {
         }
     #endif
 
-    #if os(macOS) || os(visionOS)
-        private func hasPlaybackOptions(_ store: PlaybackStore) -> Bool {
-            store.mediaSourceOptions.count > 1 || store.audioOptions.count > 1 || !store.subtitleOptions.isEmpty
-        }
-
-        private func playbackOptions(_ store: PlaybackStore) -> some View {
-            Menu("Playback Options", systemImage: "slider.horizontal.3") {
-                if store.mediaSourceOptions.count > 1 {
-                    Menu("Version") {
-                        ForEach(store.mediaSourceOptions) { source in
-                            Button(source.title) { pendingSource = source }
-                                .disabled(source.id == store.selectedMediaSourceID)
-                        }
-                    }
-                }
-                if store.audioOptions.count > 1 {
-                    Picker("Audio", selection: Binding(get: { store.audioMenuSelection }, set: { selection in
-                        guard let selection else { return }
-                        switch selection {
-                        case .automatic: Task { await store.selectAudioStream(index: nil) }
-                        case let .stream(index): Task { await store.selectAudioStream(index: index) }
-                        case .off: break
-                        }
-                    })) {
-                        if store.audioMenuSelection == nil {
-                            Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
-                        }
-                        Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
-                        ForEach(store.audioOptions) { option in
-                            Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
-                        }
-                    }.pickerStyle(.menu)
-                }
-                if !store.subtitleOptions.isEmpty {
-                    Picker("Subtitles", selection: Binding(get: { store.subtitleMenuSelection }, set: { selection in
-                        guard let selection else { return }
-                        switch selection {
-                        case .automatic: Task { await store.selectAutomaticSubtitles() }
-                        case .off: Task { await store.selectSubtitleStream(index: nil) }
-                        case let .stream(index): Task { await store.selectSubtitleStream(index: index) }
-                        }
-                    })) {
-                        if store.subtitleMenuSelection == nil {
-                            Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
-                        }
-                        Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
-                        Text("Off").tag(PlaybackTrackMenuSelection.off as PlaybackTrackMenuSelection?)
-                        ForEach(store.subtitleOptions) { option in
-                            Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
-                        }
-                    }.pickerStyle(.menu)
-                }
-            }.buttonStyle(.bordered)
-                .accessibilityIdentifier("VideoPlayer.options")
-        }
-
-    #endif
-
     private func attachSharePlayPlayer() {
         guard let store else { return }
         sharePlay.attachPlayer(store.player, request: store.request, session: session)
@@ -420,11 +363,7 @@ struct VideoPlayerView: View {
                 }
             }
         }
-        Button("Stop") {
-            if let store {
-                playlist?.stop(store)
-            }; dismiss()
-        }
+        Button("Stop", action: closePlayback)
     }
 }
 
@@ -535,7 +474,7 @@ struct VideoPlayerView: View {
 
 // Platform-divergent player surface.
 //
-#if !os(iOS)
+#if os(tvOS) || os(macOS)
     /// Embedded AVKit surfaces for platforms with their own video presentation.
     private struct PlayerSurface: View {
         let player: AVPlayer
@@ -553,11 +492,95 @@ struct VideoPlayerView: View {
         @ViewBuilder private func platformSurface(controlsEnabled: Bool) -> some View {
             #if os(tvOS)
                 TVPlayerSurface(player: player, store: store, controlsEnabled: controlsEnabled, onSelectSource: onSelectSource)
-            #elseif os(visionOS)
-                VisionPlayerSurface(player: player, controlsEnabled: controlsEnabled)
             #else
                 PiPCapablePlayerSurface(player: player, store: store, controlsEnabled: controlsEnabled)
             #endif
+        }
+    }
+#endif
+
+#if os(macOS) || os(visionOS)
+    extension PlaybackStore {
+        var hasSupplementalPlaybackOptions: Bool {
+            mediaSourceOptions.count > 1 || audioOptions.count > 1 || !subtitleOptions.isEmpty
+        }
+    }
+
+    struct PlaybackOptionsMenu: View {
+        let store: PlaybackStore
+        @Binding var pendingSource: PlaybackStore.SourceOption?
+
+        var body: some View {
+            Menu("Playback Options", systemImage: "slider.horizontal.3") {
+                if store.mediaSourceOptions.count > 1 {
+                    Menu("Version") {
+                        ForEach(store.mediaSourceOptions) { source in
+                            Button(source.title) { pendingSource = source }
+                                .disabled(source.id == store.selectedMediaSourceID)
+                        }
+                    }
+                }
+                if store.audioOptions.count > 1 {
+                    Picker("Audio", selection: Binding(get: { store.audioMenuSelection }, set: { selection in
+                        guard let selection else { return }
+                        switch selection {
+                        case .automatic: Task { await store.selectAudioStream(index: nil) }
+                        case let .stream(index): Task { await store.selectAudioStream(index: index) }
+                        case .off: break
+                        }
+                    })) {
+                        if store.audioMenuSelection == nil {
+                            Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
+                        }
+                        Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
+                        ForEach(store.audioOptions) { option in
+                            Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
+                        }
+                    }.pickerStyle(.menu)
+                }
+                if !store.subtitleOptions.isEmpty {
+                    Picker("Subtitles", selection: Binding(get: { store.subtitleMenuSelection }, set: { selection in
+                        guard let selection else { return }
+                        switch selection {
+                        case .automatic: Task { await store.selectAutomaticSubtitles() }
+                        case .off: Task { await store.selectSubtitleStream(index: nil) }
+                        case let .stream(index): Task { await store.selectSubtitleStream(index: index) }
+                        }
+                    })) {
+                        if store.subtitleMenuSelection == nil {
+                            Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
+                        }
+                        Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
+                        Text("Off").tag(PlaybackTrackMenuSelection.off as PlaybackTrackMenuSelection?)
+                        ForEach(store.subtitleOptions) { option in
+                            Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
+                        }
+                    }.pickerStyle(.menu)
+                }
+            }.buttonStyle(.bordered)
+                .accessibilityIdentifier("VideoPlayer.options")
+        }
+    }
+#endif
+
+#if !os(iOS)
+    extension View {
+        func playbackSourceConfirmation(_ source: Binding<PlaybackStore.SourceOption?>, store: PlaybackStore?) -> some View {
+            self
+                .confirmationDialog("Switch Version", isPresented: Binding(get: { source.wrappedValue != nil }, set: {
+                    if !$0 {
+                        source.wrappedValue = nil
+                    }
+                }), titleVisibility: .visible) {
+                    if let selection = source.wrappedValue, let store {
+                        Button("Start Over") { source.wrappedValue = nil; Task { await store.selectMediaSource(id: selection.id, fromBeginning: true) } }
+                        Button("Resume at \(PlaybackTime.accessibilityDuration(seconds: PlaybackTime.seconds(fromTicks: store.positionTicks)))") { source.wrappedValue = nil; Task { await store.selectMediaSource(id: selection.id, fromBeginning: false) } }
+                            .disabled(!PlaybackActionPosition.canResume(at: store.positionTicks, durationTicks: selection.runTimeTicks))
+                        Button("Cancel", role: .cancel) { source.wrappedValue = nil }
+                    }
+                } message: {
+                    Text("Choose where playback should begin in this version. Versions may have different timelines.")
+                }
         }
     }
 #endif
