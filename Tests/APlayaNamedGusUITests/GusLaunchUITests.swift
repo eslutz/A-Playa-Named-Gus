@@ -128,6 +128,33 @@ final class GusLaunchUITests: XCTestCase {
             capture("vision-guide-date-picker")
         }
 
+        func testVisionEpisodeActionsFitBelowResume() async throws {
+            let base = try await navigationFixture()
+            let app = makeApp()
+            app.launchEnvironment["GUS_DEMO_URL"] = base.absoluteString
+            app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "item/49010000000000000000000000000001"]
+            app.launch()
+            defer { app.terminate() }
+
+            let play = app.buttons["Detail.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 20), app.debugDescription)
+            let first = app.buttons["Detail.nextUp"].firstMatch
+            XCTAssertTrue(first.isHittable)
+            XCTAssertGreaterThan(first.frame.midY, play.frame.maxY)
+            for identifier in ["Detail.restart", "Detail.favorite", "SharePlay", "Detail.download"] {
+                let button = app.buttons[identifier].firstMatch
+                XCTAssertTrue(button.isHittable, identifier)
+                XCTAssertEqual(button.frame.midY, first.frame.midY, accuracy: 2, identifier)
+            }
+            capture("vision-episode-action-row")
+        }
+
+        private func nativeVisionClose(in app: XCUIApplication) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier IN %@", [
+                "UIA.LinearMediaKit.PlayerView.close", "UIA.LinearMediaKit.PlaybackControls.close",
+            ])).firstMatch
+        }
+
         func testVisionVideoClosesToOriginWithOneAction() async throws {
             continueAfterFailure = false
             let url = try XCTUnwrap(URL(string: "http://127.0.0.1:5064"))
@@ -135,16 +162,28 @@ final class GusLaunchUITests: XCTestCase {
                   String(decoding: data, as: UTF8.self).contains("gus-live-tv")
             else { throw XCTSkip("Start the local synthetic Live TV playback fixture.") }
 
+            let movieID = "46010000000000000000000000000003"
             let app = makeApp()
             app.launchEnvironment["GUS_DEMO_URL"] = url.absoluteString
             app.launchEnvironment["GUS_DEMO_USERNAME"] = "live-viewer"
-            app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "item/46010000000000000000000000000003"]
+            app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "item/" + movieID]
             app.launch()
             defer { app.terminate() }
 
             let play = app.buttons["Detail.play"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 20), app.debugDescription)
-            play.tap()
+            try await updateFixture(url, action: "hold-playback", id: movieID)
+            // Repeated fixture runs can leave Resume at the final video frame.
+            app.buttons["Detail.restart"].firstMatch.tap()
+            let openedWhileLoading = nativeVisionClose(in: app).waitForExistence(timeout: 10)
+            let showedAppClose = app.buttons["VideoPlayer.close"].exists
+            let loadingControls = XCTAttachment(string: app.debugDescription)
+            loadingControls.name = "Native controls before stream resolution"
+            loadingControls.lifetime = .keepAlways
+            add(loadingControls)
+            try await updateFixture(url, action: "release-playback", id: movieID)
+            XCTAssertTrue(openedWhileLoading, app.debugDescription)
+            XCTAssertFalse(showedAppClose)
 
             let closeID = "UIA.LinearMediaKit.PlaybackControls.close"
             let close = app.buttons[closeID].firstMatch
@@ -156,6 +195,9 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertFalse(close.frame.isEmpty)
             XCTAssertLessThan(close.frame.midX, window.frame.midX)
             XCTAssertLessThan(close.frame.midY, window.frame.midY)
+            let pause = app.buttons.matching(identifier: "UIA.LinearMediaKit.PlaybackControls.toggle-playback")
+                .matching(NSPredicate(format: "label == %@", "Pause")).firstMatch
+            XCTAssertTrue(pause.waitForExistence(timeout: 20), app.debugDescription)
             let controls = XCTAttachment(string: app.debugDescription)
             controls.name = "Native fullscreen controls"
             controls.lifetime = .keepAlways
@@ -163,7 +205,7 @@ final class GusLaunchUITests: XCTestCase {
             close.tap()
 
             XCTAssertTrue(play.waitForExistence(timeout: 10), app.debugDescription)
-            XCTAssertTrue(play.isHittable)
+            XCTAssertTrue(play.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
             XCTAssertTrue(app.buttons["ContentLink.detailDone"].exists, app.debugDescription)
             XCTAssertFalse(close.exists, app.debugDescription)
         }
@@ -182,27 +224,46 @@ final class GusLaunchUITests: XCTestCase {
             defer { app.terminate() }
 
             let play = app.buttons["Detail.play"].firstMatch
-            let close = app.buttons["VideoPlayer.close"]
+            let recoveryClose = app.buttons["VideoPlayer.close"]
+            #if os(visionOS)
+                let close = nativeVisionClose(in: app)
+            #else
+                let close = recoveryClose
+            #endif
             let failure = app.staticTexts["Can't play this"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 20))
-            try await updateNavigationFixture(base, action: "hold-playback", id: movieID)
+            try await updateFixture(base, action: "hold-playback", id: movieID)
             play.tap()
             XCTAssertTrue(close.waitForExistence(timeout: 10))
-            XCTAssertTrue(app.activityIndicators.firstMatch.exists)
+            #if os(visionOS)
+                XCTAssertFalse(recoveryClose.exists, app.debugDescription)
+            #else
+                XCTAssertTrue(app.activityIndicators.firstMatch.exists)
+            #endif
             XCTAssertFalse(failure.exists)
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(play.isHittable)
+            XCTAssertTrue(play.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
 
-            try await updateNavigationFixture(base, action: "fail-playback", id: movieID)
-            play.tap()
+            #if os(visionOS)
+                try await updateFixture(base, action: "hold-playback", id: movieID)
+                play.tap()
+                XCTAssertTrue(close.waitForExistence(timeout: 10))
+                try await updateFixture(base, action: "fail-playback", id: movieID)
+            #else
+                try await updateFixture(base, action: "fail-playback", id: movieID)
+                play.tap()
+            #endif
             XCTAssertTrue(failure.waitForExistence(timeout: 15))
+            #if os(visionOS)
+                XCTAssertTrue(close.waitForNonExistence(timeout: 10), app.debugDescription)
+            #endif
             XCTAssertTrue(app.buttons["Try again"].isHittable)
-            XCTAssertTrue(close.isHittable)
-            close.tap()
-            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(recoveryClose.isHittable)
+            recoveryClose.tap()
+            XCTAssertTrue(recoveryClose.waitForNonExistence(timeout: 5), app.debugDescription)
             XCTAssertFalse(failure.exists)
-            XCTAssertTrue(play.isHittable)
+            XCTAssertTrue(play.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
         }
 
         private func navigationFixture() async throws -> URL {
@@ -218,7 +279,7 @@ final class GusLaunchUITests: XCTestCase {
             return base
         }
 
-        private func updateNavigationFixture(_ base: URL, action: String, id: String) async throws {
+        private func updateFixture(_ base: URL, action: String, id: String) async throws {
             var request = URLRequest(url: base.appending(path: "fixture/" + action + "/" + id))
             request.httpMethod = "POST"
             let (_, response) = try await URLSession.shared.data(for: request)
@@ -387,7 +448,7 @@ final class GusLaunchUITests: XCTestCase {
 
             open.tap()
             XCTAssertTrue(close.waitForExistence(timeout: 10))
-            try await updateNavigationFixture(base, action: "fail-profile", id: userID)
+            try await updateFixture(base, action: "fail-profile", id: userID)
             XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 15))
             XCTAssertFalse(app.buttons["Profile.save"].exists)
             close.tap()
@@ -411,7 +472,7 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertTrue(add.waitForExistence(timeout: 20))
             add.tap()
             XCTAssertTrue(app.buttons["Remove from Next Up"].firstMatch.waitForExistence(timeout: 10))
-            try await updateNavigationFixture(base, action: "remove-movie", id: account)
+            try await updateFixture(base, action: "remove-movie", id: account)
             app.terminate()
             app.launchArguments = arguments + ["home"]
             app.launch()

@@ -434,11 +434,11 @@ struct UILayoutMetricsTests {
 
         #expect(!playerSource.contains("VideoPlayer(player: player)"))
         let sessionHost = try sourceFile(named: "SessionPlayerHost.swift", under: "Sources/Platform")
-        #expect(sessionHost.contains("content.fullScreenCover(item:"))
+        #expect(sessionHost.contains("player(video)"))
         let ready = try #require(playerSource.range(of: "private var playbackContent:"))
         let status = try #require(playerSource.range(of: "private var playbackStatus:"))
         let playingContent = playerSource[ready.lowerBound ..< status.lowerBound]
-        #expect(playingContent.contains("VisionPlayerSurface(player: player"))
+        #expect(playingContent.contains("VisionPlayerSurface("))
         #expect(!playingContent.contains("ZStack"))
         #expect(!playerSource[status.lowerBound...].contains("VisionPlayerSurface("))
         let visionSurface = try #require(platformSource.components(separatedBy: "#elseif os(visionOS)").last?.components(separatedBy: "#elseif os(macOS)").first)

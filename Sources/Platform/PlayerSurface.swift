@@ -420,7 +420,7 @@ import SwiftUI
     /// Presents AVKit over the originating window scene. The attached view
     /// locates the scene but never embeds the AVPlayerViewController.
     struct VisionPlayerSurface: UIViewControllerRepresentable {
-        let player: AVPlayer
+        let player: AVPlayer?
         let store: PlaybackStore
         let playlists: SavedMediaStore?
         let close: () -> Void
@@ -439,19 +439,27 @@ import SwiftUI
 
         func updateUIViewController(_ anchor: PresentationAnchor, context _: Context) {
             anchor.close = close
-            let controller = anchor.playerController
-            if controller.player !== player {
-                controller.player = player
-            }
             let hasDetails = store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
                 store.stereoFallbackNotice != nil || store.trackSelectionNotice != nil || playlists?.errorMessage != nil
-            if hasDetails, controller.customInfoViewControllers.isEmpty {
-                let info = UIHostingController(rootView: VisionPlaybackDetails(store: store, playlists: playlists))
-                info.title = String(localized: "Playback Details")
-                info.preferredContentSize = CGSize(width: 440, height: 220)
-                controller.customInfoViewControllers = [info]
-            } else if !hasDetails, !controller.customInfoViewControllers.isEmpty {
-                controller.customInfoViewControllers = []
+
+            // AVKit publishes changes to its own SwiftUI controls when its player
+            // changes. Bind outside the representable's update transaction.
+            anchor.bindingUpdate?.cancel()
+            anchor.bindingUpdate = Task { @MainActor [weak anchor] in
+                guard !Task.isCancelled, let anchor else { return }
+                let controller = anchor.playerController
+                let player = player ?? anchor.waitingPlayer
+                if controller.player !== player {
+                    controller.player = player
+                }
+                if hasDetails, controller.customInfoViewControllers.isEmpty {
+                    let info = UIHostingController(rootView: VisionPlaybackDetails(store: store, playlists: playlists))
+                    info.title = String(localized: "Playback Details")
+                    info.preferredContentSize = CGSize(width: 440, height: 220)
+                    controller.customInfoViewControllers = [info]
+                } else if !hasDetails, !controller.customInfoViewControllers.isEmpty {
+                    controller.customInfoViewControllers = []
+                }
             }
         }
 
@@ -461,6 +469,8 @@ import SwiftUI
 
         final class PresentationAnchor: UIViewController, AVExperienceController.Delegate {
             let playerController = AVPlayerViewController()
+            let waitingPlayer = AVPlayer()
+            var bindingUpdate: Task<Void, Never>?
             var close: (() -> Void)?
             private var opening: Task<Void, Never>?
 
@@ -473,11 +483,9 @@ import SwiftUI
                 opening = Task { [weak self] in
                     let result = await experience.transition(to: .expanded)
                     guard !Task.isCancelled, let self, close != nil, result != .completed else { return }
-                    // If the system declines a presentation, keep a visible exit.
-                    playerController.player?.pause()
-                    let alert = UIAlertController(title: String(localized: "Playback Unavailable"), message: nil, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: String(localized: "Close"), style: .cancel) { [weak self] _ in self?.close?() })
-                    present(alert, animated: true)
+                    // Back can end the native loading presentation before expansion
+                    // completes. Retire the request just as we do after playback.
+                    close?()
                 }
             }
 
@@ -494,12 +502,17 @@ import SwiftUI
             func detach() {
                 close = nil
                 playerController.experienceController.delegate = nil
-                playerController.player = nil
+                bindingUpdate?.cancel()
                 let opening = opening
                 opening?.cancel()
-                Task { [playerController] in
-                    // Do not race a pending expansion when the session or item retires.
+                Task { [playerController, waitingPlayer] in
+                    // AVKit waits for an item while opening. If resolution ends
+                    // without a stream, finish that wait with an empty timeline.
+                    if playerController.player === waitingPlayer {
+                        waitingPlayer.replaceCurrentItem(with: AVPlayerItem(asset: AVMutableComposition()))
+                    }
                     await opening?.value
+                    playerController.player = nil
                     let experience = playerController.experienceController
                     if experience.experience != .embedded {
                         await experience.transition(to: .embedded)

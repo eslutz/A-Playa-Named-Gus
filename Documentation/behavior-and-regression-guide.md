@@ -20,9 +20,10 @@ page deduplication. Gus retains AVPlayer/AVKit and current OS 26 fallbacks.
   failure and ready playback, including sources without playback options. Close
   cancels preparation, stops playlist activity and tears down playback before dismissing;
   AVKit keeps its transport area. On visionOS, AVKit opens directly in its expanded
-  experience. Its native Close returns to the originating screen. Preparation and
-  failure each offer an exit before the native controls are available.
-  Video hosts attach their native surface when the player becomes available,
+  experience over the originating screen while the stream is being prepared.
+  The same controller receives the prepared player. Native Close also cancels a
+  pending request. A failed request offers retry and close.
+  On tvOS and macOS, video hosts attach their native surface when the player becomes available,
   retain that surface through readiness, and keep preparation controls above it.
   Native transport remains unavailable until preparation succeeds. Rendering is
   observed independently from the player's advancing clock.

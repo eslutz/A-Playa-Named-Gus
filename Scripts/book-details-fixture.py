@@ -250,6 +250,7 @@ class NavigationHandler(Handler):
             {"Id": f"4901000000000000000000000000000{season['IndexNumber']}",
              "Type": "Episode", "Name": "Episode of " + season["Name"],
              "Overview": "Navigation episode details for " + season["Name"] + ".",
+             "CanDownload": True, "UserData": {"PlaybackPositionTicks": 150000000},
              "SeriesId": self.series["Id"], "SeriesName": self.series["Name"],
              "SeasonId": season["Id"], "ParentIndexNumber": season["IndexNumber"], "IndexNumber": 1}
             for season in self.seasons
@@ -475,6 +476,7 @@ class LiveTVHandler(Handler):
     timers = {}
     lock = Lock()
     media = None
+    movie_playback_gate = None
 
     def programs(self):
         half_hour = -(self.clock.minute % 30)
@@ -551,11 +553,25 @@ class LiveTVHandler(Handler):
                     self.timers.clear()
             return self.respond({"User": user, "AccessToken": "gus-live-viewer" if viewer else "gus-live-dvr",
                                  "ServerId": self.server_id})
+        movie_id = self.movie["Id"]
+        if path == f"/fixture/hold-playback/{movie_id}":
+            type(self).movie_playback_gate = Event()
+            return self.respond(None, 204)
+        if path == f"/fixture/release-playback/{movie_id}":
+            gate = self.movie_playback_gate
+            if gate is None:
+                return self.respond({}, 404)
+            type(self).movie_playback_gate = None
+            gate.set()
+            return self.respond(None, 204)
         if path.endswith("/PlaybackInfo") and self.media:
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
             source = {"Id": "fixture-source", "Container": "ts", "SupportsTranscoding": True,
                       "TranscodingUrl": "/fixture-media/live.m3u8"}
             item_id = path.split("/")[-2]
+            gate = self.movie_playback_gate
+            if item_id == movie_id and gate is not None:
+                gate.wait(timeout=30)
             if any(item_id == channel["Id"] for channel in self.channels):
                 source["LiveStreamId"] = "fixture-live-stream"
             return self.respond({"PlaySessionId": uuid4().hex, "MediaSources": [source]})

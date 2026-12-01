@@ -219,6 +219,8 @@ enum DetailActionMetrics {
         #if os(tvOS)
             // TV's native bordered labels include room for focused captions.
             return 800
+        #elseif os(visionOS)
+            return .infinity
         #else
             return maximumRowWidth
         #endif
