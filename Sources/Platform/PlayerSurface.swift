@@ -469,9 +469,7 @@ import SwiftUI
 
         final class PresentationAnchor: UIViewController, AVExperienceController.Delegate {
             let playerController = AVPlayerViewController()
-            // A zero-duration item lets AVKit finish opening its window even
-            // when resolution fails before the real player is available.
-            let waitingPlayer = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+            let waitingPlayer = AVPlayer()
             var bindingUpdate: Task<Void, Never>?
             var close: (() -> Void)?
             private var opening: Task<Void, Never>?
@@ -507,10 +505,14 @@ import SwiftUI
                 bindingUpdate?.cancel()
                 let opening = opening
                 opening?.cancel()
-                Task { [playerController] in
-                    // Do not race a pending expansion when the session or item retires.
-                    playerController.player = nil
+                Task { [playerController, waitingPlayer] in
+                    // AVKit waits for an item while opening. If resolution ends
+                    // without a stream, finish that wait with an empty timeline.
+                    if playerController.player === waitingPlayer {
+                        waitingPlayer.replaceCurrentItem(with: AVPlayerItem(asset: AVMutableComposition()))
+                    }
                     await opening?.value
+                    playerController.player = nil
                     let experience = playerController.experienceController
                     if experience.experience != .embedded {
                         await experience.transition(to: .embedded)
