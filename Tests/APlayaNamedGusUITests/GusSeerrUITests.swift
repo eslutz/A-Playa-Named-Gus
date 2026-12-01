@@ -865,6 +865,11 @@
             app.launch()
             defer { app.terminate() }
 
+            let invitation = app.buttons["Intelligence.prompt.decline"]
+            if invitation.waitForExistence(timeout: 5) {
+                invitation.click()
+                XCTAssertTrue(invitation.waitForNonExistence(timeout: 5))
+            }
             let discover = app.descendants(matching: .any).matching(identifier: "Discover").firstMatch
             XCTAssertTrue(discover.waitForExistence(timeout: 20))
             discover.click()
