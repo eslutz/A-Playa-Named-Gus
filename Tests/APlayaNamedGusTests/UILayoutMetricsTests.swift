@@ -11,6 +11,15 @@ import Testing
 
 @Suite("UI layout metrics")
 struct UILayoutMetricsTests {
+    #if os(visionOS)
+        @Test("Spatial glass keeps its native appearance for existing saved preferences")
+        func adaptiveGlassAppearance() {
+            for preference in AppearanceSetting.allCases {
+                #expect(preference.colorScheme == nil)
+            }
+        }
+    #endif
+
     #if os(iOS)
         @MainActor
         private func layoutSession(_ provider: FakeMediaProviderSession? = nil) throws -> SessionStore {
@@ -424,7 +433,18 @@ struct UILayoutMetricsTests {
         let platformSource = try sourceFile(named: "PlayerSurface.swift", under: "Sources/Platform")
 
         #expect(!playerSource.contains("VideoPlayer(player: player)"))
-        #expect(playerSource.contains("VisionPlayerSurface(player: player, controlsEnabled: controlsEnabled)"))
+        let sessionHost = try sourceFile(named: "SessionPlayerHost.swift", under: "Sources/Platform")
+        #expect(sessionHost.contains("content.fullScreenCover(item:"))
+        let ready = try #require(playerSource.range(of: "private var playbackContent:"))
+        let status = try #require(playerSource.range(of: "private var playbackStatus:"))
+        let playingContent = playerSource[ready.lowerBound ..< status.lowerBound]
+        #expect(playingContent.contains("VisionPlayerSurface(player: player"))
+        #expect(!playingContent.contains("ZStack"))
+        #expect(!playerSource[status.lowerBound...].contains("VisionPlayerSurface("))
+        let visionSurface = try #require(platformSource.components(separatedBy: "#elseif os(visionOS)").last?.components(separatedBy: "#elseif os(macOS)").first)
+        #expect(visionSurface.contains("customInfoViewControllers = [info]"))
+        #expect(visionSurface.contains("await experience.transition(to: .expanded)"))
+        #expect(visionSurface.contains("context.toExperience == .embedded, context.status == .finished(result: .completed)"))
         #expect(platformSource.contains("#elseif os(visionOS)"))
         #expect(platformSource.contains("struct VisionPlayerSurface: UIViewControllerRepresentable"))
         #expect(platformSource.contains("AVPlayerViewController"))

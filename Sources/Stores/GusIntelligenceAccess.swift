@@ -23,7 +23,7 @@ struct IntelligenceModelRoutes {
     var supportsCloudLocale: (Locale) async throws -> Bool = { _ in false }
 
     static func system() -> Self {
-        #if DEBUG && targetEnvironment(simulator) && !os(tvOS)
+        #if DEBUG && (targetEnvironment(simulator) || os(macOS)) && !os(tvOS)
             let args = ProcessInfo.processInfo.arguments
             if args.contains("--gus-demo-server") || args.contains("--gus-debug-preview-session") {
                 if args.contains("--gus-intelligence-test-unsupported") {

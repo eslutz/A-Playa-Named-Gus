@@ -463,8 +463,8 @@ class LiveTVHandler(Handler):
     library = {"Id": "46010000000000000000000000000000", "Name": "Live TV",
                "CollectionType": "livetv", "Type": "CollectionFolder"}
     channels = [
-        {"Id": "46010000000000000000000000000001", "Type": "TvChannel", "Name": "Fixture One"},
-        {"Id": "46010000000000000000000000000002", "Type": "TvChannel", "Name": "Fixture Two"},
+        {"Id": "46010000000000000000000000000001", "Type": "TvChannel", "Name": "Fixture One", "Number": "2.1"},
+        {"Id": "46010000000000000000000000000002", "Type": "TvChannel", "Name": "Fixture Two", "ChannelNumber": "12"},
     ]
     movie = {"Id": "46010000000000000000000000000003", "Type": "Movie", "Name": "Fixture Movie",
              "OfficialRating": "TV-G", "Overview": "Synthetic video for fullscreen playback.", "RunTimeTicks": 950000000}

@@ -137,7 +137,7 @@ struct MediaListEditor: View {
             #endif
         }
         .confirmationDialog("Discard Unsaved Changes?", isPresented: $discarding) {
-            Button("Discard Changes", role: .destructive) { dismiss() }
+            Button("Discard changes", role: .destructive) { dismiss() }
             Button("Keep Editing", role: .cancel) {}
         }
         .interactiveDismissDisabled(dirty || saving)

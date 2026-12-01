@@ -88,7 +88,7 @@ struct SearchResultsView: View {
         LoadingStateView(
             state: store.state,
             isEmpty: store.results.isEmpty && !store.canLoadMore,
-            emptyTitle: "No Results",
+            emptyTitle: String(localized: "No Results"),
             emptySymbol: "magnifyingglass",
             retryAction: { Task { await store.search(store.query) } }
         ) {

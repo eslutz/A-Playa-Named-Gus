@@ -182,8 +182,17 @@ struct DiscoverBrowseView: View {
         return SearchCompletions.matching(normalizedQuery, candidates: values, limit: 5)
     }
 
+    private var featuredTrending: SeerrFeaturedTrending? {
+        guard let trending, trending.isValid(for: store), var featured = trending.featuredTrending else { return nil }
+        featured.titles = featured.titles.filter {
+            ($0.mediaType == .movie || $0.mediaType == .tv) && store.admits($0)
+        }
+        return featured.titles.isEmpty ? nil : featured
+    }
+
     private var browse: some View {
-        LoadingStateView(
+        let featured = featuredTrending
+        return LoadingStateView(
             state: feedsRevision == accessRevision ? (shelves.isEmpty ? feedState : .loaded) : .loading,
             isEmpty: shelves.isEmpty,
             emptyTitle: String(localized: "No Discover Feeds"),
@@ -202,53 +211,62 @@ struct DiscoverBrowseView: View {
                             }
                         }.focusSection().padding(.vertical, 24)
                     #endif
-                    if let trending, trending.isValid(for: store) {
-                        if let featured = trending.featuredTrending {
-                            SeerrTrendingCarousel(
-                                titles: featured.titles.filter { store.admits($0) },
-                                day: calendar.startOfDay(for: featured.requestedAt),
-                                store: store,
-                                canSaveSelection: featured.canSaveSelection
-                            )
-                            .id("discover.hero")
-                        }
-                        if let error = trending.featuredError {
+                    if let featured {
+                        SeerrTrendingCarousel(
+                            titles: featured.titles,
+                            day: calendar.startOfDay(for: featured.requestedAt),
+                            store: store,
+                            canSaveSelection: featured.canSaveSelection
+                        )
+                        .id("discover.hero")
+                    }
+                    Group {
+                        if let trending, trending.isValid(for: store), let error = trending.featuredError {
                             Text(error).foregroundStyle(.secondary)
                             Button("Retry Trending") {
                                 Task { await trending.loadTrending(for: .now, calendar: calendar, store: store, refresh: true) }
                             }
                         }
-                    }
-                    if let feedError {
-                        Text(feedError).foregroundStyle(.secondary)
-                        Button("Retry Feeds") { Task { await loadFeeds() } }
-                    }
-                    ForEach(shelves, id: \.id) { shelf in
-                        Group {
-                            switch shelf {
-                            case let .titles(feed, catalog):
-                                SeerrDiscoveryShelf(feed: feed, catalog: catalog, store: store) { await shelf.load(store: store, refresh: true) }
-                            case let .categories(directory): SeerrCategoryShelf(directory: directory, store: store)
+                        if let feedError {
+                            Text(feedError).foregroundStyle(.secondary)
+                            Button("Retry Feeds") { Task { await loadFeeds() } }
+                        }
+                        ForEach(shelves, id: \.id) { shelf in
+                            Group {
+                                switch shelf {
+                                case let .titles(feed, catalog):
+                                    SeerrDiscoveryShelf(feed: feed, catalog: catalog, store: store) { await shelf.load(store: store, refresh: true) }
+                                case let .categories(directory): SeerrCategoryShelf(directory: directory, store: store)
+                                }
+                            }
+                            .id(shelf.id)
+                            .task(id: accessRevision) {
+                                if shelf.section != .titles(.trending) {
+                                    await shelf.load(store: store)
+                                }
                             }
                         }
-                        .id(shelf.id)
-                        .task(id: accessRevision) {
-                            if shelf.section != .titles(.trending) {
-                                await shelf.load(store: store)
-                            }
-                        }
+                        Text("Metadata and artwork provided by TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    Text("Metadata and artwork provided by TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    #if os(visionOS)
+                    .padding(.horizontal, DetailPageMetrics.horizontalInset)
+                    .frame(maxWidth: PageContentMetrics.maxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    #endif
                 }
                 .scrollTargetLayout()
-                .padding()
-                .frame(maxWidth: PageContentMetrics.maxWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                #if os(visionOS)
+                    .padding(.bottom)
+                #else
+                    .padding()
+                    .frame(maxWidth: PageContentMetrics.maxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                #endif
             }
             .scrollPosition(id: $scrollID)
-            .lookToScroll()
+            .lookToScroll(.vertical)
             // The header needs Trending even when the server puts its shelf well below the viewport.
             .task(id: TrendingLoadKey(catalog: trending.map(ObjectIdentifier.init), day: today, isActive: scenePhase == .active)) {
                 if scenePhase == .active {
@@ -268,6 +286,9 @@ struct DiscoverBrowseView: View {
                     await shelf.load(store: store, refresh: true)
                 }
             }
+            #if os(visionOS)
+            .modifier(DiscoverHeroViewport(showsHero: featured != nil))
+            #endif
         }
     }
 
@@ -358,7 +379,7 @@ private struct SeerrDiscoveryShelf: View {
             HStack {
                 Text(feed.seerrTitle).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                NavigationLink("See All", value: store.navigationRoute(.catalog(
+                ShelfSeeAllLink(title: feed.seerrTitle, route: store.navigationRoute(.catalog(
                     name: feed.seerrTitle, source: .feed(feed), featured: feed == .trending ? .init(store: catalog) : nil
                 )))
                 .accessibilityIdentifier("Seerr.feed.\(feed.rawValue).showAll")
@@ -394,3 +415,17 @@ private struct SeerrDiscoveryShelf: View {
         }
     }
 }
+
+#if os(visionOS)
+    private struct DiscoverHeroViewport: ViewModifier {
+        let showsHero: Bool
+
+        func body(content: Content) -> some View {
+            GeometryReader { viewport in
+                content
+                    .environment(\.detailArtworkViewportHeight, viewport.size.height)
+                    .ignoresSafeArea(.container, edges: showsHero ? [.top, .horizontal] : [])
+            }
+        }
+    }
+#endif

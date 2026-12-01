@@ -14,12 +14,14 @@ struct SeerrConnectView: View {
     var body: some View {
         NavigationStack {
             SeerrSetupLayout {
-                VStack(alignment: .gusSeerrSetupHeading, spacing: 12) {
-                    Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
-                    Text("Discover your next favorite").font(.title2.bold())
-                    Text("Connect your Seerr server to discover movies and shows, request titles, and follow their availability.").foregroundStyle(.secondary)
-                }
-                .gusSeerrSetupHeading()
+                #if !os(visionOS)
+                    VStack(alignment: .gusSeerrSetupHeading, spacing: 12) {
+                        Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
+                        Text("Discover your next favorite").font(.title2.bold())
+                        Text("Connect your Seerr server to discover movies and shows, request titles, and follow their availability.").foregroundStyle(.secondary)
+                    }
+                    .gusSeerrSetupHeading()
+                #endif
                 VStack(alignment: .leading, spacing: ContentSpacing.group) {
                     Text("Seerr Server URL").font(.subheadline.weight(.medium))
                     TextField("https://seerr.example.com", text: $address)
@@ -28,7 +30,9 @@ struct SeerrConnectView: View {
                         .accessibilityIdentifier("Seerr.serverURL")
                         .disabled(isValidating)
                         .onSubmit { startValidation() }
-                    Text("Your connection is saved for this Gus account on this device.").font(.footnote).foregroundStyle(.secondary)
+                    #if !os(visionOS)
+                        Text("Your connection is saved for this Gus account on this device.").font(.footnote).foregroundStyle(.secondary)
+                    #endif
                 }
                 if let message {
                     Label(message, systemImage: "exclamationmark.triangle")

@@ -21,9 +21,15 @@ SHOW_ID = 950000002
 FESTIVAL_IDS = range(950000011, 950000021)
 PAGINATED_MOVIE_ID = 950000019
 USER = {"id": 12, "displayName": "Gus Fixture Manager", "permissions": 48}
+MANAGE_BLOCKLIST = 268_435_456
 SESSION = "gus-fixture-session"
 LOCK = threading.RLock()
-STATE = {"requests": [], "events": [], "uncertainNext": False, "playableMatches": False}
+STATE = {"requests": [], "events": [], "uncertainNext": False, "playableMatches": False, "manageBlocklist": False, "blockedMovie": False}
+
+
+def fixture_user():
+    permissions = USER["permissions"] | (MANAGE_BLOCKLIST if STATE["manageBlocklist"] else 0)
+    return {**USER, "permissions": permissions}
 
 
 def media(media_id, media_type):
@@ -32,6 +38,8 @@ def media(media_id, media_type):
     status = 3 if any(record["status"] == 2 for record in active) else 2 if active else 1
     if STATE["playableMatches"] and media_id in (MOVIE_ID, PAGINATED_MOVIE_ID):
         status = 5
+    if STATE["blockedMovie"] and (media_id, media_type) == (MOVIE_ID, "movie"):
+        status = 6
     result = {"id": 100 if media_type == "movie" else 101, "tmdbId": media_id, "mediaType": media_type, "status": status}
     if media_type == "tv":
         result["tvdbId"] = 950000003
@@ -149,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/collection/950000010":
             return self.respond({"id": 950000010, "name": "Gus Fixture Collection", "parts": [catalog_item(MOVIE_ID), catalog_item(FESTIVAL_IDS[0])]})
         if path == "/api/v1/auth/me":
-            return self.respond(USER)
+            return self.respond(fixture_user())
         if path == "/api/v1/languages":
             return self.respond([{"iso_639_1": "en", "english_name": "English", "name": "English"}])
         movie_catalog = path in ["/api/v1/discover/movies", "/api/v1/discover/movies/studio/2"]
@@ -214,17 +222,28 @@ class Handler(BaseHTTPRequestHandler):
             STATE["events"].clear()
             STATE["uncertainNext"] = bool(body.get("uncertainNext", False))
             STATE["playableMatches"] = bool(body.get("playableMatches", False))
+            STATE["manageBlocklist"] = bool(body.get("manageBlocklist", False))
+            STATE["blockedMovie"] = False
             return self.respond({"reset": True})
         STATE["events"].append({"method": "POST", "path": path})
         if path in ["/api/v1/auth/local", "/api/v1/auth/jellyfin"]:
             valid_user = body.get("email") == "fixture@example.invalid" if path.endswith("/local") else body.get("username") == "fixture"
             if not valid_user or body.get("password") != "gus-fixture-only":
                 return self.respond({}, 401)
-            return self.respond(USER, cookie=f"connect.sid={SESSION}; Path=/; HttpOnly; SameSite=Lax")
+            return self.respond(fixture_user(), cookie=f"connect.sid={SESSION}; Path=/; HttpOnly; SameSite=Lax")
         if not self.authenticated():
             return self.respond({}, 401)
         if path == "/api/v1/auth/logout":
             return self.respond({}, cookie="connect.sid=; Path=/; Max-Age=0")
+        if path == "/api/v1/blocklist":
+            if not STATE["manageBlocklist"]:
+                return self.respond({}, 403)
+            if (body.get("tmdbId"), body.get("mediaType"), body.get("user")) != (MOVIE_ID, "movie", USER["id"]):
+                return self.respond({}, 400)
+            if STATE["blockedMovie"]:
+                return self.respond({}, 409)
+            STATE["blockedMovie"] = True
+            return self.respond({}, 201)
         if path == "/api/v1/request":
             media_id, media_type = body.get("mediaId"), body.get("mediaType")
             if (media_id, media_type) not in [(MOVIE_ID, "movie"), (SHOW_ID, "tv")]:

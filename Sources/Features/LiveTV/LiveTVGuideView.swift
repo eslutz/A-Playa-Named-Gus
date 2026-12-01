@@ -13,6 +13,9 @@ struct LiveTVGuideView: View {
     @State private var now = Date.now
     @State private var selection: LiveTVGuideProgram?
     @State private var playbackAfterDismissal: ItemRef?
+    #if os(visionOS)
+        @State private var viewport: GuideViewport?
+    #endif
     #if os(tvOS)
         @State private var isGuideVisible = false
 
@@ -81,7 +84,7 @@ struct LiveTVGuideView: View {
             ViewThatFits(in: .horizontal) {
                 HStack {
                     dayPicker
-                    nowButton
+                    timeControl(timelineFits: timelineFits)
                     #if !os(tvOS)
                         Spacer(minLength: 0)
                     #endif
@@ -95,7 +98,7 @@ struct LiveTVGuideView: View {
                 VStack {
                     dayPicker
                     HStack {
-                        nowButton
+                        timeControl(timelineFits: timelineFits)
                         if timelineFits {
                             layoutPicker
                         }
@@ -126,7 +129,18 @@ struct LiveTVGuideView: View {
                 }
             }
         }
+        #if os(visionOS)
+        .onPreferenceChange(GuideViewportKey.self) { viewport = $0 }
+        #endif
         .toolbar {
+            #if os(visionOS)
+                if shouldJumpToNow {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Jump to Now", action: jumpToNow)
+                            .accessibilityIdentifier("LiveTV.guide.now")
+                    }
+                }
+            #endif
             #if os(macOS)
                 ToolbarItem(placement: .primaryAction) { refreshButton }
             #else
@@ -226,13 +240,38 @@ struct LiveTVGuideView: View {
         #endif
     }
 
-    private var nowButton: some View {
-        Button("Now") {
-            now = .now
-            day = nil
-            reset += 1
+    @ViewBuilder
+    private func timeControl(timelineFits: Bool) -> some View {
+        #if os(visionOS)
+            if let window = store.guide.window, window.day == selectedDay {
+                let timeText = timelineFits && !prefersScheduleList ? viewport?.timeText : (window.start ..< window.end).formatted(.interval.hour().minute())
+                if let timeText {
+                    Text(timeText)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityIdentifier("LiveTV.guide.timeRange")
+                }
+            }
+        #else
+            Button("Now", action: jumpToNow)
+                .accessibilityIdentifier("LiveTV.guide.now")
+        #endif
+    }
+
+    #if os(visionOS)
+        private var shouldJumpToNow: Bool {
+            if selectedDay != calendar.startOfDay(for: now) {
+                return true
+            }
+            return viewport?.containsNow == false
         }
-        .accessibilityIdentifier("LiveTV.guide.now")
+    #endif
+
+    private func jumpToNow() {
+        now = .now
+        day = nil
+        reset += 1
     }
 
     private var layoutPicker: some View {
@@ -396,6 +435,25 @@ private enum LiveTVGuideGridLayout {
     case wide
 }
 
+private struct GuideScrollPosition: Equatable {
+    let offset: CGFloat
+    let viewportWidth: CGFloat
+}
+
+#if os(visionOS)
+    private struct GuideViewport: Equatable {
+        let timeText: String
+        let containsNow: Bool
+    }
+
+    private struct GuideViewportKey: PreferenceKey {
+        static let defaultValue: GuideViewport? = nil
+        static func reduce(value: inout GuideViewport?, nextValue: () -> GuideViewport?) {
+            value = nextValue() ?? value
+        }
+    }
+#endif
+
 private struct LiveTVGuideGrid<AiringButton: View>: View {
     let rows: [LiveTVGuideRow]
     let window: LiveTVGuideWindow
@@ -403,7 +461,16 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
     let layout: LiveTVGuideGridLayout
     let provider: any MediaProviderSession
     @ViewBuilder let rowButton: (LiveTVGuideProgram, String) -> AiringButton
-    @State private var horizontalOffset: CGFloat = 0
+    @State private var scrollPosition = GuideScrollPosition(offset: 0, viewportWidth: 0)
+    #if os(visionOS)
+        private var viewport: GuideViewport? {
+            guard let range = window.visibleTimeRange(
+                offset: scrollPosition.offset, viewportWidth: scrollPosition.viewportWidth,
+                channelWidth: channelWidth, halfHourWidth: halfHourWidth
+            ) else { return nil }
+            return GuideViewport(timeText: range.formatted(.interval.hour().minute()), containsNow: range.contains(now))
+        }
+    #endif
     @ScaledMetric(relativeTo: .subheadline) private var compactLaneHeight: CGFloat = 62
     @ScaledMetric(relativeTo: .caption) private var compactHeaderHeight: CGFloat = 32
 
@@ -467,11 +534,14 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
                 }
             }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, geometry.contentOffset.x + geometry.contentInsets.leading)
-        } action: { _, offset in
-            horizontalOffset = offset
+        .onScrollGeometryChange(for: GuideScrollPosition.self) { geometry in
+            GuideScrollPosition(offset: max(0, geometry.contentOffset.x + geometry.contentInsets.leading), viewportWidth: geometry.visibleRect.width)
+        } action: { _, position in
+            scrollPosition = position
         }
+        #if os(visionOS)
+        .preference(key: GuideViewportKey.self, value: viewport)
+        #endif
         #if os(tvOS)
         .focusSection()
         #endif
@@ -499,7 +569,7 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
             .padding(.horizontal, layout == .compact ? 3 : ContentSpacing.group)
             .frame(width: channelWidth, height: height)
             .background(.background)
-            .offset(x: horizontalOffset)
+            .offset(x: scrollPosition.offset)
             .zIndex(1)
     }
 

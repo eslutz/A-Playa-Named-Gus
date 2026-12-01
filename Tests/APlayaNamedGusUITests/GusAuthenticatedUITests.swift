@@ -281,7 +281,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             )
             XCTAssertEqual(
                 app.staticTexts["Intelligence.prompt.settingsPath"].label,
-                "Gus Settings → iCloud Sync → Sync For You to Apple TV."
+                "Gus Settings → iCloud sync → Sync For You to Apple TV."
             )
             capture(app, "for-you-sync-consent")
             app.buttons["Intelligence.prompt.decline"].tap()
@@ -302,7 +302,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             let offset = max(0.5, 1 - 28 / sync.frame.width)
             sync.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
             XCTAssertTrue(syncTitle.waitForExistence(timeout: 10))
-            XCTAssertEqual(allow.label, "Enable Sync")
+            XCTAssertEqual(allow.label, "Enable sync")
             allow.tap()
             let error = settings.staticTexts["Couldn’t verify your iCloud account. Try again."].firstMatch
             XCTAssertTrue(error.waitForExistence(timeout: 10))
@@ -629,6 +629,78 @@ final class GusAuthenticatedUITests: XCTestCase {
     #endif
 
     #if os(visionOS)
+        func testVisionDiscoverHeroLayoutAndPaging() throws {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5062"
+            app.launchArguments = ["--gus-demo-server", "--gus-skip-session-restore", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "home"]
+            app.launch()
+            defer { app.terminate() }
+
+            let discover = app.buttons["Discover"].firstMatch
+            if !discover.waitForExistence(timeout: 5) {
+                let more = app.buttons["More"].firstMatch
+                XCTAssertTrue(more.waitForExistence(timeout: 20), app.debugDescription)
+                more.tap()
+            }
+            XCTAssertTrue(discover.waitForExistence(timeout: 10), app.debugDescription)
+            discover.tap()
+            let connect = app.buttons["Seerr.connect"].firstMatch
+            if connect.waitForExistence(timeout: 4) {
+                connect.tap()
+                let address = app.textFields["Seerr.serverURL"]
+                XCTAssertTrue(address.waitForExistence(timeout: 10))
+                address.tap()
+                let fixtureURL = "http://127.0.0.1:5056"
+                if address.value as? String != fixtureURL {
+                    address.typeText(fixtureURL)
+                }
+                XCTAssertEqual(address.value as? String, fixtureURL)
+                app.buttons["Seerr.continue"].tap()
+                let username = app.textFields["Seerr.username"]
+                XCTAssertTrue(username.waitForExistence(timeout: 10), app.debugDescription)
+                username.tap()
+                username.typeText("fixture@example.invalid")
+                let password = app.secureTextFields["Seerr.password"]
+                password.tap()
+                password.typeText("gus-fixture-only")
+                app.buttons["Seerr.signIn"].tap()
+            }
+
+            let hero = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Seerr.hero.")).firstMatch
+            XCTAssertTrue(hero.waitForExistence(timeout: 20), app.debugDescription)
+            let position = app.descendants(matching: .any)["Seerr.carousel.position"]
+            let next = app.buttons["Seerr.carousel.next"]
+            let previous = app.buttons["Seerr.carousel.previous"]
+            let pause = app.buttons["Seerr.carousel.pause"]
+            if pause.exists {
+                pause.tap()
+                XCTAssertGreaterThanOrEqual(abs(next.frame.midX - pause.frame.midX), 60)
+            }
+            // visionOS exposes the tab ornament as a separate accessibility window.
+            let contentWindow = app.windows.containing(.button, identifier: hero.identifier).firstMatch
+            XCTAssertTrue(contentWindow.exists, app.debugDescription)
+            let window = contentWindow.frame
+            XCTAssertEqual(hero.frame.minX, window.minX, accuracy: 2)
+            XCTAssertEqual(hero.frame.maxX, window.maxX, accuracy: 2)
+            XCTAssertEqual(hero.frame.minY, window.minY, accuracy: 2)
+            XCTAssertTrue(next.isHittable && previous.isHittable)
+            XCTAssertTrue(hero.frame.contains(position.frame))
+            XCTAssertGreaterThan(position.frame.midY, hero.frame.midY)
+            let initial = try XCTUnwrap(position.value as? String)
+            next.tap()
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", initial), object: position)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed)
+            previous.tap()
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", initial), object: position)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+            capture(app, "vision-discover-hero")
+            let title = hero.label.components(separatedBy: ", ").dropLast().joined(separator: ", ")
+            XCTAssertFalse(title.isEmpty)
+            hero.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
+        }
+
         func testBookFittingSynopsisFromLibrary() throws {
             let app = launchBookFixture(route: "home")
             let books = app.buttons["Books"].firstMatch
@@ -711,7 +783,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             if type == "Movie" {
                 button = app.buttons["Detail.play"]
             } else if action == "Read" {
-                button = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue Reading"])).firstMatch
+                button = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue reading"])).firstMatch
             } else {
                 button = app.buttons[action].firstMatch
             }
@@ -835,8 +907,8 @@ final class GusAuthenticatedUITests: XCTestCase {
             defer { finish() }
             let app = launch("settings")
             for (label, explanation) in [
-                ("About Streaming Quality", "Maximum lets compatible files play at original quality."),
-                ("About Remembering Episode Tracks", "Gus remembers the audio and subtitle choices"),
+                ("About streaming quality", "Maximum lets compatible files play at original quality."),
+                ("About remembering episode tracks", "Gus remembers the audio and subtitle choices"),
             ] {
                 try focusTV(app, label: label)
                 XCUIRemote.shared.press(.select)
@@ -880,7 +952,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             }
             func hide() throws {
                 try selectRow(visibleID)
-                try focusTV(app, label: "Hide Menu Item")
+                try focusTV(app, label: "Hide menu item")
                 XCUIRemote.shared.press(.select)
                 _ = try descendToRow([hidden])
                 XCTAssertFalse(visible.exists)
@@ -917,7 +989,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             app.terminate()
             app.launchArguments = ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-route", "home"]
             app.launch()
-            XCTAssertTrue(app.staticTexts["Recently Added Movies"].waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Recently added movies"].waitForExistence(timeout: 30))
             try showTVSidebar(app)
             try focusTV(app, label: "Discover")
             XCUIRemote.shared.press(.select)
@@ -942,7 +1014,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             executionTimeAllowance = 300
             defer { finish() }
             let app = launch("home")
-            XCTAssertTrue(app.staticTexts["Recently Added Movies"].waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Recently added movies"].waitForExistence(timeout: 30))
             try showTVSidebar(app)
             try focusTV(app, label: "Movies")
             XCUIRemote.shared.press(.select)
@@ -986,12 +1058,12 @@ final class GusAuthenticatedUITests: XCTestCase {
             detail.terminate()
 
             let photo = try launch("item/" + required("Photo"))
-            XCTAssertTrue(photo.buttons["Play Slideshow"].waitForExistence(timeout: 20))
-            XCTAssertEqual(photo.buttons["Play Slideshow"].staticTexts.count, 0)
-            try focusTV(photo, label: "Play Slideshow")
+            XCTAssertTrue(photo.buttons["Play slideshow"].waitForExistence(timeout: 20))
+            XCTAssertEqual(photo.buttons["Play slideshow"].staticTexts.count, 0)
+            try focusTV(photo, label: "Play slideshow")
             capture(photo, "toolbar-photo-viewer")
             XCUIRemote.shared.press(.select)
-            XCTAssertTrue(photo.buttons["Pause Slideshow"].waitForExistence(timeout: 10))
+            XCTAssertTrue(photo.buttons["Pause slideshow"].waitForExistence(timeout: 10))
             capture(photo, "toolbar-slideshow")
         }
 
@@ -1009,10 +1081,10 @@ final class GusAuthenticatedUITests: XCTestCase {
                 XCUIRemote.shared.press(.select)
                 XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "Detail.watched").firstMatch.waitForExistence(timeout: 10))
                 capture(app, "tv-remediation-overflow-" + kind.lowercased())
-                if kind == "SynopsisMovie", app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add to Collection")).firstMatch.exists {
-                    try focusTV(app, label: "Add to Collection")
+                if kind == "SynopsisMovie", app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add to collection")).firstMatch.exists {
+                    try focusTV(app, label: "Add to collection")
                     XCUIRemote.shared.press(.select)
-                    XCTAssertTrue(app.staticTexts["Choose Collection"].waitForExistence(timeout: 15))
+                    XCTAssertTrue(app.staticTexts["Choose collection"].waitForExistence(timeout: 15))
                     capture(app, "tv-remediation-collection-chooser")
                 }
                 XCUIRemote.shared.press(.menu)
@@ -1090,7 +1162,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             app.terminate()
             app.launchArguments = ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-route", "home"]
             app.launch()
-            XCTAssertTrue(app.staticTexts["Recently Added Movies"].waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Recently added movies"].waitForExistence(timeout: 30))
             XCUIRemote.shared.press(.menu)
             try focusTV(app, label: "Discover")
             XCUIRemote.shared.press(.select)
@@ -1109,7 +1181,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             let app = try launch("play/" + required("Audio"))
             let nativeAudio = app.cells["AVAudibleSettings"]
             let prepared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                nativeAudio.exists || app.buttons.matching(identifier: "Try Again").allElementsBoundByIndex.contains(where: { $0.isEnabled && $0.isHittable })
+                nativeAudio.exists || app.buttons.matching(identifier: "Try again").allElementsBoundByIndex.contains(where: { $0.isEnabled && $0.isHittable })
             }, object: nil)
             // Resolution can use 30s and native preparation 45s. Wait through those
             // bounded phases plus launch, but surface a visible failure promptly.
@@ -1175,14 +1247,18 @@ final class GusAuthenticatedUITests: XCTestCase {
             defer { resetClient.invalidateAndCancel() }
             let (_, response) = try await resetClient.data(for: reset)
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
-            try prepare()
+            continueAfterFailure = false
             executionTimeAllowance = 360
             defer { finish() }
-            let app = launch("settings")
+            let app = application()
+            app.terminate()
+            app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5062"
+            app.launchArguments = ["--gus-demo-server", "--gus-skip-session-restore", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "settings"]
+            app.launch()
             try focusTV(app, label: "Seerr")
             XCUIRemote.shared.press(.select)
-            if app.buttons["Disconnect This Device"].waitForExistence(timeout: 3) {
-                try focusTV(app, label: "Disconnect This Device")
+            if app.buttons["Disconnect this device"].waitForExistence(timeout: 3) {
+                try focusTV(app, label: "Disconnect this device")
                 XCUIRemote.shared.press(.select)
                 try focusTV(app, label: "Disconnect")
                 XCUIRemote.shared.press(.select)
@@ -1204,7 +1280,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             XCUIRemote.shared.press(.select)
             XCTAssertTrue(app.staticTexts["Request submitted"].waitForExistence(timeout: 15), app.debugDescription)
             capture(app, "tv-seerr-request-confirmed")
-            try focusTV(app, label: "View My Requests")
+            try focusTV(app, label: "View my requests")
             XCUIRemote.shared.press(.select)
             XCTAssertTrue(app.descendants(matching: .any)["Seerr.requests.filter"].waitForExistence(timeout: 15), app.debugDescription)
             XCTAssertTrue(app.staticTexts["Gus Fixture Movie"].waitForExistence(timeout: 10), app.debugDescription)
@@ -1235,7 +1311,7 @@ final class GusAuthenticatedUITests: XCTestCase {
         }
 
         private func enterTVDiscoverFromHome(_ app: XCUIApplication) throws {
-            XCTAssertTrue(app.staticTexts["Recently Added Movies"].waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Recently added movies"].waitForExistence(timeout: 30))
             let discover = app.buttons.matching(NSPredicate(format: "label == %@", "Discover"))
             func sidebarIsInteractive() -> Bool {
                 discover.allElementsBoundByAccessibilityElement.contains { $0.hasFocus || ($0.isEnabled && $0.isHittable && !$0.frame.isEmpty) }
@@ -1284,7 +1360,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             let encoded = "<" + data.map { String(format: "%02x", $0) }.joined() + ">"
             let app = openTVLibrarySearch(arguments: ["-" + key, encoded])
             try completeTVSearch(app, prefix: String(query.dropLast(2)), title: query)
-            XCTAssertTrue(app.staticTexts["No Results"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["No results"].waitForExistence(timeout: 15))
         }
 
         private func openTVLibrarySearch(arguments: [String] = []) -> XCUIApplication {
@@ -1345,19 +1421,21 @@ final class GusAuthenticatedUITests: XCTestCase {
         private func verifyTVTrendingCarousel(_ app: XCUIApplication) throws {
             try focusTV(app, identifier: "Seerr.carousel.pause")
             XCUIRemote.shared.press(.select)
-            let secondPageID = "Seerr.carousel.page.2"
-            let secondPage = app.buttons[secondPageID]
-            try focusTV(app, identifier: secondPageID)
-            let title = secondPage.label
-            XCTAssertFalse(title.isEmpty)
+            let position = app.descendants(matching: .any)["Seerr.carousel.position"]
+            let before = try XCTUnwrap(position.value as? String)
+            try focusTV(app, identifier: "Seerr.carousel.next")
             XCUIRemote.shared.press(.select)
-            let hero = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "Seerr.hero.", title)).firstMatch
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: position)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed)
+            let hero = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Seerr.hero.")).firstMatch
             XCTAssertTrue(hero.waitForExistence(timeout: 10))
+            let title = hero.label.components(separatedBy: ", ").dropLast().joined(separator: ", ")
+            XCTAssertFalse(title.isEmpty)
             try focusTV(app, identifier: hero.identifier)
             XCUIRemote.shared.press(.select)
             XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 10))
             XCUIRemote.shared.press(.menu)
-            XCTAssertTrue(secondPage.waitForExistence(timeout: 10))
+            XCTAssertTrue(position.waitForExistence(timeout: 10))
         }
 
         private func enterTV(_ app: XCUIApplication, identifier: String, text: String) throws {
@@ -1438,7 +1516,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             capture(detail, "tv-detail-aligned")
             try focusTV(detail, identifier: "Detail.more")
             XCUIRemote.shared.press(.select)
-            XCTAssertTrue(detail.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add to Playlist")).firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(detail.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add to playlist")).firstMatch.waitForExistence(timeout: 10))
             capture(detail, "tv-detail-secondary-actions")
             XCUIRemote.shared.press(.menu)
             try focusTV(detail, identifier: "Detail.more")
@@ -1620,7 +1698,7 @@ final class GusAuthenticatedUITests: XCTestCase {
                 }
                 app.terminate()
             }
-            for (route, landmark, name) in try [("home", "Recently Added Movies", "tv-home-light"), ("item/" + required("SynopsisMovie"), "Play", "tv-detail-light")] {
+            for (route, landmark, name) in try [("home", "Recently added movies", "tv-home-light"), ("item/" + required("SynopsisMovie"), "Play", "tv-detail-light")] {
                 app.launchArguments = [
                     "--gus-demo-server",
                     "--gus-disable-cloud-sync",
@@ -1641,7 +1719,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             try prepare()
             defer { finish() }
             let app = launch("home")
-            XCTAssertTrue(app.staticTexts["Recently Added Movies"].firstMatch.waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Recently added movies"].firstMatch.waitForExistence(timeout: 30))
             try focusTV(app, identifier: "NextUp.showAll")
             guard app.state == .runningForeground else {
                 XCTFail("Gus left the foreground before opening the sidebar\n" + app.debugDescription)
@@ -1679,7 +1757,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             let save = app.buttons["Save"].firstMatch
             XCTAssertTrue(save.exists)
             XCTAssertFalse(save.isEnabled)
-            XCTAssertTrue(app.secureTextFields["Current Password"].exists)
+            XCTAssertTrue(app.secureTextFields["Current password"].exists)
             try focusTV(app, label: "Cancel")
             XCUIRemote.shared.press(.select)
             XCTAssertFalse(app.textFields["Username"].waitForExistence(timeout: 2))
@@ -1693,8 +1771,8 @@ final class GusAuthenticatedUITests: XCTestCase {
             let surface = app.descendants(matching: .any).matching(identifier: "VideoPlayer.surface").firstMatch
             let prepared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 surface.exists
-                    || app.staticTexts.matching(identifier: "Can't Play This").allElementsBoundByIndex.contains(where: \.isHittable)
-                    || app.buttons.matching(identifier: "Try Again").allElementsBoundByIndex.contains(where: { $0.isEnabled && $0.isHittable })
+                    || app.staticTexts.matching(identifier: "Can't play this").allElementsBoundByIndex.contains(where: \.isHittable)
+                    || app.buttons.matching(identifier: "Try again").allElementsBoundByIndex.contains(where: { $0.isEnabled && $0.isHittable })
             }, object: nil)
             // Resolution can use 30 seconds and native preparation 45 seconds;
             // allow launch overhead while failing promptly on actionable errors.
@@ -1754,7 +1832,7 @@ final class GusAuthenticatedUITests: XCTestCase {
                 try requireNativeChapter(app.buttons["Detail.more"].waitForExistence(timeout: 30), "Fixture detail did not load")
                 try focusTV(app, identifier: "Detail.more")
                 XCUIRemote.shared.press(.select)
-                try focusTV(app, label: "Start from Beginning")
+                try focusTV(app, label: "Start from beginning")
                 XCUIRemote.shared.press(.select)
                 let elapsed = app.otherElements["AXElapsedTime"]
                 try requireNativeChapter(elapsed.waitForExistence(timeout: 60), "Native elapsed marker unavailable")
@@ -1907,7 +1985,7 @@ final class GusAuthenticatedUITests: XCTestCase {
                 }
                 if index == 2 {
                     XCUIRemote.shared.press(.select)
-                    try focusTV(app, label: "Add to Playlist")
+                    try focusTV(app, label: "Add to playlist")
                     XCUIRemote.shared.press(.select)
                     XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5))
                     XCUIRemote.shared.press(.menu)
@@ -1925,7 +2003,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             capture(app, "tv-detail-more-focused")
             XCUIRemote.shared.press(.select)
             // Native tvOS menu entries are exposed as Other elements inside focused cells.
-            let restart = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Start from Beginning")).firstMatch
+            let restart = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Start from beginning")).firstMatch
             XCTAssertTrue(restart.waitForExistence(timeout: 5), app.debugDescription)
             capture(app, "tv-detail-overflow")
             XCUIRemote.shared.press(.menu)
@@ -1956,7 +2034,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             app.terminate()
             app.launchArguments = ["--gus-demo-server", "--gus-disable-cloud-sync"]
             app.launch()
-            XCTAssertTrue(app.staticTexts["Recently Added Movies"].firstMatch.waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Recently added movies"].firstMatch.waitForExistence(timeout: 30))
             let card = try app.buttons.matching(NSPredicate(format: "label CONTAINS %@", required("MovieTitle"))).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 10))
             try focusTV(app, label: card.label)
@@ -2009,7 +2087,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             try prepare()
             defer { finish() }
             let app = try launch("item/" + required("Book"), arguments: ["--gus-intelligence-test-unsupported"])
-            let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue Reading"])).firstMatch
+            let read = app.buttons.matching(NSPredicate(format: "label IN %@", ["Read", "Continue reading"])).firstMatch
             XCTAssertTrue(read.waitForExistence(timeout: 30))
             for _ in 0 ..< 8 {
                 if read.isHittable {

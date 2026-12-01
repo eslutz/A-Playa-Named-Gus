@@ -64,21 +64,33 @@ struct DownloadedLibraryView: View {
             isSearchFocused = true
         }
         .safeAreaInset(edge: .top) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    mediaTypePicker.pickerStyle(.menu)
-                } else {
-                    mediaTypePicker.pickerStyle(.segmented)
+            #if os(visionOS)
+                mediaTypePicker
+                    .modifier(VisionSectionPickerStyle())
+                    .padding(.horizontal)
+                    .padding(.vertical, ContentSpacing.group)
+            #else
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        mediaTypePicker.pickerStyle(.menu)
+                    } else {
+                        mediaTypePicker.pickerStyle(.segmented)
+                    }
                 }
-            }
-            .padding()
+                .padding()
+            #endif
         }
         .toolbar {
             ToolbarItem {
-                Menu("Downloads Options", systemImage: "ellipsis") {
+                #if os(visionOS)
                     NavigationLink("Manage Downloads", value: GusRoute.screen(.downloads))
-                }
-                .accessibilityIdentifier("Downloads.options")
+                        .accessibilityIdentifier("Downloads.manage")
+                #else
+                    Menu("Downloads Options", systemImage: "ellipsis") {
+                        NavigationLink("Manage Downloads", value: GusRoute.screen(.downloads))
+                    }
+                    .accessibilityIdentifier("Downloads.options")
+                #endif
             }
         }
         .playerPresentation(item: $playerItem)

@@ -59,7 +59,7 @@ struct SeerrCategoryShelf: View {
                 Text(directory.kind.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if directory.kind.isGenre {
-                    NavigationLink("See All", value: store.navigationRoute(.categories(.init(store: directory))))
+                    ShelfSeeAllLink(title: directory.kind.title, route: store.navigationRoute(.categories(.init(store: directory))))
                         .accessibilityIdentifier("Seerr.feed.\(directory.kind.rawValue).showAll")
                 }
             }

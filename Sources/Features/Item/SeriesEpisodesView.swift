@@ -25,7 +25,7 @@ struct SeriesEpisodesView: View {
             LoadingStateView(
                 state: store.seasonsState,
                 isEmpty: store.seasons.isEmpty,
-                emptyTitle: "No Seasons",
+                emptyTitle: String(localized: "No Seasons"),
                 emptySymbol: "rectangle.stack",
                 retryAction: { Task { await store.loadSeasons() } },
                 preservesContent: true
@@ -33,7 +33,7 @@ struct SeriesEpisodesView: View {
                 LoadingStateView(
                     state: store.episodesState,
                     isEmpty: store.episodes.isEmpty,
-                    emptyTitle: "No Episodes",
+                    emptyTitle: String(localized: "No Episodes"),
                     emptySymbol: "play.rectangle",
                     retryAction: { Task { await store.retryEpisodes() } },
                     preservesContent: true

@@ -110,7 +110,7 @@ struct BrowseRefinementTests {
         #expect(description.label.contains("Pilot"))
         #expect(description.label.contains("Season 2"))
         #expect(description.label.contains("Episode 1"))
-        #expect(description.value.contains("In Progress"))
+        #expect(description.value.contains("In progress"))
         #expect(description.value.contains("remaining"))
         #expect(description.value.contains("Favorite"))
     }
@@ -300,6 +300,21 @@ struct BrowseRefinementTests {
         #expect(LiveTVGuideWindow.selectableDays(from: today, through: nil, calendar: calendar) == today ... today)
         #expect(LiveTVGuideWindow.selectableDays(from: today, through: tomorrow.addingTimeInterval(60), calendar: calendar) == today ... tomorrow)
         #expect(LiveTVGuideWindow.selectableDays(from: today, through: fortnight.addingTimeInterval(60), calendar: calendar) == today ... fortnight)
+    }
+
+    @Test("guide time range excludes pinned channels and clamps through resizing and overscroll")
+    func guideVisibleTimeRange() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let calendar = Calendar(identifier: .gregorian)
+        let window = LiveTVGuideWindow(day: date, now: .distantPast, calendar: calendar)
+        func range(offset: CGFloat, width: CGFloat) -> Range<Date>? {
+            window.visibleTimeRange(offset: offset, viewportWidth: width, channelWidth: 160, halfHourWidth: 140)
+        }
+        #expect(range(offset: -60, width: 440) == window.start ..< window.start.addingTimeInterval(3600))
+        #expect(range(offset: 140, width: 580) == window.start.addingTimeInterval(1800) ..< window.start.addingTimeInterval(7200))
+        #expect(range(offset: 100_000, width: 440) == window.end.addingTimeInterval(-3600) ..< window.end)
+        #expect(range(offset: 140, width: 100_000) == window.start ..< window.end)
+        #expect(range(offset: 140, width: 160) == nil)
     }
 
     @Test("explicit saved season survives resume alignment and refresh")

@@ -65,6 +65,9 @@ struct SeerrTitleDetailView: View {
     let store: SeerrStore
     @State private var detail: SeerrTitleDetailStore
     @State private var requestTitle: SeerrTitle?
+    @State private var confirmBlock = false
+    @State private var blockDisabled = false
+    @State private var confirmedBlockRequest = 0
     @State private var reportTitle: SeerrTitle?
     @State private var externalURL: URL?
     @Environment(\.openURL) private var openURL
@@ -104,6 +107,7 @@ struct SeerrTitleDetailView: View {
         .task(id: accessRevision) {
             requestTitle = nil
             reportTitle = nil
+            confirmBlock = false
             await detail.load(store: store)
         }
         .gusTVTask(item: $requestTitle, onDismiss: { Task { await detail.load(store: store) } }) { title in
@@ -141,6 +145,10 @@ struct SeerrTitleDetailView: View {
                 if store.user?.canCreateIssues == true, title.mediaInfo != nil {
                     Button("Report an Issue", systemImage: "exclamationmark.bubble") { reportTitle = title }
                 }
+                if store.user?.canManageBlocklist == true, title.mediaInfo?.status != .blocklisted {
+                    Button("Add to Blocklist", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
+                        .disabled(blockDisabled)
+                }
                 Button("Open in Seerr", systemImage: "arrow.up.right.square") {
                     let url = client.baseURL.appending(path: "\(detail.mediaType.rawValue)/\(title.id)")
                     openURL(url) { accepted in
@@ -152,6 +160,10 @@ struct SeerrTitleDetailView: View {
             } label: { GusToolbarLabel("More Actions", systemImage: "ellipsis") }
                 .gusTVToolbarIcon()
                 .accessibilityLabel("More Actions")
+                .accessibilityIdentifier("Seerr.title.more")
+                .confirmationDialog("Block \(title.displayTitle)?", isPresented: $confirmBlock, titleVisibility: .visible) {
+                    Button("Block \(title.displayTitle)", role: .destructive) { confirmedBlockRequest += 1 }
+                } message: { Text("This prevents Seerr requests for this title for all users.") }
         }
     }
 
@@ -264,7 +276,7 @@ struct SeerrTitleDetailView: View {
             #if os(tvOS)
                 moreActions.gusTVToolbarIcon()
             #endif
-            SeerrBlocklistAction(title: title) {
+            SeerrBlocklistAction(title: title, confirmedRequest: confirmedBlockRequest, disabled: $blockDisabled) {
                 detail.invalidate()
                 Task { await detail.load(store: store) }
             }
@@ -356,8 +368,7 @@ private struct SeerrRelatedTitlesSection: View {
                     Text(heading).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if !catalog.items.isEmpty || catalog.hasMore {
-                        NavigationLink("See All", value: store.navigationRoute(.catalog(name: heading, source: source)))
-                            .accessibilityLabel(String(localized: "See All \(heading)"))
+                        ShelfSeeAllLink(title: heading, route: store.navigationRoute(.catalog(name: heading, source: source)))
                             .accessibilityIdentifier(linkID)
                     }
                 }

@@ -88,6 +88,7 @@ final class VideoPlaylistPlaybackCoordinator {
         let surviving = Set(serverLists.videoPlaylist(id: playlistID, scope: scope, supplemental: playlists)?.entries.map(\.id) ?? [])
         _ = sequence.advance(after: current, surviving: surviving)
         if sequence.currentID == nil {
+            active = false
             finished = true
             playlists.setCursor(id: stateID, entryID: nil, positionTicks: nil, finished: true, scope: scope)
             player.teardown()
@@ -97,7 +98,6 @@ final class VideoPlaylistPlaybackCoordinator {
     }
 
     func skip(_ player: PlaybackStore) async {
-        player.teardown()
         errorMessage = nil
         await completed(player)
     }
@@ -115,6 +115,7 @@ final class VideoPlaylistPlaybackCoordinator {
     }
 
     func stop(_ player: PlaybackStore) {
+        guard active else { return }
         checkpoint(player, activity: true)
         active = false
         player.teardown()

@@ -5,7 +5,7 @@ import SwiftUI
 struct LoadingStateView<Content: View>: View {
     let state: LoadState
     var isEmpty: Bool = false
-    var emptyTitle: String = "Nothing Here Yet"
+    var emptyTitle: String = String(localized: "Nothing Here Yet")
     var emptySymbol: String = "tray"
     var emptyArtwork: Image?
     var retryAction: (() -> Void)?

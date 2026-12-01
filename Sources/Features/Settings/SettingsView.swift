@@ -28,7 +28,9 @@ struct SettingsView: View {
     @AppStorage(ContentRatingGate.limitDefaultsKey) private var manualLimit = ContentRatingGate.Limit.off
     @AppStorage(ContentRatingGate.hideUnratedDefaultsKey) private var hideUnratedContent = false
     @AppStorage(MediaItem.seriesProgressKey) private var showSeriesProgress = false
-    @AppStorage(AppearanceSetting.defaultsKey) private var appearanceRawValue = AppearanceSetting.system.rawValue
+    #if !os(visionOS)
+        @AppStorage(AppearanceSetting.defaultsKey) private var appearanceRawValue = AppearanceSetting.system.rawValue
+    #endif
     @AppStorage(PlaybackQuality.defaultsKey) private var playbackQualityRawValue = PlaybackQuality.maximum.rawValue
     @AppStorage(PlaybackPreferences.autoPlayNextEpisodeKey) private var autoPlayNextEpisode = true
 
@@ -173,11 +175,13 @@ struct SettingsView: View {
             }
 
             Section {
-                Picker("Appearance", selection: $appearanceRawValue) {
-                    ForEach(AppearanceSetting.allCases) { appearance in
-                        Text(appearance.title).tag(appearance.rawValue)
+                #if !os(visionOS)
+                    Picker("Appearance", selection: $appearanceRawValue) {
+                        ForEach(AppearanceSetting.allCases) { appearance in
+                            Text(appearance.title).tag(appearance.rawValue)
+                        }
                     }
-                }
+                #endif
                 #if os(iOS)
                     ThemeSettingsControls()
                 #endif
@@ -193,7 +197,9 @@ struct SettingsView: View {
             } header: {
                 Text("Appearance")
             } footer: {
-                Text("System follows your device's light and dark setting. Navigation customizes which sections appear in the main menu.")
+                #if !os(visionOS)
+                    Text("System follows your device's light and dark setting. Navigation customizes which sections appear in the main menu.")
+                #endif
             }
 
             #if os(tvOS)

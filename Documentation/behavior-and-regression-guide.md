@@ -19,7 +19,9 @@ page deduplication. Gus retains AVPlayer/AVKit and current OS 26 fallbacks.
 - iOS and iPadOS video retain a native Close button above AVKit during preparation,
   failure and ready playback, including sources without playback options. Close
   cancels preparation, stops playlist activity and tears down playback before dismissing;
-  AVKit keeps its transport area. Other platforms retain their existing dismissal.
+  AVKit keeps its transport area. On visionOS, AVKit opens directly in its expanded
+  experience. Its native Close returns to the originating screen. Preparation and
+  failure each offer an exit before the native controls are available.
   Video hosts attach their native surface when the player becomes available,
   retain that surface through readiness, and keep preparation controls above it.
   Native transport remains unavailable until preparation succeeds. Rendering is
@@ -33,7 +35,7 @@ page deduplication. Gus retains AVPlayer/AVKit and current OS 26 fallbacks.
   not reissue the request, and the target's SwiftUI focus binding acknowledges
   it without another focus write or task scheduling. Native remote interaction
   separately verifies where focus actually lands.
-  Pushed destinations own their scope explicitly, including direct Show All and
+  Pushed destinations own their scope explicitly, including direct **See all** and
   Discover detail routes; the navigation root's custom namespace does not reach
   every pushed page.
   Playlist and collection tasks return to More; version choices return to Version
@@ -127,7 +129,7 @@ page deduplication. Gus retains AVPlayer/AVKit and current OS 26 fallbacks.
 | F11 | Role-aware artwork and fallback adoption | MediaArtworkRequest, ordered URL candidates and lease-owned OS 27 native image transport; OS 26 native fallback | BrowseRefinementTests; test native reuse and cancellation by lease |
 | F12 | Complete shared accessible media identity | Shared Jellyfin and Seerr metadata projections | BrowseRefinementTests; physical VoiceOver acceptance pending |
 | F13 | Resume-aligned initial series selection | Initial preferred season/episode, explicit-selection retention | BrowseRefinementTests, UIRemediationTests; exercise native focus in the target fixture |
-| F14 | Latest-feed expansion on every main platform | Native Show All routes shared across main platforms | Source/caller coverage; exercise representative Show All interactions |
+| F14 | Latest-feed expansion on every main platform | Native **See all** links shared across main platforms | Open a shelf from its heading and return to the same row |
 | F15 | Retained-content refresh | ForegroundLoadPhase plus domain-specific refresh/page errors; strict download metadata errors/retry | LibraryStoreTests, ItemDetailActionTests, SeerrCatalogStoreTests, BrowseRefinementTests, DownloadStoreIntegrationTests.unreadableMetadataLoading |
 | F16 | Full-content continuation | Raw-offset paging, ordered queue continuation, full shuffle collection; incomplete advertised collections fail visibly | BrowseRefinementTests, including incompleteCollection; PlaybackLifecyclePolicyTests |
 | F17 | Superseding first-page query changes | Immutable query identity and generation cancellation | LibraryStoreTests, BrowseRefinementTests |

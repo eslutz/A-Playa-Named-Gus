@@ -27,7 +27,14 @@ struct PosterCard: View {
 
             captions
         }
+        #if os(visionOS)
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape([.interaction, .hoverEffect], .rect(cornerRadius: 16))
+        .hoverEffect(.highlight)
+        #else
         .contentShape(Rectangle())
+        #endif
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(statusItem?.mediaAccessibility(showSeriesProgress: showSeriesProgress).value ?? "")
@@ -49,8 +56,10 @@ struct PosterCard: View {
         )
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .posterHoverEffect()
-        .gusTVArtworkStatus(item: statusItem)
+        #if !os(visionOS)
+            .posterHoverEffect()
+        #endif
+            .gusTVArtworkStatus(item: statusItem)
     }
 
     private var captions: some View {
@@ -129,5 +138,23 @@ extension PosterCard {
             onExhausted: onExhausted
         )
         statusItem = item
+    }
+}
+
+/// A shelf's heading identifies its destination when navigating with VoiceOver.
+struct ShelfSeeAllLink: View {
+    let title: String
+    let route: GusRoute
+
+    var body: some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 4) {
+                Text("See All")
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityLabel(Text("See All \(title)"))
     }
 }

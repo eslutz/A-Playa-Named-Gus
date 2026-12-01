@@ -21,7 +21,7 @@ final class WatchControlIntentTests: XCTestCase {
         app.launch()
         defer {
             if app.state == .runningForeground {
-                let signOut = app.buttons["Sign Out"]
+                let signOut = app.buttons["Sign out"]
                 for _ in 0 ..< 12 where !signOut.isHittable {
                     app.swipeUp(velocity: .fast)
                 }
