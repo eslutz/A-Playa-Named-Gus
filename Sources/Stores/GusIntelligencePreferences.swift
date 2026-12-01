@@ -84,7 +84,7 @@ final class GusIntelligencePreferences {
     }
 
     private static func storage(_ defaults: UserDefaults) -> UserDefaults {
-        #if DEBUG && targetEnvironment(simulator)
+        #if DEBUG && (targetEnvironment(simulator) || os(macOS))
             let args = ProcessInfo.processInfo.arguments
             if args.contains("--gus-demo-server") || args.contains("--gus-debug-preview-session"),
                let index = args.firstIndex(of: "--gus-intelligence-test-suite"), args.indices.contains(index + 1),

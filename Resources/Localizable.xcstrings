@@ -2530,6 +2530,12 @@
     "Apple can process submitted searches and, when For You is enabled, selected titles, descriptions, and viewing interests. Requests use your daily quota.": {
 
     },
+    "Get picks on Home based on your Jellyfin favorites and playback history.": {
+      "comment": "Body of the macOS For You invitation. Home is the name of the app destination."
+    },
+    "Change this in Settings → Library Intelligence.": {
+      "comment": "Settings path shown beneath the explanation in the macOS For You invitation."
+    },
     "Get recommendations based on your Jellyfin favorites and playback history.": {
 
     },

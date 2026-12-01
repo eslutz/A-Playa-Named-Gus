@@ -94,6 +94,12 @@ private struct IntelligencePromptView: View {
     var body: some View {
         #if os(iOS)
             IntelligencePhonePrompt(kind: prompt == .forYou ? .forYou : .cloud, respond: respond)
+        #elseif os(macOS)
+            if prompt == .forYou {
+                macInvitation
+            } else {
+                platformSheet
+            }
         #elseif os(visionOS)
             if prompt == .forYou {
                 visionInvitation
@@ -104,6 +110,45 @@ private struct IntelligencePromptView: View {
             platformSheet
         #endif
     }
+
+    #if os(macOS)
+        private var macInvitation: some View {
+            VStack(alignment: .trailing, spacing: 24) {
+                HStack(alignment: .top, spacing: 16) {
+                    Image("GusWelcomeIcon")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 56, height: 56)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Enable For You?")
+                            .font(.title2.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Get picks on Home based on your Jellyfin favorites and playback history.")
+                            .accessibilityIdentifier("Intelligence.prompt.message")
+                        Text("Change this in Settings → Library Intelligence.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("Intelligence.prompt.settingsPath")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 8) {
+                    Button("Not Now", role: .cancel) { respond(false) }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("Intelligence.prompt.decline")
+                    Button("Enable For You") { respond(true) }
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("Intelligence.prompt.allow")
+                }
+            }
+            .padding(24)
+            .frame(idealWidth: 448)
+            .presentationSizing(.fitted)
+        }
+    #endif
 
     #if os(visionOS)
         @Environment(\.dynamicTypeSize) private var typeSize

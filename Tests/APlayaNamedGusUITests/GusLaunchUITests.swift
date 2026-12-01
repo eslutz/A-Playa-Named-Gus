@@ -12,6 +12,51 @@ final class GusLaunchUITests: XCTestCase {
         XCTAssertTrue(connectButton(in: app).waitForExistence(timeout: 5))
     }
 
+    #if os(macOS)
+        func testMacForYouInvitationKeyboardChoices() {
+            continueAfterFailure = false
+            let app = makeApp()
+            defer { app.terminate() }
+            for appearance in ["light", "dark"] {
+                let enable = appearance == "dark"
+                app.launchArguments = [
+                    "--gus-skip-session-restore", "--gus-debug-preview-session", "--gus-disable-cloud-sync",
+                    "--gus-intelligence-test-local", "--gus-intelligence-test-suite", UUID().uuidString,
+                    "-dev.ericslutz.gus.appearance", appearance,
+                ]
+                app.launch()
+                let sheet = app.sheets.firstMatch
+                let allow = sheet.buttons["Intelligence.prompt.allow"]
+                let decline = sheet.buttons["Intelligence.prompt.decline"]
+                XCTAssertTrue(allow.waitForExistence(timeout: 15), app.debugDescription)
+                XCTAssertTrue(allow.isHittable && decline.isHittable)
+                XCTAssertEqual(allow.frame.midY, decline.frame.midY, accuracy: 2)
+                XCTAssertGreaterThan(allow.frame.minX, decline.frame.maxX)
+                XCTAssertTrue(sheet.staticTexts["Intelligence.prompt.message"].exists)
+                XCTAssertTrue(sheet.staticTexts["Intelligence.prompt.settingsPath"].exists)
+                let image = XCTAttachment(screenshot: sheet.screenshot())
+                image.name = "mac-for-you-" + appearance
+                image.lifetime = .keepAlways
+                add(image)
+
+                app.typeKey(enable ? .return : .escape, modifierFlags: [])
+                XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+                app.terminate()
+                app.launch()
+                XCTAssertTrue(app.windows["Gus.Browser"].waitForExistence(timeout: 10))
+                XCTAssertFalse(allow.waitForExistence(timeout: 3))
+                let shelf = app.windows["Gus.Browser"].descendants(matching: .any)
+                    .matching(NSPredicate(format: "identifier == %@", "ForYou.heading")).firstMatch
+                if enable {
+                    XCTAssertTrue(shelf.waitForExistence(timeout: 15), app.debugDescription)
+                } else {
+                    XCTAssertFalse(shelf.exists)
+                }
+                app.terminate()
+            }
+        }
+    #endif
+
     #if os(visionOS)
         func testVisionForYouInvitationRecordsDecline() {
             continueAfterFailure = false
