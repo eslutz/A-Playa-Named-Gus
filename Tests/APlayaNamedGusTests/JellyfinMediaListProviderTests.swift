@@ -544,6 +544,22 @@ struct JellyfinLiveTVProviderTests {
         #expect(page.programs.first?.id == "program")
     }
 
+    @Test("Guide coverage accounts for an earlier airing that ends later")
+    func guideCoverage() async throws {
+        let latest = #"{"Items":[{"Id":"late-start","Type":"Program","ChannelId":"channel","Name":"Sports","StartDate":"2099-01-14T23:00:00Z","EndDate":"2099-01-15T00:00:00Z"}]}"#
+        let overlap = #"{"Items":[{"Id":"late-end","Type":"Program","ChannelId":"channel","Name":"Movie","StartDate":"2099-01-14T22:00:00Z","EndDate":"2099-01-15T01:00:00Z"}],"TotalRecordCount":1}"#
+        let fixture = try NativeListFixture(jsonResponses: [(latest, 200), (overlap, 200)])
+        defer { fixture.finish() }
+        let end = try await LiveTVGuideStore.listingsEnd(after: .now, provider: fixture.provider)
+        let expected = try Date("2099-01-15T01:00:00Z", strategy: .iso8601)
+        #expect(end == expected)
+        let queries = fixture.state.requests.compactMap { $0.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } }
+        #expect(queries.count == 2)
+        #expect(queries.first?.contains(URLQueryItem(name: "sortOrder", value: "Descending")) == true)
+        #expect(queries.first?.contains(URLQueryItem(name: "limit", value: "1")) == true)
+        #expect(queries.last?.contains { $0.name == "maxStartDate" } == false)
+    }
+
     @Test("Live TV capability uses actual permission and enabled-user JSON", arguments: Capability.allCases)
     func availabilityJSON(_ scenario: Capability) async throws {
         let user = scenario == .denied ? allowedUser.replacingOccurrences(of: "\"EnableLiveTvAccess\":true", with: "\"EnableLiveTvAccess\":false") : allowedUser

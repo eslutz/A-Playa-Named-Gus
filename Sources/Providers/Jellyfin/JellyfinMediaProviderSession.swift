@@ -1177,12 +1177,27 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
 }
 
 extension JellyfinMediaProviderSession: LiveTVGuideProviding {
-    func liveTVPrograms(from: Date, until: Date, channelID: String?, offset: Int, limit: Int) async throws -> LiveTVGuidePage {
+    func liveTVPrograms(from: Date, until: Date?, channelID: String?, offset: Int, limit: Int) async throws -> LiveTVGuidePage {
         let parameters = Paths.GetLiveTvProgramsParameters(
             channelIDs: channelID.map { [$0] }, userID: userID, maxStartDate: until, minEndDate: from,
             startIndex: offset, limit: limit, sortBy: [.startDate], sortOrder: [.ascending],
             enableImages: false, enableUserData: false, enableTotalRecordCount: true
         )
+        return try await liveTVPrograms(parameters: parameters)
+    }
+
+    func latestLiveTVProgram(after date: Date) async throws -> LiveTVGuideProgram? {
+        let page = try await liveTVPrograms(parameters: .init(
+            userID: userID, minEndDate: date, limit: 1, sortBy: [.startDate], sortOrder: [.descending],
+            enableImages: false, enableUserData: false, enableTotalRecordCount: false
+        ))
+        guard page.rawCount == 0 || !page.programs.isEmpty else {
+            throw GusError.server(String(localized: "The server returned an incomplete program guide."))
+        }
+        return page.programs.first
+    }
+
+    private func liveTVPrograms(parameters: Paths.GetLiveTvProgramsParameters) async throws -> LiveTVGuidePage {
         let response = try await NetworkRetryPolicy.idempotent.run {
             try await client.browse(Paths.getLiveTvPrograms(parameters: parameters))
         }.value

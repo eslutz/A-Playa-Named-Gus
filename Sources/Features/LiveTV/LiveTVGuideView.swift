@@ -25,16 +25,30 @@ struct LiveTVGuideView: View {
         .autoupdatingCurrent
     }
 
-    private var days: [Date] {
-        LiveTVGuideWindow.days(from: now, calendar: calendar)
+    private var selectableDays: ClosedRange<Date> {
+        LiveTVGuideWindow.selectableDays(from: now, through: store.guide.listingsEnd, calendar: calendar)
     }
 
     private var selectedDay: Date {
-        if let day, days.contains(day) {
+        let range = selectableDays
+        if let day = day.map({ calendar.startOfDay(for: $0) }), range.contains(day) {
             return day
         }
-        return calendar.startOfDay(for: now)
+        return range.lowerBound
     }
+
+    #if os(tvOS)
+        private var days: [Date] {
+            let range = selectableDays
+            var days = [range.lowerBound]
+            var date = range.lowerBound
+            while let interval = calendar.dateInterval(of: .day, for: date), interval.end <= range.upperBound {
+                date = interval.end
+                days.append(date)
+            }
+            return days
+        }
+    #endif
 
     private var rows: [LiveTVGuideRow] {
         let programs = store.guide.programs.filter {
@@ -74,7 +88,6 @@ struct LiveTVGuideView: View {
                     if timelineFits {
                         layoutPicker
                     }
-                    refreshButton
                     #if os(tvOS)
                         Spacer(minLength: 0)
                     #endif
@@ -86,7 +99,6 @@ struct LiveTVGuideView: View {
                         if timelineFits {
                             layoutPicker
                         }
-                        refreshButton
                     }
                 }
             }
@@ -114,6 +126,13 @@ struct LiveTVGuideView: View {
                 }
             }
         }
+        .toolbar {
+            #if os(macOS)
+                ToolbarItem(placement: .primaryAction) { refreshButton }
+            #else
+                ToolbarItem(placement: .topBarTrailing) { refreshButton }
+            #endif
+        }
         #if os(tvOS)
         .onAppear { isGuideVisible = true }
         .onDisappear { isGuideVisible = false }
@@ -123,6 +142,10 @@ struct LiveTVGuideView: View {
             if store.guide.window?.day != date || store.guide.state == .idle || reset != 0 {
                 await load(day: date)
             }
+        }
+        .task(id: CoverageID(day: selectableDays.lowerBound, isActive: scenePhase == .active)) {
+            guard scenePhase == .active else { return }
+            await store.guide.loadCoverage(after: .now, session: store.session)
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -148,6 +171,11 @@ struct LiveTVGuideView: View {
         }
     }
 
+    private struct CoverageID: Equatable {
+        let day: Date
+        let isActive: Bool
+    }
+
     private struct LoadID: Equatable, Hashable {
         let day: Date
         let reset: Int
@@ -166,25 +194,36 @@ struct LiveTVGuideView: View {
         return nil
     }
 
+    private var daySelection: Binding<Date> {
+        Binding(
+            get: { selectedDay },
+            set: { day = calendar.startOfDay(for: $0) }
+        )
+    }
+
+    @ViewBuilder
     private var dayPicker: some View {
-        Menu {
-            ForEach(days, id: \.self) { date in
-                Button {
-                    day = date
-                } label: {
-                    if date == selectedDay {
-                        Label(date.formatted(.dateTime.weekday(.wide).month().day()), systemImage: "checkmark")
-                    } else {
-                        Text(date, format: .dateTime.weekday(.wide).month().day())
+        #if os(tvOS)
+            // SwiftUI DatePicker is unavailable on tvOS. Use the system selection
+            // indicator so the date labels all have the same alignment.
+            Menu {
+                Picker("Guide Date", selection: daySelection) {
+                    ForEach(days, id: \.self) { date in
+                        Text(date, format: .dateTime.weekday(.wide).month().day()).tag(date)
                     }
                 }
+            } label: {
+                Label(selectedDay.formatted(.dateTime.weekday(.abbreviated).month().day()), systemImage: "calendar")
             }
-        } label: {
-            Label(selectedDay.formatted(.dateTime.weekday(.abbreviated).month().day()), systemImage: "calendar")
-        }
-        .accessibilityLabel("Guide Date")
-        .accessibilityValue(selectedDay.formatted(date: .complete, time: .omitted))
-        .accessibilityIdentifier("LiveTV.guide.date")
+            .accessibilityLabel("Guide Date")
+            .accessibilityValue(selectedDay.formatted(date: .complete, time: .omitted))
+            .accessibilityIdentifier("LiveTV.guide.date")
+        #else
+            DatePicker("Guide Date", selection: daySelection, in: selectableDays, displayedComponents: .date)
+                .datePickerStyle(.compact)
+                .labelsHidden()
+                .accessibilityIdentifier("LiveTV.guide.date")
+        #endif
     }
 
     private var nowButton: some View {
@@ -197,15 +236,17 @@ struct LiveTVGuideView: View {
     }
 
     private var layoutPicker: some View {
-        Menu {
-            Picker("Guide Layout", selection: $prefersScheduleList) {
-                Label("Timeline", systemImage: "rectangle.split.3x1").tag(false)
-                Label("Schedule List", systemImage: "list.bullet").tag(true)
-            }
-        } label: {
-            Label("Guide Layout", systemImage: prefersScheduleList ? "list.bullet" : "rectangle.split.3x1")
+        Picker("Guide Layout", selection: $prefersScheduleList) {
+            Label("Timeline", systemImage: "rectangle.split.3x1")
+                .labelStyle(.iconOnly)
+                .tag(false)
+            Label("Schedule List", systemImage: "list.bullet")
+                .labelStyle(.iconOnly)
+                .tag(true)
         }
-        .accessibilityValue(prefersScheduleList ? "Schedule List" : "Timeline")
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
         .accessibilityIdentifier("LiveTV.guide.layout")
     }
 
@@ -229,7 +270,8 @@ struct LiveTVGuideView: View {
         async let channels: Void = store.reload(.channels)
         async let timers: Void = store.reload(.scheduled)
         async let permission: Void = store.guide.loadRecordingPermission(session: store.session)
-        _ = await(guide, channels, timers, permission)
+        async let coverage: Void = store.guide.loadCoverage(after: .now, session: store.session)
+        _ = await(guide, channels, timers, permission, coverage)
     }
 
     private func scheduleList(_ rows: [LiveTVGuideRow]) -> some View {

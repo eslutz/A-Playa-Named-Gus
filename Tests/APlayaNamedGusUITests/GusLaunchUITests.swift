@@ -230,6 +230,32 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
         }
 
+        func testLiveTVGuideToolbarAndLayoutControls() async throws {
+            guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Tests the compact Guide toolbar.") }
+            continueAfterFailure = false
+            XCUIDevice.shared.orientation = .portrait
+            let app = try await launchLiveTVGuide()
+            defer { app.terminate() }
+
+            let refresh = app.navigationBars["Live TV"].buttons["LiveTV.guide.refresh"]
+            XCTAssertTrue(refresh.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(refresh.isHittable)
+            refresh.tap()
+
+            let layout = app.segmentedControls["LiveTV.guide.layout"]
+            XCTAssertTrue(layout.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(layout.buttons.count, 2)
+            layout.buttons.element(boundBy: 1).tap()
+            let list = app.descendants(matching: .any).matching(identifier: "LiveTV.guide.list").firstMatch
+            XCTAssertTrue(list.waitForExistence(timeout: 10), app.debugDescription)
+            videoScreenshot("live-tv-guide-controls")
+
+            let date = app.descendants(matching: .any).matching(identifier: "LiveTV.guide.date").firstMatch
+            XCTAssertTrue(date.isHittable, app.debugDescription)
+            date.tap()
+            videoScreenshot("live-tv-guide-calendar")
+        }
+
         func testLiveTVGuideRecordsAndTunes() async throws {
             continueAfterFailure = false
             XCUIDevice.shared.orientation = .portrait
