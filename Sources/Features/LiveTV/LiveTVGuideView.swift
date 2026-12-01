@@ -74,7 +74,6 @@ struct LiveTVGuideView: View {
                     if timelineFits {
                         layoutPicker
                     }
-                    refreshButton
                     #if os(tvOS)
                         Spacer(minLength: 0)
                     #endif
@@ -86,7 +85,6 @@ struct LiveTVGuideView: View {
                         if timelineFits {
                             layoutPicker
                         }
-                        refreshButton
                     }
                 }
             }
@@ -113,6 +111,13 @@ struct LiveTVGuideView: View {
                     .id(LoadID(day: selectedDay, reset: reset))
                 }
             }
+        }
+        .toolbar {
+            #if os(macOS)
+                ToolbarItem(placement: .primaryAction) { refreshButton }
+            #else
+                ToolbarItem(placement: .topBarTrailing) { refreshButton }
+            #endif
         }
         #if os(tvOS)
         .onAppear { isGuideVisible = true }
@@ -166,25 +171,37 @@ struct LiveTVGuideView: View {
         return nil
     }
 
+    private var daySelection: Binding<Date> {
+        Binding(
+            get: { selectedDay },
+            set: { day = calendar.startOfDay(for: $0) }
+        )
+    }
+
+    @ViewBuilder
     private var dayPicker: some View {
-        Menu {
-            ForEach(days, id: \.self) { date in
-                Button {
-                    day = date
-                } label: {
-                    if date == selectedDay {
-                        Label(date.formatted(.dateTime.weekday(.wide).month().day()), systemImage: "checkmark")
-                    } else {
-                        Text(date, format: .dateTime.weekday(.wide).month().day())
+        #if os(tvOS)
+            // SwiftUI DatePicker is unavailable on tvOS. Use the system selection
+            // indicator so the date labels all have the same alignment.
+            Menu {
+                Picker("Guide Date", selection: daySelection) {
+                    ForEach(days, id: \.self) { date in
+                        Text(date, format: .dateTime.weekday(.wide).month().day()).tag(date)
                     }
                 }
+            } label: {
+                Label(selectedDay.formatted(.dateTime.weekday(.abbreviated).month().day()), systemImage: "calendar")
             }
-        } label: {
-            Label(selectedDay.formatted(.dateTime.weekday(.abbreviated).month().day()), systemImage: "calendar")
-        }
-        .accessibilityLabel("Guide Date")
-        .accessibilityValue(selectedDay.formatted(date: .complete, time: .omitted))
-        .accessibilityIdentifier("LiveTV.guide.date")
+            .accessibilityLabel("Guide Date")
+            .accessibilityValue(selectedDay.formatted(date: .complete, time: .omitted))
+            .accessibilityIdentifier("LiveTV.guide.date")
+        #else
+            let today = calendar.startOfDay(for: now)
+            DatePicker("Guide Date", selection: daySelection, in: today ... (days.last ?? today), displayedComponents: .date)
+                .datePickerStyle(.compact)
+                .labelsHidden()
+                .accessibilityIdentifier("LiveTV.guide.date")
+        #endif
     }
 
     private var nowButton: some View {
@@ -197,15 +214,17 @@ struct LiveTVGuideView: View {
     }
 
     private var layoutPicker: some View {
-        Menu {
-            Picker("Guide Layout", selection: $prefersScheduleList) {
-                Label("Timeline", systemImage: "rectangle.split.3x1").tag(false)
-                Label("Schedule List", systemImage: "list.bullet").tag(true)
-            }
-        } label: {
-            Label("Guide Layout", systemImage: prefersScheduleList ? "list.bullet" : "rectangle.split.3x1")
+        Picker("Guide Layout", selection: $prefersScheduleList) {
+            Label("Timeline", systemImage: "rectangle.split.3x1")
+                .labelStyle(.iconOnly)
+                .tag(false)
+            Label("Schedule List", systemImage: "list.bullet")
+                .labelStyle(.iconOnly)
+                .tag(true)
         }
-        .accessibilityValue(prefersScheduleList ? "Schedule List" : "Timeline")
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
         .accessibilityIdentifier("LiveTV.guide.layout")
     }
 
