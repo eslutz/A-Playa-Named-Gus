@@ -44,22 +44,39 @@ struct DiscoverView: View {
         .toolbar {
             #if !os(tvOS)
                 ToolbarItem {
-                    Menu("Discover", systemImage: "ellipsis") {
+                    #if os(visionOS)
                         if store.isConnected {
-                            NavigationLink { SeerrRequestsView() } label: { Label("My Requests", systemImage: "clock") }
-                            if store.user?.canManageRequests == true {
-                                NavigationLink { SeerrRequestsView(managing: true) } label: { Label("Manage Requests", systemImage: "checklist") }
+                            discoverMenu
+                        } else {
+                            NavigationLink { SeerrSettingsView() } label: {
+                                Label("Discover Settings", systemImage: "gearshape")
                             }
+                            .accessibilityIdentifier("Seerr.settings")
                         }
-                        NavigationLink { SeerrSettingsView() } label: { Label("Discover Settings", systemImage: "gearshape") }
-                    }
-                    .gusIPadIconOnly()
-                    .accessibilityIdentifier("Seerr.menu")
+                    #else
+                        discoverMenu
+                    #endif
                 }
             #endif
         }
         .gusTVTask(isPresented: $showingSetup) { SeerrConnectView() }
     }
+
+    #if !os(tvOS)
+        private var discoverMenu: some View {
+            Menu("Discover", systemImage: "ellipsis") {
+                if store.isConnected {
+                    NavigationLink { SeerrRequestsView() } label: { Label("My Requests", systemImage: "clock") }
+                    if store.user?.canManageRequests == true {
+                        NavigationLink { SeerrRequestsView(managing: true) } label: { Label("Manage Requests", systemImage: "checklist") }
+                    }
+                }
+                NavigationLink { SeerrSettingsView() } label: { Label("Discover Settings", systemImage: "gearshape") }
+            }
+            .gusIPadIconOnly()
+            .accessibilityIdentifier("Seerr.menu")
+        }
+    #endif
 
     private func hide() {
         preferences.setVisibility(

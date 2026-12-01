@@ -802,7 +802,7 @@ struct LibrariesLandingView: View {
             LoadingStateView(
                 state: store.libraryState,
                 isEmpty: store.libraries.isEmpty,
-                emptyTitle: "No Libraries",
+                emptyTitle: String(localized: "No Libraries"),
                 emptySymbol: "rectangle.stack",
                 retryAction: { Task { await store.loadLibraries() } },
                 preservesContent: true

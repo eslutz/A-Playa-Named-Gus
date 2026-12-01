@@ -3,7 +3,7 @@ import SwiftUI
 /// App-wide appearance preference: follow the system, or force light/dark.
 ///
 /// Stored in `UserDefaults` (see `defaultsKey`) and applied at the window root via
-/// `preferredColorScheme`, so it covers every platform with one mechanism.
+/// `preferredColorScheme`, on platforms with light and dark appearances.
 enum AppearanceSetting: String, CaseIterable, Identifiable {
     case system
     case light
@@ -28,13 +28,18 @@ enum AppearanceSetting: String, CaseIterable, Identifiable {
 
     /// The scheme to force, or `nil` to follow the system.
     var colorScheme: ColorScheme? {
-        switch self {
-        case .system:
-            return nil
-        case .light:
-            return .light
-        case .dark:
-            return .dark
-        }
+        #if os(visionOS)
+            // Spatial glass adapts to the room. Forcing light appearance makes its labels dark.
+            nil
+        #else
+            switch self {
+            case .system:
+                return nil
+            case .light:
+                return .light
+            case .dark:
+                return .dark
+            }
+        #endif
     }
 }

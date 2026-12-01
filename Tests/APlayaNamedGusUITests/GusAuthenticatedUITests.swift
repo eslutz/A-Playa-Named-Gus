@@ -669,21 +669,24 @@ final class GusAuthenticatedUITests: XCTestCase {
 
             let hero = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Seerr.hero.")).firstMatch
             XCTAssertTrue(hero.waitForExistence(timeout: 20), app.debugDescription)
-            let window = app.windows.firstMatch.frame
-            XCTAssertEqual(hero.frame.minX, window.minX, accuracy: 2)
-            XCTAssertEqual(hero.frame.maxX, window.maxX, accuracy: 2)
-            XCTAssertEqual(hero.frame.minY, window.minY, accuracy: 2)
             let position = app.descendants(matching: .any)["Seerr.carousel.position"]
             let next = app.buttons["Seerr.carousel.next"]
             let previous = app.buttons["Seerr.carousel.previous"]
+            let pause = app.buttons["Seerr.carousel.pause"]
+            if pause.exists {
+                pause.tap()
+                XCTAssertGreaterThanOrEqual(abs(next.frame.midX - pause.frame.midX), 60)
+            }
+            // visionOS exposes the tab ornament as a separate accessibility window.
+            let contentWindow = app.windows.containing(.button, identifier: hero.identifier).firstMatch
+            XCTAssertTrue(contentWindow.exists, app.debugDescription)
+            let window = contentWindow.frame
+            XCTAssertEqual(hero.frame.minX, window.minX, accuracy: 2)
+            XCTAssertEqual(hero.frame.maxX, window.maxX, accuracy: 2)
+            XCTAssertEqual(hero.frame.minY, window.minY, accuracy: 2)
             XCTAssertTrue(next.isHittable && previous.isHittable)
             XCTAssertTrue(hero.frame.contains(position.frame))
             XCTAssertGreaterThan(position.frame.midY, hero.frame.midY)
-            let pause = app.buttons["Seerr.carousel.pause"]
-            if pause.exists {
-                XCTAssertGreaterThanOrEqual(abs(next.frame.midX - pause.frame.midX), 60)
-                pause.tap()
-            }
             let initial = try XCTUnwrap(position.value as? String)
             next.tap()
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", initial), object: position)

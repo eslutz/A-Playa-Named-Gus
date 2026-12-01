@@ -13,7 +13,7 @@ struct WatchBrowseView: View {
         LoadingStateView(
             state: state,
             isEmpty: libraries.isEmpty,
-            emptyTitle: "No Libraries",
+            emptyTitle: String(localized: "No Libraries"),
             emptySymbol: "rectangle.stack",
             retryAction: { Task { await load() } },
             preservesContent: true
@@ -209,7 +209,7 @@ struct WatchAlbumView: View {
         LoadingStateView(
             state: state,
             isEmpty: tracks.isEmpty && continuation == nil,
-            emptyTitle: "No Tracks",
+            emptyTitle: String(localized: "No Tracks"),
             emptySymbol: "music.note",
             retryAction: { Task { await load() } },
             preservesContent: true

@@ -222,7 +222,7 @@ private struct WatchSeriesSearchEpisodes: View {
     var body: some View {
         LoadingStateView(
             state: store.state, isEmpty: store.episodes.isEmpty && !store.canLoadMore,
-            emptyTitle: "No Episodes", emptySymbol: "tv", retryAction: { Task { await loadNext() } },
+            emptyTitle: String(localized: "No Episodes"), emptySymbol: "tv", retryAction: { Task { await loadNext() } },
             preservesContent: true
         ) {
             List {

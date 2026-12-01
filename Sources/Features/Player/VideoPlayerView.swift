@@ -147,8 +147,8 @@ struct VideoPlayerView: View {
         }
     }
 
-    /// SessionPlayerHost presents this content in its fullScreenCover. AVKit must
-    /// be the only rendered view during ordinary visionOS playback to vend Back.
+    /// Keep session and playlist state in their original cover while AVKit
+    /// presents the native expanded experience over that cover's window scene.
     @ViewBuilder private var playbackContent: some View {
         #if os(visionOS)
             if let store, store.state == .ready, let player = store.player,

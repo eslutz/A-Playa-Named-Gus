@@ -11,6 +11,15 @@ import Testing
 
 @Suite("UI layout metrics")
 struct UILayoutMetricsTests {
+    #if os(visionOS)
+        @Test("Spatial glass keeps its native appearance for existing saved preferences")
+        func adaptiveGlassAppearance() {
+            for preference in AppearanceSetting.allCases {
+                #expect(preference.colorScheme == nil)
+            }
+        }
+    #endif
+
     #if os(iOS)
         @MainActor
         private func layoutSession(_ provider: FakeMediaProviderSession? = nil) throws -> SessionStore {
@@ -434,8 +443,8 @@ struct UILayoutMetricsTests {
         #expect(!playerSource[status.lowerBound...].contains("VisionPlayerSurface("))
         let visionSurface = try #require(platformSource.components(separatedBy: "#elseif os(visionOS)").last?.components(separatedBy: "#elseif os(macOS)").first)
         #expect(visionSurface.contains("customInfoViewControllers = [info]"))
-        #expect(visionSurface.contains("willEndFullScreenPresentationWithAnimationCoordinator"))
-        #expect(visionSurface.contains("!transition.isCancelled"))
+        #expect(visionSurface.contains("await experience.transition(to: .expanded)"))
+        #expect(visionSurface.contains("context.toExperience == .embedded, context.status == .finished(result: .completed)"))
         #expect(platformSource.contains("#elseif os(visionOS)"))
         #expect(platformSource.contains("struct VisionPlayerSurface: UIViewControllerRepresentable"))
         #expect(platformSource.contains("AVPlayerViewController"))

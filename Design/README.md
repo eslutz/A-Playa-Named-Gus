@@ -136,6 +136,29 @@ local comparison workflow.
 - Start with iPhone **Video / Native player / Controls visible**. Compare current channel and on-demand playback with controls shown and hidden, plus preparation and failure with a reachable exit. Use candidate AVKit captures for system chrome and retain the origin screen in dismissal captures.
 - Check canonical file and frame IDs before editing the live Sketch documents. The tracked reference snapshots remain the starting points for this handoff.
 
+## Vision Pro build 64 review handoff
+
+The following studies use the frame names in the tracked visionOS document
+(`512CF582-9480-4E1D-85DC-A2C8037876BE`). Edits to the canonical private
+document and updated Sketch renders are pending. Sketch reported zero open
+documents and its workspace browser displayed an expired subscription or trial.
+The locally cached visionOS cloud document has a different document ID.
+
+| Editable study | Candidate behavior to show |
+| --- | --- |
+| **Components / Navigation / Eight visible tabs / Home selected**, **Screens / V02 Home**, **V10 Search** | Place Search at the top of the rail. Keep Home selected for a new scene and show the account’s ordered destinations below Search. Pair the **See all** shelf action with its chevron. Include the artwork and captions in each poster’s padded hover target. |
+| **Screens / V04 Downloaded** and **V11 Downloads manager** | Show a compact media picker above empty or populated content and a direct **Manage downloads** toolbar action. At accessibility sizes or insufficient width, show the current filter in a menu. |
+| New Live TV study on **Screens** | Use the Downloads selector as the layout reference. Keep Channels, Guide, Recordings and Scheduled in the same location. Show channel numbers, logos, names and current programs in whole-row targets. In Guide, pair the date picker with the visible time range and show **Jump to now** when browsing away. Include the schedule list at large text sizes. |
+| **Screens / V21 Discover**, **V27 Connect to Seerr** and **States / S10 Connect to Seerr** | Extend featured backdrop artwork to the window edges. Place the title over the fade and keep shelf headings inset. In the disconnected state, show the direct settings action. Place the setup form near the top in a centered column up to 520 pt wide. Keep it scrollable at large text sizes. |
+| **Screens / V13 Video playback** and the originating detail | Show AVKit’s playback controls and native exit. Pair this with the return to the item that started playback. Capture the app’s preparation and error states separately. |
+| New For You invitation on **States** | Show the fitted system sheet with its explanation, Settings path and two actions. Stack the actions at accessibility sizes. Use the candidate’s sentence case for controls and help text throughout the studies. |
+
+For the [build 64 review](https://github.com/eslutz/A-Playa-Named-Gus/issues/98), compare spatial glass in light and dark surroundings. Vision Pro uses the system’s adaptive appearance, including when upgrading with a saved Light preference. [Apple materials guidance](https://developer.apple.com/design/human-interface-guidelines/materials)
+
+Capture the app and Sketch frames at matching sizes. Record the simulator
+runtime and fixture for Live TV, Seerr, and playback. Verify gaze, comfort,
+and physical-device interaction separately.
+
 ## tvOS design validation
 
 The Sketch document represents glass, focus transitions, and keyboards

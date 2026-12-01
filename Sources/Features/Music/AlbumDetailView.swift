@@ -23,7 +23,7 @@ struct AlbumDetailView: View {
         LoadingStateView(
             state: state,
             isEmpty: tracks.isEmpty && continuation == nil,
-            emptyTitle: "No Tracks",
+            emptyTitle: String(localized: "No Tracks"),
             emptySymbol: "music.note",
             retryAction: { Task { await loadTracks() } },
             preservesContent: true
@@ -232,7 +232,7 @@ struct ArtistAlbumsView: View {
         LoadingStateView(
             state: state,
             isEmpty: albums.isEmpty,
-            emptyTitle: "No Albums",
+            emptyTitle: String(localized: "No Albums"),
             emptySymbol: "music.note.list",
             retryAction: { Task { await loadAlbums() } }
         ) {

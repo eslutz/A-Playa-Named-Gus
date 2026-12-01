@@ -417,35 +417,32 @@ import SwiftUI
     }
 
 #elseif os(visionOS)
-    /// The exclusive playing surface of the session's full-screen cover.
+    /// Presents AVKit over the originating window scene. The attached view
+    /// locates the scene but never embeds the AVPlayerViewController.
     struct VisionPlayerSurface: UIViewControllerRepresentable {
         let player: AVPlayer
         let store: PlaybackStore
         let playlists: SavedMediaStore?
         let close: () -> Void
 
-        func makeCoordinator() -> Coordinator {
-            Coordinator(close: close)
-        }
-
-        func makeUIViewController(context: Context) -> AVPlayerViewController {
-            let controller = AVPlayerViewController()
-            controller.player = player
-            controller.delegate = context.coordinator
+        func makeUIViewController(context _: Context) -> PresentationAnchor {
+            let anchor = PresentationAnchor()
+            let controller = anchor.playerController
             controller.allowsPictureInPicturePlayback = false
             controller.canStartPictureInPictureAutomaticallyFromInline = false
             controller.updatesNowPlayingInfoCenter = false
             controller.appliesPreferredDisplayCriteriaAutomatically = true
             controller.experienceController.allowedExperiences = .recommended(including: [.expanded, .immersive])
-            controller.experienceController.configuration.expanded.automaticTransitionToImmersive = .default
-            return controller
+            controller.experienceController.delegate = anchor
+            return anchor
         }
 
-        func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        func updateUIViewController(_ anchor: PresentationAnchor, context _: Context) {
+            anchor.close = close
+            let controller = anchor.playerController
             if controller.player !== player {
                 controller.player = player
             }
-            context.coordinator.close = close
             let hasDetails = store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
                 store.stereoFallbackNotice != nil || store.trackSelectionNotice != nil || playlists?.errorMessage != nil
             if hasDetails, controller.customInfoViewControllers.isEmpty {
@@ -458,23 +455,54 @@ import SwiftUI
             }
         }
 
-        static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
-            coordinator.close = nil
-            controller.delegate = nil
-            controller.player = nil
+        static func dismantleUIViewController(_ anchor: PresentationAnchor, coordinator _: Void) {
+            anchor.detach()
         }
 
-        @MainActor final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
+        final class PresentationAnchor: UIViewController, AVExperienceController.Delegate {
+            let playerController = AVPlayerViewController()
             var close: (() -> Void)?
+            private var opening: Task<Void, Never>?
 
-            init(close: @escaping () -> Void) {
-                self.close = close
+            override func viewDidAppear(_ animated: Bool) {
+                super.viewDidAppear(animated)
+                guard opening == nil, let scene = view.window?.windowScene else { return }
+                let experience = playerController.experienceController
+                experience.configuration.placement = .over(scene: scene)
+                experience.configuration.expanded.fallbackPlacement = .over(scene: scene)
+                opening = Task { [weak self] in
+                    let result = await experience.transition(to: .expanded)
+                    guard !Task.isCancelled, let self, close != nil, result != .completed else { return }
+                    // If the system declines a presentation, keep a visible exit.
+                    playerController.player?.pause()
+                    let alert = UIAlertController(title: String(localized: "Playback Unavailable"), message: nil, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: String(localized: "Close"), style: .cancel) { [weak self] _ in self?.close?() })
+                    present(alert, animated: true)
+                }
             }
 
-            func playerViewController(_ playerViewController: AVPlayerViewController, willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
-                coordinator.animate(alongsideTransition: nil) { [weak self] transition in
-                    if !transition.isCancelled {
-                        self?.close?()
+            func experienceController(_: AVExperienceController, didChangeTransitionContext context: AVExperienceController.TransitionContext) {
+                if context.toExperience == .embedded, context.status == .finished(result: .completed) {
+                    // There is no embedded player to return to. End the original route.
+                    close?()
+                }
+            }
+
+            func experienceController(_: AVExperienceController, prepareForTransitionUsing _: AVExperienceController.TransitionContext) async {}
+            func experienceController(_: AVExperienceController, didChangeAvailableExperiences _: AVExperienceController.Experiences) {}
+
+            func detach() {
+                close = nil
+                playerController.experienceController.delegate = nil
+                playerController.player = nil
+                let opening = opening
+                opening?.cancel()
+                Task { [playerController] in
+                    // Do not race a pending expansion when the session or item retires.
+                    await opening?.value
+                    let experience = playerController.experienceController
+                    if experience.experience != .embedded {
+                        await experience.transition(to: .embedded)
                     }
                 }
             }

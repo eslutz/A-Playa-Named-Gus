@@ -156,7 +156,7 @@ struct BookSeriesDetailView: View {
             } else if let store {
                 let series = store.bookCatalog.series(ref.key)
                 let members = series?.members ?? []
-                LoadingStateView(state: store.state, isEmpty: members.isEmpty, emptyTitle: "No Titles in This Series", emptySymbol: "books.vertical", retryAction: { Task { await store.load() } }) {
+                LoadingStateView(state: store.state, isEmpty: members.isEmpty, emptyTitle: String(localized: "No Titles in This Series"), emptySymbol: "books.vertical", retryAction: { Task { await store.load() } }) {
                     ArtworkDetailPage {
                         DetailCoverHeader(maximumCoverWidth: 220) {
                             let cover = ContentRatingGate.coverMembers(members, limit: contentPolicy.limit, hideUnrated: contentPolicy.hideUnrated, count: 1, ageCeiling: contentPolicy.ageCeiling).first

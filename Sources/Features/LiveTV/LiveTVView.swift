@@ -181,20 +181,22 @@ struct LiveTVView: View {
                 #endif
             }
             .buttonStyle(.plain)
+            #if !os(visionOS)
+                .accessibilityElement(children: .ignore)
+            #endif
+                .accessibilityLabel(channel.mediaAccessibility.label)
+                .accessibilityValue(channel.mediaAccessibility.value)
             #if os(visionOS)
                 .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
             #endif
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(channel.mediaAccessibility.label)
-                .accessibilityValue(channel.mediaAccessibility.value)
             #if os(iOS)
-                .contextMenu {
-                    VideoPlaybackSetupButton(item: channel) { choices in
-                        guard session.isActive, ContentRatingGate.admitsStored(channel) else { return }
-                        let request = choices.applying(to: PlaybackRequest(item: channel))
-                        playerItem = ItemRef(item: channel, serverID: session.server.id, userID: session.user.id, playbackRequest: request)
-                    }
+            .contextMenu {
+                VideoPlaybackSetupButton(item: channel) { choices in
+                    guard session.isActive, ContentRatingGate.admitsStored(channel) else { return }
+                    let request = choices.applying(to: PlaybackRequest(item: channel))
+                    playerItem = ItemRef(item: channel, serverID: session.server.id, userID: session.user.id, playbackRequest: request)
                 }
+            }
             #endif
         }
         .listStyle(.plain)

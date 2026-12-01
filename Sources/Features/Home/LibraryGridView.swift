@@ -136,7 +136,7 @@ struct LibraryGridView: View {
                     } else {
                         LoadingStateView(
                             state: store.state, isEmpty: store.items.isEmpty && !store.canLoadMore,
-                            emptyTitle: "Empty Library", emptySymbol: "rectangle.on.rectangle",
+                            emptyTitle: String(localized: "Empty Library"), emptySymbol: "rectangle.on.rectangle",
                             emptyArtwork: emptyCover?.image, retryAction: { Task { await store.load() } }
                         ) {
                             grid(store)

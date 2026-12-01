@@ -206,6 +206,59 @@
             finishConnectedSession(app)
         }
 
+        func testTitleBlocklistConfirmationAndCancellation() async throws {
+            let app = try await connectedDiscover(demoURL: "http://127.0.0.1:5062", manageBlocklist: true)
+            defer { app.terminate() }
+            let menu = openFixtureMovieMenu(in: app)
+            let add = app.buttons["Add to blocklist"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 5))
+            add.tap()
+            let block = app.buttons["Block Gus Fixture Movie"].firstMatch
+            XCTAssertTrue(block.waitForExistence(timeout: 5))
+            let cancel = app.buttons["Cancel"].firstMatch
+            if cancel.exists {
+                cancel.tap()
+            } else {
+                // A regular-width native popover dismisses when tapped outside its bounds.
+                app.navigationBars["Gus Fixture Movie"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+            }
+            XCTAssertTrue(block.waitForNonExistence(timeout: 5))
+            let cancelled = try await fixtureState()
+            XCTAssertFalse(cancelled.blockedMovie)
+            XCTAssertFalse(cancelled.events.contains { $0.method == "POST" && $0.path == "/api/v1/blocklist" })
+
+            menu.tap()
+            add.tap()
+            XCTAssertTrue(block.waitForExistence(timeout: 5))
+            block.tap()
+            XCTAssertTrue(menu.waitForNonExistence(timeout: 15), app.debugDescription)
+            let confirmed = try await fixtureState()
+            XCTAssertTrue(confirmed.blockedMovie)
+            XCTAssertEqual(confirmed.events.filter { $0.method == "POST" && $0.path == "/api/v1/blocklist" }.count, 1)
+            finishConnectedSession(app)
+        }
+
+        func testTitleBlocklistMenuRequiresPermission() async throws {
+            let app = try await connectedDiscover(demoURL: "http://127.0.0.1:5062")
+            defer { app.terminate() }
+            _ = openFixtureMovieMenu(in: app)
+            XCTAssertTrue(app.buttons["Open in Seerr"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Add to blocklist"].exists)
+            finishConnectedSession(app)
+        }
+
+        private func openFixtureMovieMenu(in app: XCUIApplication) -> XCUIElement {
+            let movie = app.buttons["Seerr.title.movie.950000001"].firstMatch
+            reveal(movie, in: app)
+            movie.tap()
+            XCTAssertTrue(app.navigationBars["Gus Fixture Movie"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["Add to blocklist"].exists)
+            let menu = app.buttons["Seerr.title.more"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 10))
+            menu.tap()
+            return menu
+        }
+
         func testRequestAndRequestSeasonsUsePrimaryActions() async throws {
             let app = try await connectedDiscover(appearance: "dark")
             defer { app.terminate() }
@@ -328,8 +381,8 @@
             finishConnectedSession(app)
         }
 
-        private func connectedDiscover(appearance: String? = nil, customAccent: String? = nil, demoURL: String? = nil) async throws -> XCUIApplication {
-            let app = try await prepare(appearance: appearance, customAccent: customAccent, demoURL: demoURL)
+        private func connectedDiscover(appearance: String? = nil, customAccent: String? = nil, demoURL: String? = nil, manageBlocklist: Bool = false) async throws -> XCUIApplication {
+            let app = try await prepare(appearance: appearance, customAccent: customAccent, demoURL: demoURL, manageBlocklist: manageBlocklist)
             executionTimeAllowance = 540
             if !app.staticTexts["Connected"].exists || !app.staticTexts["Gus Fixture Manager"].exists {
                 connect(app)
@@ -489,7 +542,7 @@
             capture("seerr-pending-manager-history-refreshed-empty")
         }
 
-        private func prepare(uncertainNext: Bool = false, appearance: String? = nil, customAccent: String? = nil, exerciseCloudConsent: Bool = false, demoURL: String? = nil) async throws -> XCUIApplication {
+        private func prepare(uncertainNext: Bool = false, appearance: String? = nil, customAccent: String? = nil, exerciseCloudConsent: Bool = false, demoURL: String? = nil, manageBlocklist: Bool = false) async throws -> XCUIApplication {
             continueAfterFailure = false
             executionTimeAllowance = 240
             let app = XCUIApplication()
@@ -497,7 +550,7 @@
             XCUIDevice.shared.orientation = .portrait
             let health = try JSONDecoder().decode(FixtureHealth.self, from: await fixtureData("/__fixture/health"))
             XCTAssertEqual(health.fixture, "gus-discover")
-            let reset = try JSONEncoder().encode(FixtureReset(uncertainNext: uncertainNext, playableMatches: demoURL != nil))
+            let reset = try JSONEncoder().encode(FixtureReset(uncertainNext: uncertainNext, playableMatches: demoURL != nil, manageBlocklist: manageBlocklist))
             _ = try await fixtureData("/__fixture/reset", method: "POST", body: reset)
             app.launchArguments = [
                 "--gus-skip-session-restore", "--gus-demo-server", "--gus-disable-cloud-sync", "--gus-route", "settings",
@@ -786,11 +839,13 @@
     private struct FixtureReset: Encodable {
         let uncertainNext: Bool
         let playableMatches: Bool
+        let manageBlocklist: Bool
     }
 
     private struct FixtureState: Decodable {
         let requests: [FixtureRequest]
         let events: [FixtureEvent]
+        let blockedMovie: Bool
     }
 
     private struct FixtureRequest: Decodable { let id: Int; let status: Int }
