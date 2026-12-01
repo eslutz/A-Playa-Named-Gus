@@ -476,11 +476,9 @@ import SwiftUI
                 opening = Task { [weak self] in
                     let result = await experience.transition(to: .expanded)
                     guard !Task.isCancelled, let self, close != nil, result != .completed else { return }
-                    // If the system declines a presentation, keep a visible exit.
-                    playerController.player?.pause()
-                    let alert = UIAlertController(title: String(localized: "Playback Unavailable"), message: nil, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: String(localized: "Close"), style: .cancel) { [weak self] _ in self?.close?() })
-                    present(alert, animated: true)
+                    // Back can end the native loading presentation before expansion
+                    // completes. Retire the request just as we do after playback.
+                    close?()
                 }
             }
 
