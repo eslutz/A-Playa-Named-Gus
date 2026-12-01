@@ -26,6 +26,7 @@ struct VideoPlayerView: View {
     var playlistShuffled = false
     var playbackRequest: PlaybackRequest? = nil
     var startsPlaying = true
+    var close: (() -> Void)?
 
     @State private var store: PlaybackStore?
     @State private var playlist: VideoPlaylistPlaybackCoordinator?
@@ -76,7 +77,7 @@ struct VideoPlayerView: View {
                 await playlist.completed(store)
                 #if !os(iOS)
                     if playlist.finished {
-                        dismiss()
+                        closePlayback()
                     }
                 #endif
             }
@@ -104,7 +105,7 @@ struct VideoPlayerView: View {
         #if !os(iOS)
             .onChange(of: store?.didFinishPlayback ?? false) { _, finished in
                 if finished {
-                    dismiss()
+                    closePlayback()
                 }
         }
         #endif
@@ -147,16 +148,18 @@ struct VideoPlayerView: View {
         }
     }
 
-    /// Keep session and playlist state in their original cover while AVKit
-    /// presents the native expanded experience over that cover's window scene.
     @ViewBuilder private var playbackContent: some View {
         #if os(visionOS)
-            if let store, store.state == .ready, let player = store.player,
-               playlist?.errorMessage == nil, !store.isFramePackedImmersivePlaybackActive
-            {
-                VisionPlayerSurface(player: player, store: store, playlists: playlistID == nil ? nil : playlists, close: closePlayback)
+            if let store {
+                if case .failed = store.state {
+                    playbackStatus
+                } else if playlist?.errorMessage != nil || (store.state == .ready && store.isFramePackedImmersivePlaybackActive) {
+                    playbackStatus
+                } else {
+                    VisionPlayerSurface(player: store.state == .ready ? store.player : nil, store: store, playlists: playlistID == nil ? nil : playlists, close: closePlayback)
+                }
             } else {
-                playbackStatus
+                Color.clear
             }
         #else
             playbackStatus
@@ -165,7 +168,7 @@ struct VideoPlayerView: View {
 
     private var showsRecoveryClose: Bool {
         #if os(visionOS)
-            // This surface is shown only during preparation, recovery and Cinema.
+            // This surface is shown only for recovery and Cinema.
             true
         #else
             store?.state != .ready || playlist?.errorMessage != nil
@@ -319,7 +322,11 @@ struct VideoPlayerView: View {
     private func closePlayback() {
         guard !didEndPlayback else { return }
         endPlayback()
-        dismiss()
+        if let close {
+            close()
+        } else {
+            dismiss()
+        }
     }
 
     #if os(iOS)
@@ -358,7 +365,7 @@ struct VideoPlayerView: View {
             if let store {
                 Task {
                     await playlist?.skip(store); if playlist?.finished == true {
-                        dismiss()
+                        closePlayback()
                     }
                 }
             }

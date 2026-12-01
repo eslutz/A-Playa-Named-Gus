@@ -128,6 +128,27 @@ final class GusLaunchUITests: XCTestCase {
             capture("vision-guide-date-picker")
         }
 
+        func testVisionEpisodeActionsFitBelowResume() async throws {
+            let base = try await navigationFixture()
+            let app = makeApp()
+            app.launchEnvironment["GUS_DEMO_URL"] = base.absoluteString
+            app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "item/49010000000000000000000000000001"]
+            app.launch()
+            defer { app.terminate() }
+
+            let play = app.buttons["Detail.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 20), app.debugDescription)
+            let first = app.buttons["Detail.nextUp"].firstMatch
+            XCTAssertTrue(first.isHittable)
+            XCTAssertGreaterThan(first.frame.midY, play.frame.maxY)
+            for identifier in ["Detail.restart", "Detail.favorite", "SharePlay", "Detail.download"] {
+                let button = app.buttons[identifier].firstMatch
+                XCTAssertTrue(button.isHittable, identifier)
+                XCTAssertEqual(button.frame.midY, first.frame.midY, accuracy: 2, identifier)
+            }
+            capture("vision-episode-action-row")
+        }
+
         func testVisionVideoClosesToOriginWithOneAction() async throws {
             continueAfterFailure = false
             let url = try XCTUnwrap(URL(string: "http://127.0.0.1:5064"))
@@ -156,6 +177,9 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertFalse(close.frame.isEmpty)
             XCTAssertLessThan(close.frame.midX, window.frame.midX)
             XCTAssertLessThan(close.frame.midY, window.frame.midY)
+            let pause = app.buttons.matching(identifier: "UIA.LinearMediaKit.PlaybackControls.toggle-playback")
+                .matching(NSPredicate(format: "label == %@", "Pause")).firstMatch
+            XCTAssertTrue(pause.waitForExistence(timeout: 20), app.debugDescription)
             let controls = XCTAttachment(string: app.debugDescription)
             controls.name = "Native fullscreen controls"
             controls.lifetime = .keepAlways
@@ -182,13 +206,24 @@ final class GusLaunchUITests: XCTestCase {
             defer { app.terminate() }
 
             let play = app.buttons["Detail.play"].firstMatch
-            let close = app.buttons["VideoPlayer.close"]
+            let recoveryClose = app.buttons["VideoPlayer.close"]
+            #if os(visionOS)
+                let close = app.buttons.matching(NSPredicate(format: "identifier IN %@", [
+                    "UIA.LinearMediaKit.PlayerView.close", "UIA.LinearMediaKit.PlaybackControls.close",
+                ])).firstMatch
+            #else
+                let close = recoveryClose
+            #endif
             let failure = app.staticTexts["Can't play this"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 20))
             try await updateNavigationFixture(base, action: "hold-playback", id: movieID)
             play.tap()
             XCTAssertTrue(close.waitForExistence(timeout: 10))
-            XCTAssertTrue(app.activityIndicators.firstMatch.exists)
+            #if os(visionOS)
+                XCTAssertFalse(recoveryClose.exists, app.debugDescription)
+            #else
+                XCTAssertTrue(app.activityIndicators.firstMatch.exists)
+            #endif
             XCTAssertFalse(failure.exists)
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
@@ -198,9 +233,9 @@ final class GusLaunchUITests: XCTestCase {
             play.tap()
             XCTAssertTrue(failure.waitForExistence(timeout: 15))
             XCTAssertTrue(app.buttons["Try again"].isHittable)
-            XCTAssertTrue(close.isHittable)
-            close.tap()
-            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(recoveryClose.isHittable)
+            recoveryClose.tap()
+            XCTAssertTrue(recoveryClose.waitForNonExistence(timeout: 5))
             XCTAssertFalse(failure.exists)
             XCTAssertTrue(play.isHittable)
         }

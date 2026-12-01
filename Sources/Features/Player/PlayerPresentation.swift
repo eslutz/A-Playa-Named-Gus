@@ -184,7 +184,13 @@ struct PresentedPlayer: View {
                     .toolbar {
                         if !usesWindowClose {
                             ToolbarItem(placement: .cancellationAction) {
-                                GusCloseButton { dismiss() }
+                                GusCloseButton {
+                                    if let close {
+                                        close()
+                                    } else {
+                                        dismiss()
+                                    }
+                                }
                             }
                         }
                     }
@@ -214,7 +220,7 @@ struct PresentedPlayer: View {
             if item.isAudioPlayable {
                 AudioPlayerScreen(item: item, localOnly: localOnly, playbackRequest: playbackRequest)
             } else {
-                VideoPlayerView(item: item, localOnly: localOnly, playlistID: playlistID, playlistEntryID: playlistEntryID, playlistFromBeginning: playlistFromBeginning, playlistShuffled: playlistShuffled, playbackRequest: playbackRequest, startsPlaying: startsPlaying)
+                VideoPlayerView(item: item, localOnly: localOnly, playlistID: playlistID, playlistEntryID: playlistEntryID, playlistFromBeginning: playlistFromBeginning, playlistShuffled: playlistShuffled, playbackRequest: playbackRequest, startsPlaying: startsPlaying, close: close)
                     .id(playlistID == nil ? nil : contentPolicy.revision)
                     .id(PlaybackPresentationIdentity(request: playbackRequest ?? PlaybackRequest(item: item), sessionGeneration: session.lease.generation, localOnly: localOnly, playlistID: playlistID, playlistEntryID: playlistEntryID, playlistFromBeginning: playlistFromBeginning, playlistShuffled: playlistShuffled))
             }

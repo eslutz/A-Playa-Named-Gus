@@ -250,6 +250,7 @@ class NavigationHandler(Handler):
             {"Id": f"4901000000000000000000000000000{season['IndexNumber']}",
              "Type": "Episode", "Name": "Episode of " + season["Name"],
              "Overview": "Navigation episode details for " + season["Name"] + ".",
+             "CanDownload": True, "UserData": {"PlaybackPositionTicks": 150000000},
              "SeriesId": self.series["Id"], "SeriesName": self.series["Name"],
              "SeasonId": season["Id"], "ParentIndexNumber": season["IndexNumber"], "IndexNumber": 1}
             for season in self.seasons

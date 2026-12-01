@@ -148,10 +148,33 @@ private struct SessionAudioHost: ViewModifier {
     private struct SessionPlayerHost: ViewModifier {
         @Bindable var state: RootNavigationState
         let enabled: Bool
-        func body(content: Content) -> some View {
-            content.fullScreenCover(item: Binding(get: { enabled ? state.playerItem : nil }, set: { state.playerItem = $0 })) { ref in
-                PresentedPlayer(item: ref.item, localOnly: ref.localOnly == true, playlistID: ref.playlistID, playlistEntryID: ref.playlistEntryID, playlistFromBeginning: ref.playlistFromBeginning == true, playlistShuffled: ref.playlistShuffled == true, playbackRequest: ref.resolvedPlaybackRequest, close: { state.playerItem = nil })
+        #if os(visionOS)
+            private var video: ItemRef? {
+                guard enabled, let ref = state.playerItem,
+                      ref.item.type != .photo, ref.item.type != .book, !ref.item.isAudioPlayable
+                else { return nil }
+                return ref
             }
+        #endif
+
+        func body(content: Content) -> some View {
+            #if os(visionOS)
+                content
+                    .allowsHitTesting(video == nil)
+                    .accessibilityHidden(video != nil)
+                    .overlay {
+                        if let video {
+                            player(video)
+                        }
+                    }
+                    .fullScreenCover(item: Binding(get: { enabled && video == nil ? state.playerItem : nil }, set: { state.playerItem = $0 }), content: player)
+            #else
+                content.fullScreenCover(item: Binding(get: { enabled ? state.playerItem : nil }, set: { state.playerItem = $0 }), content: player)
+            #endif
+        }
+
+        private func player(_ ref: ItemRef) -> some View {
+            PresentedPlayer(item: ref.item, localOnly: ref.localOnly == true, playlistID: ref.playlistID, playlistEntryID: ref.playlistEntryID, playlistFromBeginning: ref.playlistFromBeginning == true, playlistShuffled: ref.playlistShuffled == true, playbackRequest: ref.resolvedPlaybackRequest, close: { state.playerItem = nil })
         }
     }
 #endif
