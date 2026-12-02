@@ -178,6 +178,8 @@ final class GusLaunchUITests: XCTestCase {
             card.tap()
             let pause = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Pause")).firstMatch
             XCTAssertTrue(pause.waitForExistence(timeout: 25), app.debugDescription)
+            nativeVisionClose(in: app).tap()
+            XCTAssertTrue(card.wait(for: \.isHittable, toEqual: true, timeout: 10))
         }
 
         func testVisionChannelPlaysWithVisibleControls() {
@@ -250,6 +252,11 @@ final class GusLaunchUITests: XCTestCase {
             let pause = app.buttons.matching(identifier: "UIA.LinearMediaKit.PlaybackControls.toggle-playback")
                 .matching(NSPredicate(format: "label == %@", "Pause")).firstMatch
             XCTAssertTrue(pause.waitForExistence(timeout: 20), app.debugDescription)
+            // Keep controls on screen while XCTest captures their hierarchy.
+            pause.tap()
+            let paused = app.buttons.matching(identifier: "UIA.LinearMediaKit.PlaybackControls.toggle-playback")
+                .matching(NSPredicate(format: "label == %@", "Play")).firstMatch
+            XCTAssertTrue(paused.waitForExistence(timeout: 5), app.debugDescription)
             let controls = XCTAttachment(string: app.debugDescription)
             controls.name = "Native fullscreen controls"
             controls.lifetime = .keepAlways
