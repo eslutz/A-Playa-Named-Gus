@@ -354,7 +354,7 @@ import SwiftUI
                 NSLayoutConstraint.activate([
                     button.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -SkipSegmentButton.edgeInset),
                     button.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: SkipSegmentButton.edgeInset),
-                    // Leave room for the system scrubber, even when it is hidden.
+                    // Reserve space for the scrubber and the system buttons above it.
                     button.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -SkipSegmentButton.transportClearance),
                 ])
                 host.didMove(toParent: controller)
@@ -725,7 +725,7 @@ import SwiftUI
     private struct SkipSegmentButton: View {
         static let edgeInset: CGFloat = 16
         #if os(iOS)
-            static let transportClearance: CGFloat = 72
+            static let transportClearance: CGFloat = 104
         #endif
 
         let segment: PlaybackSegment
