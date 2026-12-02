@@ -369,15 +369,16 @@ import SwiftUI
                 displayedSkipSegment = segment
                 skipButton = host
                 button.isHidden = true
-                skipBoundsObservation = controller.observe(\.videoBounds, options: [.initial, .new]) { [weak self, weak host] controller, _ in
-                    Task { @MainActor in
-                        guard let host, self?.skipButton === host else { return }
-                        let picture = controller.videoBounds
-                        button.isHidden = picture.isEmpty
-                        guard !picture.isEmpty else { return }
-                        pictureRight.constant = picture.maxX - SkipSegmentButton.edgeInset
-                        pictureBottom.constant = picture.maxY - SkipSegmentButton.edgeInset
-                    }
+                let updateSkipPosition: @MainActor @Sendable () -> Void = { [weak self, weak host, weak controller] in
+                    guard let host, let controller, self?.skipButton === host else { return }
+                    let picture = controller.videoBounds
+                    button.isHidden = picture.isEmpty
+                    guard !picture.isEmpty else { return }
+                    pictureRight.constant = picture.maxX - SkipSegmentButton.edgeInset
+                    pictureBottom.constant = picture.maxY - SkipSegmentButton.edgeInset
+                }
+                skipBoundsObservation = controller.observe(\.videoBounds, options: [.initial, .new]) { _, _ in
+                    Task { @MainActor in updateSkipPosition() }
                 }
             }
 
