@@ -5,6 +5,7 @@
     struct CinemaPlaybackPresentation {
         let id = UUID()
         let owner: UUID
+        let store: PlaybackStore
         let player: AVPlayer
         let title: String
         let stereoLayout: Stereo3DLayout

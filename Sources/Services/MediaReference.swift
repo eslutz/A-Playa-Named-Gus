@@ -237,8 +237,8 @@ final class MediaReferenceResolver {
 
 /// Do not silently transplant a saved position when the remote identity changes.
 enum MediaPlaybackIdentity {
-    /// Jellyfin's item-wide chapter timeline belongs to the first source in its original metadata.
-    static func ownsChapters(in item: MediaItem, sourceID: String?) -> Bool {
+    /// Jellyfin's item-wide timeline belongs to the first source in its original metadata.
+    static func ownsItemTimeline(in item: MediaItem, sourceID: String?) -> Bool {
         guard let sourceID, !sourceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               sourceID == item.mediaSources.first?.id else { return false }
         return !item.mediaSources.dropFirst().contains { $0.id == sourceID }
@@ -249,7 +249,7 @@ enum MediaPlaybackIdentity {
         let source = resolution.mediaSource
         let negotiatedID = resolution.mediaSourceID ?? source?.id
         // A requested cut alone doesn't establish which timeline the provider delivered.
-        if !ownsChapters(in: item, sourceID: negotiatedID) || (source?.id ?? negotiatedID) != negotiatedID {
+        if !ownsItemTimeline(in: item, sourceID: negotiatedID) || (source?.id ?? negotiatedID) != negotiatedID {
             result.chapters = []
         }
         result.runTimeTicks = runTimeTicks(for: item, mediaSourceID: resolution.mediaSourceID ?? requestedSourceID, resolvedSource: source)

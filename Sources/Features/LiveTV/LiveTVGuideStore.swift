@@ -16,11 +16,12 @@ struct LiveTVGuideWindow: Equatable {
     init(day: Date, now: Date, calendar: Calendar) {
         let interval = calendar.dateInterval(of: .day, for: day) ?? .init(start: day, duration: 86400)
         self.day = interval.start
-        end = interval.end
         if interval.contains(now) {
             let elapsed = now.timeIntervalSince(interval.start)
             start = interval.start.addingTimeInterval((elapsed / 1800).rounded(.down) * 1800)
+            end = max(interval.end, start.addingTimeInterval(3 * 3600))
         } else {
+            end = interval.end
             start = interval.start
         }
     }

@@ -90,10 +90,19 @@ struct DetailSynopsis: View {
 
     var body: some View {
         if let text = BookDetailMetadata.synopsis(overview) {
-            VStack(alignment: .leading, spacing: 4) {
+            #if os(visionOS)
+                let layout = AnyLayout(ZStackLayout(alignment: .leading))
+            #else
+                let layout = AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            #endif
+            layout {
                 Text(verbatim: text)
                     .lineLimit(lines)
                     .fixedSize(horizontal: false, vertical: true)
+                #if os(visionOS)
+                    .opacity(fullHeight > previewHeight + 0.5 && previewHeight > 0 ? 0 : 1)
+                    .accessibilityHidden(fullHeight > previewHeight + 0.5 && previewHeight > 0)
+                #endif
                     .accessibilityIdentifier(identifier)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
@@ -108,8 +117,24 @@ struct DetailSynopsis: View {
                             .accessibilityHidden(true)
                     }
                 if previewHeight > 0, fullHeight > previewHeight + 0.5 {
-                    let button = FullSynopsisButton(title: title, overview: text)
-                        .accessibilityIdentifier(moreIdentifier)
+                    let button = FullSynopsisButton(title: title, overview: text) {
+                        #if os(visionOS)
+                            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                                Text(verbatim: text).lineLimit(lines)
+                                HStack(spacing: 2) {
+                                    Text("Show More")
+                                    Image(systemName: "chevron.forward").accessibilityHidden(true)
+                                }
+                                .font(.caption.weight(.semibold))
+                                .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        #else
+                            Text("Show More")
+                        #endif
+                    }
+                    .accessibilityIdentifier(moreIdentifier)
                     if let focusItem {
                         button.gusTVDetailActionFocus(id: "synopsis", item: focusItem)
                     } else {
@@ -122,13 +147,17 @@ struct DetailSynopsis: View {
 }
 
 /// Opens the same scrollable synopsis from either a book preview or an About card.
-private struct FullSynopsisButton: View {
+private struct FullSynopsisButton<Label: View>: View {
     let title: String
     let overview: String
+    @ViewBuilder let label: () -> Label
     @State private var showsFullSynopsis = false
 
     var body: some View {
-        Button("Show More") { showsFullSynopsis = true }
+        Button { showsFullSynopsis = true } label: { label() }
+        #if os(visionOS)
+            .landscapeNavigationStyle()
+        #endif
             .gusTVTask(isPresented: $showsFullSynopsis) {
                 NavigationStack {
                     ScrollView {

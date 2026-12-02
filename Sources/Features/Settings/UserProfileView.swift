@@ -61,7 +61,15 @@ struct UserProfileView: View {
                     current: session.profile.imageData, hasServerPicture: session.profile.profile?.primaryImageTag != nil,
                     picture: $picture, isLoading: $loadingPicture
                 )
-                TextField("Username", text: $name).autocorrectionDisabled().gusAccountNameInput()
+                #if os(visionOS)
+                    LabeledContent("Username") {
+                        TextField("Username", text: $name)
+                            .multilineTextAlignment(.trailing)
+                            .autocorrectionDisabled().gusAccountNameInput()
+                    }
+                #else
+                    TextField("Username", text: $name).autocorrectionDisabled().gusAccountNameInput()
+                #endif
                 Text("Changing your username also changes the name you use to sign in to Jellyfin.").font(.footnote)
             }
             Section("Jellyfin Playback Preferences") {

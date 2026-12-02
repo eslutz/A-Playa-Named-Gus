@@ -347,8 +347,8 @@ extension PlaybackIntegrationTests {
             #expect(store.player == nil && store.state == .idle)
         }
 
-        @Test("video teardown cancels an already queued automatic next episode")
-        func tornDownQueuedAutoplay() async throws {
+        @Test("automatic episode advance replaces the item and can be cancelled", arguments: [false, true])
+        func queuedAutoplay(closeDuringTransition: Bool) async throws {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: directory) }
             let files = OfflineDownloadFileStore(directory: directory)
@@ -372,22 +372,91 @@ extension PlaybackIntegrationTests {
                 }
             }
             let store = PlaybackStore(request: PlaybackRequest(item: first), session: session(provider()), playbackRefresh: PlaybackRefreshStore(), downloads: downloads)
+            defer { store.teardown() }
             await store.prepare()
             let deadline = ContinuousClock.now + .seconds(45)
             while !store.hasStartedPlayback, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
             }
             #expect(store.hasStartedPlayback)
-            let endedItem = try #require(store.player?.currentItem)
+            let originalPlayer = try #require(store.player)
+            let endedItem = try #require(originalPlayer.currentItem)
             #expect(store.nextUpItem?.id == second.id)
             NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: endedItem)
             #expect(!store.didFinishPlayback)
-            store.teardown()
-            for _ in 0 ..< 10 {
-                await Task.yield()
+            #if os(visionOS)
+                #expect(store.player === originalPlayer)
+                #expect(store.player?.currentItem === endedItem)
+            #endif
+            if closeDuringTransition {
+                store.teardown()
+                for _ in 0 ..< 10 {
+                    await Task.yield()
+                }
+                #expect(store.state == .idle && store.player == nil)
+                #expect(store.item.id == first.id && store.nextUpItem == nil)
+                return
             }
-            #expect(store.state == .idle && store.player == nil)
-            #expect(store.item.id == first.id && store.nextUpItem == nil)
+            await waitFor { store.item.id == second.id && store.state == .ready }
+            #expect(store.item.id == second.id && store.state == .ready)
+            let nextItem = try #require(store.player?.currentItem)
+            #expect(nextItem !== endedItem)
+            #if os(visionOS)
+                #expect(store.player === originalPlayer)
+            #endif
+        }
+
+        @Test("Jellyfin intro seek and terminal credits use the current playback session", arguments: [false, true])
+        func skipIntroAndCredits(autoplay: Bool) async throws {
+            let p = provider()
+            let media = MediaItem(id: "skip-markers", indexNumber: 1, mediaSources: [MediaSource(id: "primary")], parentID: "season", runTimeTicks: 40_000_000, seriesID: "show", type: autoplay ? .episode : .movie)
+            let successor = MediaItem(id: "successor", indexNumber: 2, mediaSources: [MediaSource(id: "primary")], parentID: "season", runTimeTicks: 40_000_000, seriesID: "show", type: .episode)
+            let rendition = try RepositoryTestFixtures.url(for: "Tests/Fixtures/OfflinePlaylist.mov")
+            let intro = try #require(PlaybackSegment(kind: .intro, startTicks: 0, endTicks: 15_000_000))
+            let credits = try #require(PlaybackSegment(kind: .credits, startTicks: 20_000_000, endTicks: 40_000_000))
+            p.itemHandler = { $0 == media.id ? media : successor }
+            p.seasonsHandler = { [MediaItem(id: "season", indexNumber: 1, type: .season)] }
+            p.episodesHandler = { _ in MediaItemPage(items: [media, successor], totalRecordCount: 2) }
+            p.playbackHandler = {
+                PlaybackSourceResolution(url: rendition, playSessionID: "skip", mediaSourceID: "primary", playMethod: .directPlay, stereoLayout: .none, stereoFallbackReason: nil)
+            }
+            p.playbackSegmentsHandler = { id in
+                id == media.id ? [credits, intro] : []
+            }
+            let account = session(p)
+            let progress = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: progress) }
+            let store = PlaybackStore(request: PlaybackRequest(item: media, start: .fromBeginning), session: account, playbackRefresh: PlaybackRefreshStore(), localProgress: OfflinePlaybackProgressStore(directory: progress))
+            defer { store.teardown() }
+            await store.prepare()
+            await waitFor { store.hasStartedPlayback && store.availableSkipSegment == intro }
+            let player = try #require(store.player)
+            let nativeItem = try #require(player.currentItem)
+            player.pause()
+            await store.skip(intro)
+            #expect(player.currentTime().seconds >= 1.49)
+            #expect(store.availableSkipSegment == nil)
+
+            let jumped = await player.seek(to: CMTime(value: 5, timescale: 2), toleranceBefore: .zero, toleranceAfter: .zero)
+            #expect(jumped)
+            await waitFor { store.availableSkipSegment == credits }
+            await store.skip(credits)
+            if autoplay {
+                #expect(!store.didFinishPlayback)
+                #if os(visionOS)
+                    #expect(store.player === player && store.player?.currentItem === nativeItem)
+                #endif
+                await waitFor { store.item.id == successor.id && store.state == .ready }
+                #expect(store.player?.currentItem !== nativeItem)
+                #if os(visionOS)
+                    #expect(store.player === player)
+                #endif
+            } else {
+                #expect(store.didFinishPlayback && store.player == nil)
+            }
+            #expect(store.availableSkipSegment == nil)
+            await account.playbackReports.flush()
+            #expect(p.playbackReports.filter { $0.kind == "stop" && $0.context.itemID == media.id }.map(\.position) == [40_000_000])
         }
 
         @Test("closing audio during preparation prevents a late playback start")

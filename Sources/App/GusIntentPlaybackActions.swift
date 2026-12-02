@@ -28,7 +28,7 @@ enum GusPlaybackChoices {
     }
 
     static func chapters(_ item: MediaItem, source: MediaSource?) -> [PlaybackChapter] {
-        guard MediaPlaybackIdentity.ownsChapters(in: item, sourceID: source?.id) else { return [] }
+        guard MediaPlaybackIdentity.ownsItemTimeline(in: item, sourceID: source?.id) else { return [] }
         return PlaybackChapter.seekTargets(for: item)
     }
 

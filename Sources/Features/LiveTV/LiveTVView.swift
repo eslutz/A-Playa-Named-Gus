@@ -200,6 +200,7 @@ struct LiveTVView: View {
             #endif
         }
         .listStyle(.plain)
+        .visionReadingWidth()
     }
 
     @ViewBuilder

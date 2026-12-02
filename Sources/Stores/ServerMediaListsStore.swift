@@ -904,6 +904,7 @@ final class ServerMediaListsStore {
 
     private func report(_ error: Error, session: SessionStore) {
         let failure = GusError(from: error)
+        guard !failure.isCancellation else { return }
         errorMessage = failure.localizedDescription
         failure.handleIfUnauthorized(session: session)
     }

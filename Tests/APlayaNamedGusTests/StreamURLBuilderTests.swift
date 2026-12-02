@@ -81,6 +81,42 @@ struct StreamURLBuilderTests {
         #expect(live.minSegments == 2)
     }
 
+    @Test("SubRip defaults and external selections require server delivery, while Off preserves direct play")
+    func directSubtitleDelivery() {
+        var source = MediaSourceInfo()
+        source.defaultSubtitleStreamIndex = 3
+        source.mediaStreams = [
+            MediaStream(codec: "subrip", index: 3, type: .subtitle),
+            MediaStream(codec: "vtt", index: 4, isExternal: true, type: .subtitle),
+            MediaStream(codec: "mov_text", index: 5, type: .subtitle),
+        ]
+        #expect(StreamURLBuilder.needsServerSubtitles(source, selectedIndex: nil))
+        #expect(StreamURLBuilder.needsServerSubtitles(source, selectedIndex: 4))
+        #expect(!StreamURLBuilder.needsServerSubtitles(source, selectedIndex: -1))
+        #expect(!StreamURLBuilder.needsServerSubtitles(source, selectedIndex: 5))
+    }
+
+    @MainActor
+    @Test("Selecting SubRip on a static video preserves the requested track in the HLS negotiation")
+    func staticSubRipRenegotiatesHLS() async throws {
+        var source = MediaSourceInfo(container: "mp4", id: "movie-source", isSupportsDirectPlay: true)
+        source.mediaStreams = [MediaStream(codec: "subrip", index: 3, type: .subtitle)]
+        var hls = source
+        hls.transcodingURL = "/Videos/movie/master.m3u8"
+        let fixture = try makePlaybackInfoFixture(responses: [
+            PlaybackInfoResponse(mediaSources: [source], playSessionID: "static"),
+            PlaybackInfoResponse(mediaSources: [hls], playSessionID: "server-hls"),
+        ])
+        let selection = PlaybackStreamSelection(audioStreamIndex: nil, subtitleStreamIndex: 3, mediaSourceID: source.id)
+        let resolved = try await StreamURLBuilder(client: fixture.client, userID: "user").resolvePlayback(for: "movie", streamSelection: selection)
+        #expect(resolved.isTranscoding)
+        #expect(resolved.url.path == "/Videos/movie/master.m3u8")
+        let requests = fixture.recordedPlaybackInfoBodies
+        #expect(requests.map(\.subtitleStreamIndex) == [3, 3])
+        #expect(requests.last?.enableDirectPlay == false)
+        #expect(requests.last?.enableDirectStream == false)
+    }
+
     @Test("text subtitles ride the HLS manifest; bitmap subtitles burn in")
     func avPlayerProfileDeclaresSubtitleDelivery() throws {
         let profile = StreamURLBuilder.avPlayerProfile(maxStreamingBitrate: 42_000_000, capabilities: fullCapabilities)

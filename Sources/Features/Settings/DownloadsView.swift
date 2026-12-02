@@ -42,6 +42,7 @@ struct DownloadsView: View {
             }
             if records.isEmpty, downloads.loadErrorMessage == nil {
                 ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle", description: Text("Downloaded items from this server and user will appear here."))
+                    .frame(maxWidth: .infinity)
             } else if !records.isEmpty {
                 recordSection("In Progress", records.filter { $0.status.isActive })
                 recordSection("Paused", records.filter { $0.status == .paused })
@@ -53,6 +54,7 @@ struct DownloadsView: View {
                 recordSection("Downloaded Media", records.filter { $0.status.isComplete })
             }
         }
+        .visionReadingWidth()
         .gusDownloadSelectionMode(selecting)
         .navigationTitle("Downloads")
         .toolbar {

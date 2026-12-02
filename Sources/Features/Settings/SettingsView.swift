@@ -424,7 +424,7 @@ private extension View {
     @ViewBuilder
     func settingsFormStyle() -> some View {
         #if os(visionOS)
-            formStyle(.automatic)
+            formStyle(.automatic).visionReadingWidth()
         #elseif os(iOS)
             formStyle(.grouped)
                 .frame(maxWidth: DeviceIdentity.usesIPadPresentation ? 760 : .infinity)

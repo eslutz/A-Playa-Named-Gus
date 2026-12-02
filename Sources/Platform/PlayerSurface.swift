@@ -4,6 +4,15 @@ import SwiftUI
     import OSLog
 #endif
 
+#if os(tvOS) || os(visionOS)
+    @MainActor
+    private func skipAction(for segment: PlaybackSegment, store: PlaybackStore) -> UIAction {
+        UIAction(title: segment.title, identifier: UIAction.Identifier(segment.accessibilityIdentifier)) { [weak store] _ in
+            Task { await store?.skip(segment) }
+        }
+    }
+#endif
+
 #if os(tvOS)
     /// tvOS-native `AVPlayerViewController`, which provides the full focus-engine
     /// transport and embedded-track menus. Server-only audio/subtitle choices and
@@ -51,6 +60,7 @@ import SwiftUI
             controller.delegate = nil
             controller.customInfoViewControllers = []
             controller.transportBarCustomMenuItems = []
+            controller.contextualActions = []
         }
 
         func makeCoordinator() -> Coordinator {
@@ -61,6 +71,7 @@ import SwiftUI
             private weak var store: PlaybackStore?
             private let renderer = NativeRenderObserver()
             private var channelControlsEnabled = false
+            private var skipSegment: PlaybackSegment?
 
             func installChannelControls(on view: UIView) {
                 for direction in TVPageDirection.allCases {
@@ -94,6 +105,11 @@ import SwiftUI
                 store = surface.store
                 channelControlsEnabled = surface.controlsEnabled
                 renderer.bind(controller: controller, player: surface.player, store: surface.store)
+                let segment = surface.controlsEnabled ? surface.store.availableSkipSegment : nil
+                if skipSegment != segment {
+                    skipSegment = segment
+                    controller.contextualActions = segment.map { [skipAction(for: $0, store: surface.store)] } ?? []
+                }
                 guard item !== surface.player.currentItem else {
                     controller.transportBarCustomMenuItems = surface.transportMenuItems(nativeAudio: nativeAudio, nativeSubtitles: nativeSubtitles)
                     return
@@ -205,6 +221,7 @@ import SwiftUI
         let store: PlaybackStore?
         let player: AVPlayer?
         let isReady: Bool
+        let skipSegment: PlaybackSegment?
         let needsRecovery: Bool
         let didFinish: Bool
         let notice: String?
@@ -253,6 +270,9 @@ import SwiftUI
             private var displayedNotice: String?
             private var finished = false
             private var updateScheduled = false
+            private var skipButton: UIHostingController<SkipSegmentButton>?
+            private var skipBoundsObservation: NSKeyValueObservation?
+            private var displayedSkipSegment: PlaybackSegment?
 
             func scheduleUpdate() {
                 guard !finished, !updateScheduled else { return }
@@ -290,6 +310,7 @@ import SwiftUI
                             controller.player = player
                         }
                         renderObserver.bind(controller: controller, player: player, store: store)
+                        updateSkipButton(on: controller, store: store)
                         presentNoticeIfNeeded(on: controller)
                     }
                     return
@@ -311,7 +332,63 @@ import SwiftUI
                 playerController.delegate = self
                 controller = playerController
                 renderObserver.bind(controller: playerController, player: player, store: store)
+                updateSkipButton(on: playerController, store: store)
                 present(playerController, from: presenter)
+            }
+
+            private func updateSkipButton(on controller: AVPlayerViewController, store: PlaybackStore) {
+                let segment = isInPictureInPicture ? nil : surface?.skipSegment
+                guard segment != displayedSkipSegment else { return }
+                removeSkipButton()
+                guard let segment else { return }
+
+                // iOS has no AVKit contextual-action API. Add an interactive system
+                // button to the fullscreen view, leaving AVKit's own chrome in place.
+                let host = UIHostingController(rootView: SkipSegmentButton(segment: segment, store: store))
+                host.sizingOptions = .intrinsicContentSize
+                let button = host.view!
+                button.backgroundColor = .clear
+                button.translatesAutoresizingMaskIntoConstraints = false
+                controller.addChild(host)
+                controller.view.addSubview(button)
+                let safeArea = controller.view.safeAreaLayoutGuide
+                let pictureRight = button.rightAnchor.constraint(equalTo: controller.view.leftAnchor)
+                let pictureBottom = button.bottomAnchor.constraint(equalTo: controller.view.topAnchor)
+                pictureRight.priority = .defaultHigh
+                pictureBottom.priority = .defaultHigh
+                NSLayoutConstraint.activate([
+                    pictureRight,
+                    pictureBottom,
+                    button.rightAnchor.constraint(lessThanOrEqualTo: safeArea.rightAnchor, constant: -SkipSegmentButton.edgeInset),
+                    button.leftAnchor.constraint(greaterThanOrEqualTo: safeArea.leftAnchor, constant: SkipSegmentButton.edgeInset),
+                    button.topAnchor.constraint(greaterThanOrEqualTo: safeArea.topAnchor, constant: SkipSegmentButton.edgeInset),
+                    // A full-bleed picture can extend behind the native transport.
+                    button.bottomAnchor.constraint(lessThanOrEqualTo: safeArea.bottomAnchor, constant: -SkipSegmentButton.transportClearance),
+                ])
+                host.didMove(toParent: controller)
+                displayedSkipSegment = segment
+                skipButton = host
+                button.isHidden = true
+                skipBoundsObservation = controller.observe(\.videoBounds, options: [.initial, .new]) { [weak self, weak host] controller, _ in
+                    Task { @MainActor in
+                        guard let host, self?.skipButton === host else { return }
+                        let picture = controller.videoBounds
+                        button.isHidden = picture.isEmpty
+                        guard !picture.isEmpty else { return }
+                        pictureRight.constant = picture.maxX - SkipSegmentButton.edgeInset
+                        pictureBottom.constant = picture.maxY - SkipSegmentButton.edgeInset
+                    }
+                }
+            }
+
+            private func removeSkipButton() {
+                skipBoundsObservation?.invalidate()
+                skipBoundsObservation = nil
+                skipButton?.willMove(toParent: nil)
+                skipButton?.view.removeFromSuperview()
+                skipButton?.removeFromParent()
+                skipButton = nil
+                displayedSkipSegment = nil
             }
 
             private func present(_ controller: AVPlayerViewController, from presenter: UIViewController, completion: (() -> Void)? = nil) {
@@ -325,6 +402,7 @@ import SwiftUI
             }
 
             private func finishRecovery() {
+                removeSkipButton()
                 controller?.delegate = nil
                 controller?.player = nil
                 controller = nil
@@ -357,6 +435,7 @@ import SwiftUI
                 let teardown = surface?.teardown
                 surface = nil
                 renderObserver.cancel()
+                removeSkipButton()
                 if let controller {
                     controller.delegate = nil
                     controller.player = nil
@@ -386,6 +465,7 @@ import SwiftUI
 
             func playerViewControllerWillStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
                 isInPictureInPicture = true
+                removeSkipButton()
             }
 
             func playerViewController(_ playerViewController: AVPlayerViewController, failedToStartPictureInPictureWithError error: any Error) {
@@ -417,16 +497,16 @@ import SwiftUI
     }
 
 #elseif os(visionOS)
-    /// Presents AVKit over the originating window scene. The attached view
-    /// locates the scene but never embeds the AVPlayerViewController.
+    /// Live channels keep a visible native renderer in the originating window
+    /// while AVKit opens the expanded experience and the tuner supplies video.
     struct VisionPlayerSurface: UIViewControllerRepresentable {
-        let player: AVPlayer?
         let store: PlaybackStore
         let playlists: SavedMediaStore?
         let close: () -> Void
 
         func makeUIViewController(context _: Context) -> PresentationAnchor {
             let anchor = PresentationAnchor()
+            anchor.embedsLivePlayer = store.item.type == .liveChannel
             let controller = anchor.playerController
             controller.allowsPictureInPicturePlayback = false
             controller.canStartPictureInPictureAutomaticallyFromInline = false
@@ -439,7 +519,10 @@ import SwiftUI
 
         func updateUIViewController(_ anchor: PresentationAnchor, context _: Context) {
             anchor.close = close
-            let hasDetails = store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
+            let currentPlayer = store.player
+            let isReady = store.state == .ready
+            let skipSegment = store.availableSkipSegment
+            let hasDetails = isReady || store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
                 store.stereoFallbackNotice != nil || store.trackSelectionNotice != nil || playlists?.errorMessage != nil
 
             // AVKit publishes changes to its own SwiftUI controls when its player
@@ -448,9 +531,15 @@ import SwiftUI
             anchor.bindingUpdate = Task { @MainActor [weak anchor] in
                 guard !Task.isCancelled, let anchor else { return }
                 let controller = anchor.playerController
-                let player = player ?? anchor.waitingPlayer
+                // Once attached, keep the same player during in-place item preparation.
+                let retainsPlayer = currentPlayer != nil && controller.player === currentPlayer
+                let player = (isReady || retainsPlayer || anchor.embedsLivePlayer ? currentPlayer : nil) ?? anchor.waitingPlayer
                 if controller.player !== player {
                     controller.player = player
+                }
+                if anchor.skipSegment != skipSegment {
+                    anchor.skipSegment = skipSegment
+                    controller.contextualActions = skipSegment.map { [skipAction(for: $0, store: store)] } ?? []
                 }
                 if hasDetails, controller.customInfoViewControllers.isEmpty {
                     let info = UIHostingController(rootView: VisionPlaybackDetails(store: store, playlists: playlists))
@@ -471,8 +560,21 @@ import SwiftUI
             let playerController = AVPlayerViewController()
             let waitingPlayer = AVPlayer()
             var bindingUpdate: Task<Void, Never>?
+            var skipSegment: PlaybackSegment?
             var close: (() -> Void)?
             private var opening: Task<Void, Never>?
+
+            var embedsLivePlayer = false
+
+            override func viewDidLoad() {
+                super.viewDidLoad()
+                guard embedsLivePlayer else { return }
+                addChild(playerController)
+                playerController.view.frame = view.bounds
+                playerController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                view.addSubview(playerController.view)
+                playerController.didMove(toParent: self)
+            }
 
             override func viewDidAppear(_ animated: Bool) {
                 super.viewDidAppear(animated)
@@ -491,7 +593,7 @@ import SwiftUI
 
             func experienceController(_: AVExperienceController, didChangeTransitionContext context: AVExperienceController.TransitionContext) {
                 if context.toExperience == .embedded, context.status == .finished(result: .completed) {
-                    // There is no embedded player to return to. End the original route.
+                    // Return to the originating channel or detail view on native dismissal.
                     close?()
                 }
             }
@@ -503,6 +605,7 @@ import SwiftUI
                 close = nil
                 playerController.experienceController.delegate = nil
                 bindingUpdate?.cancel()
+                playerController.contextualActions = []
                 let opening = opening
                 opening?.cancel()
                 Task { [playerController, waitingPlayer] in
@@ -530,6 +633,10 @@ import SwiftUI
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    LabeledContent("Delivery", value: store.playbackDeliveryTitle)
+                    if let format = store.sourceVideoStream?.displayTitle {
+                        LabeledContent("Video", value: format)
+                    }
                     if store.isSpatialPlaybackActive {
                         Label("Spatial", systemImage: "view.3d")
                     }
@@ -565,16 +672,17 @@ import SwiftUI
             NativeRenderObserver()
         }
 
-        func makeNSView(context: Context) -> AVPlayerView {
-            let view = AVPlayerView()
+        func makeNSView(context: Context) -> PlayerView {
+            let view = PlayerView()
             view.player = player
             view.allowsPictureInPicturePlayback = true
             view.controlsStyle = controlsEnabled ? .floating : .none
             context.coordinator.bind(view: view, player: player, store: store)
+            view.updateSkipButton(segment: controlsEnabled ? store.availableSkipSegment : nil, store: store)
             return view
         }
 
-        func updateNSView(_ view: AVPlayerView, context: Context) {
+        func updateNSView(_ view: PlayerView, context: Context) {
             view.controlsStyle = controlsEnabled ? .floating : .none
             // AVPlayerView keyboard shortcuts also work without visible chrome.
             // Resign only its own retained focus while preparation owns transport.
@@ -589,6 +697,94 @@ import SwiftUI
                 view.player = player
             }
             context.coordinator.bind(view: view, player: player, store: store)
+            view.updateSkipButton(segment: controlsEnabled ? store.availableSkipSegment : nil, store: store)
+        }
+
+        final class PlayerView: AVPlayerView {
+            private var skipSegment: PlaybackSegment?
+            private var skipButton: NSHostingView<SkipSegmentButton>?
+            private var skipRight: NSLayoutConstraint?
+            private var skipBottom: NSLayoutConstraint?
+            private var skipBoundsObservation: NSKeyValueObservation?
+
+            func updateSkipButton(segment: PlaybackSegment?, store: PlaybackStore) {
+                guard segment != skipSegment else { return }
+                skipButton?.removeFromSuperview()
+                skipBoundsObservation?.invalidate()
+                skipBoundsObservation = nil
+                skipButton = nil
+                skipRight = nil
+                skipBottom = nil
+                skipSegment = nil
+                guard let segment, let overlay = contentOverlayView else { return }
+
+                let button = NSHostingView(rootView: SkipSegmentButton(segment: segment, store: store))
+                button.sizingOptions = .intrinsicContentSize
+                button.translatesAutoresizingMaskIntoConstraints = false
+                overlay.addSubview(button)
+                let right = button.rightAnchor.constraint(equalTo: overlay.rightAnchor)
+                let bottom = button.bottomAnchor.constraint(equalTo: overlay.bottomAnchor)
+                skipRight = right
+                skipBottom = bottom
+                skipSegment = segment
+                skipButton = button
+                positionSkipButton()
+                NSLayoutConstraint.activate([right, bottom])
+                skipBoundsObservation = observe(\.videoBounds, options: .new) { [weak self] _, _ in
+                    Task { @MainActor in self?.positionSkipButton() }
+                }
+            }
+
+            override func layout() {
+                super.layout()
+                positionSkipButton()
+            }
+
+            private func positionSkipButton() {
+                guard let overlay = skipButton?.superview, let skipRight, let skipBottom else { return }
+                let picture = overlay.convert(videoBounds, from: self).intersection(overlay.bounds)
+                let target = picture.isEmpty ? overlay.bounds : picture
+                let rightInset = overlay.bounds.maxX - target.maxX
+                let bottomInset = overlay.isFlipped ? overlay.bounds.maxY - target.maxY : target.minY - overlay.bounds.minY
+                let right = -(rightInset + SkipSegmentButton.edgeInset)
+                let bottom = -(bottomInset + SkipSegmentButton.edgeInset)
+                if skipRight.constant != right {
+                    skipRight.constant = right
+                }
+                if skipBottom.constant != bottom {
+                    skipBottom.constant = bottom
+                }
+            }
+        }
+    }
+#endif
+
+#if os(iOS) || os(macOS)
+    private struct SkipSegmentButton: View {
+        static let edgeInset: CGFloat = 16
+        #if os(iOS)
+            static let transportClearance: CGFloat = 104
+        #endif
+
+        let segment: PlaybackSegment
+        let store: PlaybackStore
+
+        var body: some View {
+            Button {
+                Task { await store.skip(segment) }
+            } label: {
+                #if os(iOS)
+                    Text(segment.title)
+                        .frame(minHeight: 44)
+                #else
+                    Text(segment.title)
+                #endif
+            }
+            #if os(macOS)
+            .controlSize(.large)
+            #endif
+            .buttonStyle(.glass)
+            .accessibilityIdentifier(segment.accessibilityIdentifier)
         }
     }
 #endif

@@ -2048,6 +2048,46 @@
     },
     "Use a bookmark name between 1 and 256 characters and a valid position.": {
     },
+    "View Episode Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View episode details"
+          }
+        }
+      }
+    },
+    "View Movie Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View movie details"
+          }
+        }
+      }
+    },
+    "View Show Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View show details"
+          }
+        }
+      }
+    },
+    "View Playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View playlist"
+          }
+        }
+      }
+    },
     "Volume Down": {
       "localizations": {
         "en": {
@@ -11848,6 +11888,12 @@
     },
     "Skip": {
       "comment": "Next Up and video playlist interface."
+    },
+    "Skip Credits": {
+      "comment": "Action during a video's end credits"
+    },
+    "Skip Intro": {
+      "comment": "Action during a video intro"
     },
     "Some Content Could Not Be Refreshed": {
       "comment": "Next Up and video playlist interface.",

@@ -72,7 +72,7 @@ struct SeriesEpisodeRail: View {
                         NavigationLink(value: GusRoute.item(.init(item: episode))) {
                             EpisodeCard(episode: episode)
                         }
-                        .posterNavigationStyle()
+                        .landscapeNavigationStyle()
                         .mediaItemContextMenu(item: episode)
                         .gusTVFocus(id: ItemRef(item: episode).id, section: "episodes:" + (seasonID ?? ""), ids: episodeIDs, item: episode, context: "detail:" + ItemRef(item: series).id)
                         if let overview = episode.overview?.trimmedNilIfEmpty {
@@ -179,7 +179,9 @@ struct EpisodeCard: View {
                 }
                 .onScrollVisibilityChange(threshold: 0.01) { visible in loadsArtwork = visible }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            #if !os(visionOS)
                 .posterHoverEffect()
+            #endif
                 .gusTVArtworkStatus(item: episode)
                 .overlay(alignment: .topTrailing) {
                     if episode.userData?.isWatched == true {

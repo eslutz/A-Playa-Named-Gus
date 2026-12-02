@@ -6,8 +6,9 @@ so account leaks are obvious. Keep captures and results outside Git. Mark a
 scenario as passed only on the platform and surface where it was observed.
 For Guide layout, start the local fixture with
 `python3 Scripts/book-details-fixture.py --live-tv`. Verify **Fixture Crossing**
-and **Fixture Five Minute** can both be opened from the schedule list, then
-return to the timeline and check the same day and pinned channel names.
+and **Fixture Five Minute** can both be opened from the timeline and check the
+pinned channel names. On iPhone, switch to the schedule list and confirm both
+airings are available on the same day.
 
 Follow the [local validation guide](../local-validation.md#manual-and-release-handoffs)
 and [signing capability guide](../AppStore/signing-capabilities.md) for the
@@ -67,8 +68,8 @@ and a Live TV account with enough channels to fill several Guide viewports.
 Include an ineligible channel between two playable channels.
 
 1. Press Guide from browsing and from playback. Confirm the Guide opens in
-   the active account and retains the stored list or timeline choice.
-2. Press Page Down and Page Up in both Guide layouts. Verify one viewport of
+   the timeline for the active account.
+2. Press Page Down and Page Up in the Guide timeline. Verify one viewport of
    vertical movement, preserved timeline time, and usable focus when browsing
    resumes. Check the start and end, an open airing detail, and right-to-left
    layout. Ordinary remote arrows still move focus among items.

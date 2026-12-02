@@ -33,6 +33,7 @@ final class PlaybackStore {
     private(set) var hasStartedPlayback = false
     private(set) var player: AVPlayer?
     private(set) var nextUpItem: MediaItem?
+    private(set) var availableSkipSegment: PlaybackSegment?
     private(set) var isNextUpPromptVisible = false
     private(set) var stereoPresentation: Stereo3DPresentation = .native2D
     private(set) var stereoFallbackNotice: String?
@@ -71,6 +72,10 @@ final class PlaybackStore {
     private var pauseStateObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
     private var nativeNavigationTask: Task<Void, Never>?
+    private var playbackSegments: [PlaybackSegment] = []
+    private var segmentTask: Task<Void, Never>?
+    private var segmentObserver: Any?
+    private var isSkippingSegment = false
     private var nextEpisodeTask: Task<Void, Never>?
     private var nextEpisodeLookupFinished = false
     private var playbackResource: PlaybackResource?
@@ -219,7 +224,11 @@ final class PlaybackStore {
     }
 
     func prepare(startTimeTicks: Int? = nil, startsPlaying: Bool = true) async {
-        guard session.isActive, player == nil else { return }
+        await prepare(startTimeTicks: startTimeTicks, startsPlaying: startsPlaying, replacingCurrentItem: false)
+    }
+
+    private func prepare(startTimeTicks: Int? = nil, startsPlaying: Bool = true, replacingCurrentItem: Bool) async {
+        guard session.isActive, player == nil || replacingCurrentItem else { return }
         didReportStopped = false
         didFinishPlayback = false
         let sourceID = streamSelection.mediaSourceID
@@ -234,7 +243,7 @@ final class PlaybackStore {
         let explicitTicks = startTimeTicks ?? playbackIntent.requestedStartTicks
         let initialTicks = retryPositionTicks ?? explicitTicks.map { max(0, $0) }
             ?? PlaybackActionPosition.ticks(for: positionItem, localTicks: localTicks ?? (hasLocalFile || sourceID != nil ? 0 : nil))
-        await loadPlayback(startTimeTicks: initialTicks, replacingCurrentItem: false, resumeRate: startsPlaying ? 1 : 0)
+        await loadPlayback(startTimeTicks: initialTicks, replacingCurrentItem: replacingCurrentItem, resumeRate: startsPlaying ? 1 : 0)
     }
 
     func selectAudioStream(index: Int?) async {
@@ -364,6 +373,33 @@ final class PlaybackStore {
         refreshReportedStreamSelection()
         if remember, previous != streamSelection || previousMenuSelection != .stream(index) {
             rememberExplicitTracks(kind: kind)
+        }
+    }
+
+    /// Jellyfin names HLS renditions after their stream display titles and marks
+    /// the negotiated rendition DEFAULT. AVPlayer can still start with captions off.
+    private func selectNegotiatedSubtitle(_ index: Int, on item: AVPlayerItem, generation: Int) async {
+        let track = menuMediaSource?.mediaStreams.first { $0.type == .subtitle && $0.index == index }
+        guard index < 0 || track?.usesHLSSubtitles != false else { return }
+        let loadedGroup = try? await loadMediaSelectionGroup(item, .legible)
+        guard !Task.isCancelled, generation == preparationGeneration, session.isActive, player?.currentItem === item else { return }
+        guard let group = loadedGroup else {
+            if index >= 0, track?.usesHLSSubtitles == true {
+                trackSelectionNotice = String(localized: "A selected track is unavailable in this version. Using the player defaults.")
+            }
+            return
+        }
+        if index < 0 {
+            if group.allowsEmptySelection {
+                item.select(nil, in: group)
+            }
+            return
+        }
+        let named = group.options.filter { $0.displayName == track?.displayTitle }
+        if let option = named.count == 1 ? named.first : group.defaultOption {
+            item.select(option, in: group)
+        } else {
+            trackSelectionNotice = String(localized: "A selected track is unavailable in this version. Using the player defaults.")
         }
     }
 
@@ -499,10 +535,36 @@ final class PlaybackStore {
 
     @discardableResult
     func seek(to chapter: PlaybackChapter) async -> Bool {
-        guard session.isActive, chapterTargets.contains(chapter), let player, let item = player.currentItem else { return false }
+        guard chapterTargets.contains(chapter) else { return false }
+        return await seek(to: chapter.startPositionTicks)
+    }
+
+    func skip(_ segment: PlaybackSegment) async {
+        guard session.isActive, hasStartedPlayback, state == .ready, !isSkippingSegment,
+              availableSkipSegment == segment, let player,
+              let duration = segmentDuration(on: player),
+              let destination = segment.destination(at: currentPositionTicks(), duration: duration)
+        else { return }
+        switch destination {
+        case .complete:
+            // Report a completed item even though the playhead is still in the credits.
+            handlePlaybackEnded(completionPositionTicks: max(duration, item.runTimeTicks ?? 0))
+        case let .seek(ticks):
+            let generation = preparationGeneration
+            isSkippingSegment = true
+            availableSkipSegment = nil
+            _ = await seek(to: ticks)
+            guard generation == preparationGeneration else { return }
+            isSkippingSegment = false
+            updateSkipSegment(on: player)
+        }
+    }
+
+    private func seek(to ticks: Int) async -> Bool {
+        guard session.isActive, let player, let item = player.currentItem else { return false }
         let generation = preparationGeneration
         let finished = await player.seek(
-            to: CMTime(seconds: chapter.seconds, preferredTimescale: 600),
+            to: CMTime(value: Int64(ticks), timescale: Int32(PlaybackTime.ticksPerSecond)),
             toleranceBefore: .zero,
             toleranceAfter: .zero
         )
@@ -623,6 +685,7 @@ final class PlaybackStore {
 
     private func loadPlayback(startTimeTicks: Int?, replacingCurrentItem: Bool, resumeRate: Float = 1) async {
         preparationGeneration += 1
+        clearPlaybackSegments()
         trackSelectionRequests.removeAll()
         #if os(tvOS)
             liveChannelTask?.cancel()
@@ -654,6 +717,7 @@ final class PlaybackStore {
         }
 
         var effectiveStartTicks = startTimeTicks
+        var hasServerSegmentTimeline = false
         do {
             try await activateAudioSession(true)
             try Task.checkCancellation()
@@ -738,6 +802,9 @@ final class PlaybackStore {
                 effectiveStartTicks = resolved.startTicks
                 item = MediaPlaybackIdentity.presentationItem(for: resolved.item, resolution: remoteResolution, requestedSourceID: resolved.selection.mediaSourceID)
                 itemID = resolved.item.id ?? itemID
+                let negotiatedID = remoteResolution.mediaSourceID ?? remoteResolution.mediaSource?.id
+                hasServerSegmentTimeline = MediaPlaybackIdentity.ownsItemTimeline(in: resolved.item, sourceID: negotiatedID)
+                    && (remoteResolution.mediaSource?.id ?? negotiatedID) == negotiatedID
                 streamSelection = resolved.selection
                 trackSelectionNotice = resolved.unavailableTrack ? String(localized: "A selected track is unavailable in this version. Using the player defaults.") : nil
                 if let source = remoteResolution.mediaSource {
@@ -808,7 +875,11 @@ final class PlaybackStore {
                             _ = self.applyTrackInPlace(index >= 0 ? .stream(index) : .off, kind: kind, item: playerItem, group: group)
                         }
                     }
-                    await self.refreshNativeTrackSelection(for: playerItem, generation: generation)
+                    if self.isTranscodedPlayback, let index = requestedTracks.subtitleStreamIndex {
+                        await self.selectNegotiatedSubtitle(index, on: playerItem, generation: generation)
+                    } else if !self.playbackIsLive {
+                        await self.refreshNativeTrackSelection(for: playerItem, generation: generation)
+                    }
                 },
                 seek: initialSeek
             )
@@ -856,6 +927,9 @@ final class PlaybackStore {
                 addProgressObserver(player: player)
             }
             state = .ready
+            if hasServerSegmentTimeline, !playbackIsLive {
+                loadPlaybackSegments(itemID: itemID, player: player)
+            }
             #if !os(watchOS)
                 nativeNavigationTask?.cancel()
                 let navigationItem = item
@@ -899,10 +973,11 @@ final class PlaybackStore {
         teardown(reportStopped: true)
     }
 
-    private func teardown(reportStopped: Bool) {
+    private func teardown(reportStopped: Bool, retainingPlayer: Bool = false, completionPositionTicks: Int? = nil) {
         // Automatic next-episode preparation is independent of the view's task.
         // Invalidate its pending results even when its caller was not canceled.
         preparationGeneration += 1
+        clearPlaybackSegments()
         trackSelectionRequests.removeAll()
         #if os(tvOS)
             liveChannelTask?.cancel()
@@ -910,7 +985,7 @@ final class PlaybackStore {
         #endif
         nextEpisodeTask?.cancel()
         nextEpisodeTask = nil
-        let finalTicks = currentPositionTicks()
+        let finalTicks = completionPositionTicks ?? currentPositionTicks()
         let context = hasStartedPlayback ? reportContext : nil
         let resource = playbackResource
         playbackResource = nil
@@ -930,17 +1005,23 @@ final class PlaybackStore {
             }
         #endif
         player?.pause()
-        player?.replaceCurrentItem(with: nil)
+        if !retainingPlayer {
+            player?.replaceCurrentItem(with: nil)
+        }
         nowPlaying.stop()
-        player = nil
+        if !retainingPlayer {
+            player = nil
+        }
         playingDownload = nil
         nextUpItem = nil
         isNextUpPromptVisible = false
         reportContext = nil
-        state = .idle
+        state = retainingPlayer ? .loading : .idle
         stereoPresentation = .native2D
         stereoFallbackNotice = nil
-        deactivateAudioSession()
+        if !retainingPlayer {
+            deactivateAudioSession()
+        }
 
         if reportStopped, let context, !didReportStopped {
             NextUpActivityStore.shared.recordPlayback(item: item, scope: accountScope)
@@ -1057,21 +1138,28 @@ final class PlaybackStore {
         failedEndObserver = nil
     }
 
-    private func handlePlaybackEnded() {
+    private func handlePlaybackEnded(completionPositionTicks: Int? = nil) {
         guard hasStartedPlayback, !playbackIsLive else { return }
         let completed = item
         let prefetched = nextUpItem
         let needsLookup = !isLocalPlayback && !nextEpisodeLookupFinished && completed.type == .episode
         let playlist = usesPlaylistOrder
+        let shouldAutoplay = !playlist && PlaybackPreferences.autoPlaysNextEpisode && (prefetched != nil || needsLookup)
+        #if os(visionOS)
+            // Keep AVKit attached to the finished item until the successor is ready to replace it.
+            let retainingPlayer = shouldAutoplay && !isFramePackedImmersivePlaybackActive
+        #else
+            let retainingPlayer = false
+        #endif
         downloads?.deleteAfterCompletion(playingDownload)
         playingDownload = nil
-        teardown(reportStopped: true)
+        teardown(reportStopped: true, retainingPlayer: retainingPlayer, completionPositionTicks: completionPositionTicks)
         NextUpActivityStore.shared.recordCompletion(item: completed, scope: accountScope)
         if playlist {
             naturalCompletionRevision += 1
             return
         }
-        guard PlaybackPreferences.autoPlaysNextEpisode, prefetched != nil || needsLookup else {
+        guard shouldAutoplay else {
             didFinishPlayback = true
             return
         }
@@ -1088,13 +1176,16 @@ final class PlaybackStore {
             guard !Task.isCancelled, session.isActive, preparationGeneration == generation else { return }
             nextEpisodeTask = nil
             guard PlaybackPreferences.autoPlaysNextEpisode, let next, ContentRatingGate.admitsStored(next) else {
+                if retainingPlayer {
+                    teardown(reportStopped: true)
+                }
                 didFinishPlayback = true
                 return
             }
             item = next
             playbackIntent = PlaybackRequest(item: next)
             streamSelection = .none
-            await prepare()
+            await prepare(replacingCurrentItem: retainingPlayer)
         }
     }
 
@@ -1172,6 +1263,56 @@ final class PlaybackStore {
             player?.removeTimeObserver(progressObserver)
         }
         progressObserver = nil
+    }
+
+    private func loadPlaybackSegments(itemID: String, player: AVPlayer) {
+        let generation = preparationGeneration
+        let provider = session.mediaProvider
+        segmentTask = Task { [weak self, weak player] in
+            // Segments are optional, including on older servers. Playback never waits for them.
+            guard let segments = try? await provider.playbackSegments(for: itemID),
+                  !segments.isEmpty, !Task.isCancelled, let self, let player,
+                  session.isActive, generation == preparationGeneration else { return }
+            playbackSegments = segments.sorted { $0.startTicks < $1.startTicks }
+            updateSkipSegment(on: player)
+            segmentObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self, weak player] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let player, generation == self.preparationGeneration else { return }
+                    self.updateSkipSegment(on: player)
+                }
+            }
+        }
+    }
+
+    private func segmentDuration(on player: AVPlayer) -> Int? {
+        let duration = PlaybackTime.ticks(fromSeconds: player.currentItem?.duration.seconds ?? 0)
+        if duration > 0 {
+            return duration
+        }
+        guard let duration = item.runTimeTicks, duration > 0 else { return nil }
+        return duration
+    }
+
+    private func updateSkipSegment(on player: AVPlayer) {
+        guard state == .ready, !isSkippingSegment, session.isActive,
+              self.player === player, let duration = segmentDuration(on: player) else { return }
+        let position = currentPositionTicks()
+        let segment = playbackSegments.first { $0.destination(at: position, duration: duration) != nil }
+        if availableSkipSegment != segment {
+            availableSkipSegment = segment
+        }
+    }
+
+    private func clearPlaybackSegments() {
+        segmentTask?.cancel()
+        segmentTask = nil
+        if let segmentObserver {
+            player?.removeTimeObserver(segmentObserver)
+        }
+        segmentObserver = nil
+        playbackSegments = []
+        availableSkipSegment = nil
+        isSkippingSegment = false
     }
 
     private func currentPositionTicks() -> Int {

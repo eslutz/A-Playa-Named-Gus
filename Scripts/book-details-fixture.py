@@ -468,7 +468,8 @@ class LiveTVHandler(Handler):
         {"Id": "46010000000000000000000000000002", "Type": "TvChannel", "Name": "Fixture Two", "ChannelNumber": "12"},
     ]
     movie = {"Id": "46010000000000000000000000000003", "Type": "Movie", "Name": "Fixture Movie",
-             "OfficialRating": "TV-G", "Overview": "Synthetic video for fullscreen playback.", "RunTimeTicks": 950000000}
+             "OfficialRating": "TV-G", "Overview": "Synthetic video for fullscreen playback.", "RunTimeTicks": 950000000,
+             "MediaSources": [{"Id": "fixture-source", "Container": "ts", "RunTimeTicks": 950000000}]}
     recording = {"Id": "46010000000000000000000000000004", "Type": "Recording", "Name": "Fixture Recording",
                  "OfficialRating": "TV-G", "RunTimeTicks": 950000000}
     items = [library, *channels, movie, recording]
@@ -497,6 +498,10 @@ class LiveTVHandler(Handler):
         query = {key.lower(): values[0] for key, values in parse_qs(url.query).items()}
         if path == "/health":
             return self.respond({"fixture": "gus-live-tv"})
+        if path == "/MediaSegments/" + self.movie["Id"]:
+            segments = [{"Type": "Intro", "StartTicks": 0, "EndTicks": 200000000},
+                        {"Type": "Outro", "StartTicks": 200000000, "EndTicks": self.movie["RunTimeTicks"]}]
+            return self.respond({"Items": segments, "TotalRecordCount": len(segments)})
         if path == "/Users/" + self.viewer_id:
             return self.respond({**self.user, "Id": self.viewer_id,
                                  "Policy": {**self.user["Policy"], "EnableLiveTvManagement": False}})

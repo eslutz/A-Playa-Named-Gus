@@ -78,6 +78,25 @@ struct PlaybackStoreTests {
         }
     }
 
+    @Test("Skip actions are bounded by their segments and preserve post-credits footage")
+    func skipSegments() throws {
+        let second = PlaybackTime.ticksPerSecond
+        let intro = try #require(PlaybackSegment(kind: .intro, startTicks: second, endTicks: 2 * second))
+        #expect(intro.destination(at: second - 1, duration: 10 * second) == nil)
+        #expect(intro.destination(at: second, duration: 10 * second) == .seek(2 * second))
+        #expect(intro.destination(at: 2 * second, duration: 10 * second) == nil)
+        #expect(intro.destination(at: second, duration: 2 * second) == nil)
+
+        let credits = try #require(PlaybackSegment(kind: .credits, startTicks: 6 * second, endTicks: 8 * second))
+        #expect(credits.destination(at: 6 * second, duration: 10 * second) == .seek(8 * second))
+        #expect(credits.destination(at: 6 * second, duration: 8 * second) == .complete)
+        #expect(credits.destination(at: 6 * second, duration: 8 * second + 1) == .complete)
+        #expect(credits.destination(at: 6 * second, duration: 7 * second) == nil)
+        #expect(PlaybackSegment(kind: .intro, startTicks: -1, endTicks: second) == nil)
+        #expect(PlaybackSegment(kind: .credits, startTicks: second, endTicks: second) == nil)
+        #expect(PlaybackSegment(kind: .credits, startTicks: nil, endTicks: second) == nil)
+    }
+
     @Test("Episode successor skips the playing item, crosses ordinary seasons and fences specials")
     func orderedEpisodeSuccessor() async throws {
         let provider = FakeMediaProviderSession(capabilities: .init())

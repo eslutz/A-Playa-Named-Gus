@@ -2353,6 +2353,46 @@ final class GusAuthenticatedUITests: XCTestCase {
                 print("Accepted measured native contrast disposition: \(key)")
             }
         }
+
+        func testFullscreenVideoSkipIntroAndCredits() async throws {
+            continueAfterFailure = false
+            let fixtureURL = try XCTUnwrap(URL(string: "http://127.0.0.1:5064"))
+            guard let (data, _) = try? await URLSession.shared.data(from: fixtureURL.appending(path: "health")),
+                  String(decoding: data, as: UTF8.self).contains("gus-live-tv")
+            else {
+                throw XCTSkip("Start the local synthetic video fixture before checking skip actions.")
+            }
+            defer { finish() }
+            let app = application()
+            app.launchEnvironment["GUS_DEMO_URL"] = fixtureURL.absoluteString
+            app.launchEnvironment["GUS_DEMO_USERNAME"] = "live-viewer"
+            app.launchArguments += ["--gus-skip-session-restore", "--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "item/46010000000000000000000000000003"]
+            app.launch()
+
+            let play = app.buttons["Detail.play"]
+            XCTAssertTrue(play.waitForExistence(timeout: 20), app.debugDescription)
+            reveal(play, in: app)
+            play.tap()
+
+            let intro = app.buttons["VideoPlayer.skipIntro"]
+            XCTAssertTrue(intro.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(intro.isHittable)
+            capture(app, "skip-intro-lower-right")
+            intro.tap()
+
+            let credits = app.buttons["VideoPlayer.skipCredits"]
+            XCTAssertTrue(credits.waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertFalse(intro.exists)
+            XCTAssertTrue(credits.isHittable)
+            capture(app, "skip-credits-lower-right")
+            rotateToLandscape(app)
+            XCTAssertTrue(credits.waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertTrue(credits.isHittable)
+            capture(app, "skip-credits-lower-right-landscape")
+            credits.tap()
+            XCTAssertTrue(play.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(credits.exists)
+        }
     #endif
 
     #if os(iOS)

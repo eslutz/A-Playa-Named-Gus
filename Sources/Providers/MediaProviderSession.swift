@@ -186,6 +186,9 @@ protocol MediaProviderSession: AnyObject, Sendable {
         stereoLayout: Stereo3DLayout
     ) async throws -> PlaybackSourceResolution
 
+    /// Optional provider metadata for the time ranges viewers can skip.
+    func playbackSegments(for itemID: String) async throws -> [PlaybackSegment]
+
     /// Resolves a playable URL for a song or audiobook; the provider direct-plays
     /// AVPlayer-native audio containers and transcodes the rest server-side.
     func resolveAudioPlayback(for itemID: String, streamSelection: PlaybackStreamSelection) async throws -> PlaybackSourceResolution
@@ -261,6 +264,10 @@ protocol MediaProviderSession: AnyObject, Sendable {
 }
 
 extension MediaProviderSession {
+    func playbackSegments(for _: String) async throws -> [PlaybackSegment] {
+        []
+    }
+
     func ownsPrivatePlaylist(id: UUID) async throws -> Bool {
         false
     }

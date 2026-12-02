@@ -134,6 +134,7 @@ local comparison workflow.
 
 - Start with iPhone **Review / GUS-070 / Live TV** and the iPad **Live TV / Empty** studies. Add paired Light and Dark Guide states for the portrait timeline, wide timeline, accessibility schedule list, airing details, and recording confirmation. Show a view-only account and an acknowledged request awaiting confirmation.
 - Start with iPhone **Video / Native player / Controls visible**. Compare current channel and on-demand playback with controls shown and hidden, plus preparation and failure with a reachable exit. Use candidate AVKit captures for system chrome and retain the origin screen in dismissal captures.
+- For marked on-demand video, compare **Skip Intro** and **Skip Credits** inside the lower-right edge of the picture on iPhone, iPad, and Mac. On iPhone and iPad, move the button inward if the picture extends into a device inset or the native transport. Check letterboxed portrait playback, full-width landscape playback with the scrubber visible, and a resized Mac playback window. Use the Apple TV and Vision Pro contextual actions as the placement references.
 - Check canonical file and frame IDs before editing the live Sketch documents. The tracked reference snapshots remain the starting points for this handoff.
 
 ## Vision Pro build 64 review handoff

@@ -32,7 +32,12 @@ struct CollectionsView: View {
                 Picker("Format", selection: $format) {
                     ForEach(CollectionFormat.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
+                #if os(visionOS)
+                .modifier(VisionSectionPickerStyle())
+                .frame(maxWidth: .infinity)
+                #else
                 .pickerStyle(.segmented)
+                #endif
                 CollectionFeedback(store: store)
                 if let libraryError, let libraryID {
                     Text(libraryError).foregroundStyle(.secondary)

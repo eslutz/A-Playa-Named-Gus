@@ -293,7 +293,7 @@ struct SeerrTrendingCarousel: View {
         NavigationLink(value: store.navigationRoute(.title(title.mediaType ?? .unknown, title.id))) {
             SeerrFeaturedCard(title: title, showsControls: showsControls).contentShape(Rectangle())
         }
-        .posterNavigationStyle()
+        .landscapeNavigationStyle()
         .focused($focusedControl, equals: title.seerrCatalogID)
         .accessibilityLabel(title.mediaAccessibility.label)
         .accessibilityValue(title.mediaAccessibility.value)

@@ -5,6 +5,12 @@ import SwiftUI
 
     @MainActor
     extension DeviceIdentity {
+        static var usesIPhonePresentation: Bool {
+            UIApplication.shared.connectedScenes.contains {
+                ($0 as? UIWindowScene)?.traitCollection.userInterfaceIdiom == .phone
+            }
+        }
+
         /// Window traits retain the iPad idiom even in a compact multitasking window.
         static var usesIPadPresentation: Bool {
             UIApplication.shared.connectedScenes.contains {

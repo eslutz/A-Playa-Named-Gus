@@ -188,7 +188,9 @@ and season switching. Both fixtures bind to loopback.
 
 For the Live TV Guide and fullscreen video UI tests, generate a synthetic HLS
 stream and serve the disposable Guide/DVR fixture. The first airing spans the
-current time at fixture startup. Restart the fixture for a fresh test window.
+current time at fixture startup. The fixture movie provides intro and credits
+markers for `testFullscreenVideoSkipIntroAndCredits`. Restart the fixture for a
+fresh test window.
 
 ```sh
 GUS_LIVE_MEDIA="$(mktemp -d /tmp/gus-live-media.XXXXXX)"

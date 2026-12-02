@@ -199,6 +199,10 @@
                             Label("Return to 2D", systemImage: "rectangle")
                         }
                     }
+                    if let segment = playback.store.availableSkipSegment {
+                        Button(segment.title) { Task { await playback.store.skip(segment) } }
+                            .accessibilityIdentifier(segment.accessibilityIdentifier)
+                    }
                 }
                 .padding(22)
                 .frame(width: 512)

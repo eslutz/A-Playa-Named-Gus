@@ -32,7 +32,7 @@ extension OfflineDownloadRecord {
             result.mediaSources = []
             result.runTimeTicks = nil
         }
-        if !MediaPlaybackIdentity.ownsChapters(in: item, sourceID: mediaSourceID) {
+        if !MediaPlaybackIdentity.ownsItemTimeline(in: item, sourceID: mediaSourceID) {
             result.chapters = []
         }
         result.userData?.playbackPositionTicks = nil

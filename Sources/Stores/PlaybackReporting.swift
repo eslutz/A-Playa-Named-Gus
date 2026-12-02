@@ -114,6 +114,52 @@ struct PlaybackChapter: Identifiable, Equatable {
     }
 }
 
+struct PlaybackSegment: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case intro
+        case credits
+    }
+
+    enum Destination: Equatable {
+        case seek(Int)
+        case complete
+    }
+
+    let kind: Kind
+    let startTicks: Int
+    let endTicks: Int
+
+    init?(kind: Kind, startTicks: Int?, endTicks: Int?) {
+        guard let startTicks, let endTicks, startTicks >= 0, endTicks > startTicks else { return nil }
+        self.kind = kind
+        self.startTicks = startTicks
+        self.endTicks = endTicks
+    }
+
+    var title: String {
+        switch kind {
+        case .intro: String(localized: "Skip Intro", comment: "Action during a video intro")
+        case .credits: String(localized: "Skip Credits", comment: "Action during a video's end credits")
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        switch kind {
+        case .intro: "VideoPlayer.skipIntro"
+        case .credits: "VideoPlayer.skipCredits"
+        }
+    }
+
+    func destination(at position: Int, duration: Int) -> Destination? {
+        guard startTicks <= position, position < endTicks, position < duration else { return nil }
+        // Allow for small duration differences between Jellyfin's metadata and AVPlayer.
+        if kind == .credits, abs(duration - endTicks) <= PlaybackTime.ticksPerSecond / 2 {
+            return .complete
+        }
+        return endTicks < duration ? .seek(endTicks) : nil
+    }
+}
+
 enum PlaybackTime {
     static let ticksPerSecond = 10_000_000
 
