@@ -264,6 +264,19 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
         )
     }
 
+    func playbackSegments(for itemID: String) async throws -> [PlaybackSegment] {
+        let response = try await client.send(Paths.getItemSegments(itemID: itemID, includeSegmentTypes: [.intro, .outro]))
+        return (response.value.items ?? []).compactMap { segment in
+            let kind: PlaybackSegment.Kind
+            switch segment.type {
+            case .intro: kind = .intro
+            case .outro: kind = .credits
+            default: return nil
+            }
+            return PlaybackSegment(kind: kind, startTicks: segment.startTicks, endTicks: segment.endTicks)
+        }
+    }
+
     func releasePlaybackResource(_ resource: PlaybackResource) async throws {
         try await streamBuilder.release(resource: resource)
     }

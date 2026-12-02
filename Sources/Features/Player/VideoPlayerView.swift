@@ -244,6 +244,7 @@ struct VideoPlayerView: View {
         .background {
             IOSFullscreenPlayer(
                 store: store, player: store?.player, isReady: store?.state == .ready,
+                skipSegment: store?.availableSkipSegment,
                 needsRecovery: needsIOSRecovery, didFinish: store?.didFinishPlayback == true || playlist?.finished == true,
                 notice: iosPlaybackNotice, dismissNotice: dismissIOSPlaybackNotice,
                 close: closePlayback, teardown: endPlayback
@@ -402,7 +403,7 @@ struct VideoPlayerView: View {
                 renderedCinemaItem = identity
                 let renderer = StereoFrameRenderer(player: player, item: item, layout: identity.layout)
                 cinema.present(CinemaPlaybackPresentation(
-                    owner: cinemaOwner, player: player, title: store.item.displayTitle,
+                    owner: cinemaOwner, store: store, player: player, title: store.item.displayTitle,
                     stereoLayout: identity.layout, stereoRenderer: renderer
                 ) { [weak store] openFailed in
                     let notice = openFailed ? String(localized: "3D unavailable - playing in 2D") : nil

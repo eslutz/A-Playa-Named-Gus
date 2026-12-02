@@ -11849,6 +11849,12 @@
     "Skip": {
       "comment": "Next Up and video playlist interface."
     },
+    "Skip Credits": {
+      "comment": "Action during a video's end credits"
+    },
+    "Skip Intro": {
+      "comment": "Action during a video intro"
+    },
     "Some Content Could Not Be Refreshed": {
       "comment": "Next Up and video playlist interface.",
       "localizations": {

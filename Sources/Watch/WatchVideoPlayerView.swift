@@ -43,6 +43,12 @@ struct WatchVideoPlayerView: View {
                 .background(.background)
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if let store, let segment = store.availableSkipSegment {
+                Button(segment.title) { Task { await store.skip(segment) } }
+                    .accessibilityIdentifier(segment.accessibilityIdentifier)
+            }
+        }
         .safeAreaInset(edge: .top) {
             if let notice = store?.trackSelectionNotice {
                 VStack(spacing: 4) {

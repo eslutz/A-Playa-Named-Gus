@@ -40,6 +40,7 @@ final class FakeMediaProviderSession: MediaProviderSession {
     var favoriteHandler: (() async throws -> Void)?
     var audioHandler: (() async throws -> PlaybackSourceResolution)?
     var playbackHandler: (() async throws -> PlaybackSourceResolution)?
+    var playbackSegmentsHandler: ((String) async throws -> [PlaybackSegment])?
     var playbackReportHandler: ((String, PlaybackReportContext, Int, Bool) async throws -> Void)?
     private(set) var playbackReports: [(kind: String, context: PlaybackReportContext, position: Int)] = []
     private(set) var releasedPlaybackResources: [PlaybackResource] = []
@@ -263,6 +264,10 @@ final class FakeMediaProviderSession: MediaProviderSession {
             stereoLayout: .none,
             stereoFallbackReason: nil
         )
+    }
+
+    func playbackSegments(for itemID: String) async throws -> [PlaybackSegment] {
+        try await playbackSegmentsHandler?(itemID) ?? []
     }
 
     func releasePlaybackResource(_ resource: PlaybackResource) async throws {

@@ -9,6 +9,11 @@ page deduplication. Gus retains AVPlayer/AVKit and current OS 26 fallbacks.
 - Account identity and a session generation bind asynchronous work to its owner.
   Expiry requests reauthentication without deleting current-format account data;
   forbidden operations remain distinct from expired credentials.
+- Streaming video offers **Skip Intro** and **Skip Credits** during Jellyfin's
+  corresponding media segments. Skip Credits preserves footage after the segment.
+  Credits at the end complete the item and follow the existing playlist order or
+  episode autoplay preference. Item-level markers apply to the primary video
+  version. Missing markers and unavailable segment endpoints leave playback usable.
 - Playback preparation, actual playing, progress and terminal outcomes are
   separate. One per-session reporter orders audio/video lifecycle boundaries.
   Native audio-session category or activation failures stop preparation and expose
