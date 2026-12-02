@@ -697,10 +697,13 @@ import SwiftUI
             private var skipButton: NSHostingView<SkipSegmentButton>?
             private var skipRight: NSLayoutConstraint?
             private var skipBottom: NSLayoutConstraint?
+            private var skipBoundsObservation: NSKeyValueObservation?
 
             func updateSkipButton(segment: PlaybackSegment?, store: PlaybackStore) {
                 guard segment != skipSegment else { return }
                 skipButton?.removeFromSuperview()
+                skipBoundsObservation?.invalidate()
+                skipBoundsObservation = nil
                 skipButton = nil
                 skipRight = nil
                 skipBottom = nil
@@ -719,6 +722,9 @@ import SwiftUI
                 skipButton = button
                 positionSkipButton()
                 NSLayoutConstraint.activate([right, bottom])
+                skipBoundsObservation = observe(\.videoBounds, options: .new) { [weak self] _, _ in
+                    Task { @MainActor in self?.positionSkipButton() }
+                }
             }
 
             override func layout() {
