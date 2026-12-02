@@ -420,7 +420,6 @@ import SwiftUI
     /// Presents AVKit over the originating window scene. The attached view
     /// locates the scene but never embeds the AVPlayerViewController.
     struct VisionPlayerSurface: UIViewControllerRepresentable {
-        let player: AVPlayer?
         let store: PlaybackStore
         let playlists: SavedMediaStore?
         let close: () -> Void
@@ -439,6 +438,8 @@ import SwiftUI
 
         func updateUIViewController(_ anchor: PresentationAnchor, context _: Context) {
             anchor.close = close
+            let currentPlayer = store.player
+            let isReady = store.state == .ready
             let hasDetails = store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
                 store.stereoFallbackNotice != nil || store.trackSelectionNotice != nil || playlists?.errorMessage != nil
 
@@ -448,7 +449,9 @@ import SwiftUI
             anchor.bindingUpdate = Task { @MainActor [weak anchor] in
                 guard !Task.isCancelled, let anchor else { return }
                 let controller = anchor.playerController
-                let player = player ?? anchor.waitingPlayer
+                // Once attached, keep the same player during in-place item preparation.
+                let retainsPlayer = currentPlayer != nil && controller.player === currentPlayer
+                let player = (isReady || retainsPlayer ? currentPlayer : nil) ?? anchor.waitingPlayer
                 if controller.player !== player {
                     controller.player = player
                 }

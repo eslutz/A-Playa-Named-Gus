@@ -23,6 +23,9 @@ page deduplication. Gus retains AVPlayer/AVKit and current OS 26 fallbacks.
   experience over the originating screen while the stream is being prepared.
   The same controller receives the prepared player. Native Close also cancels a
   pending request. A failed request offers retry and close.
+  When an episode ends and series autoplay continues in AVKit, Gus retains
+  the player and replaces its current item. Verify on Vision Pro that the
+  selected Apple Environment stays active through a delayed next episode.
   On tvOS and macOS, video hosts attach their native surface when the player becomes available,
   retain that surface through readiness, and keep preparation controls above it.
   Native transport remains unavailable until preparation succeeds. Rendering is

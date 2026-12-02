@@ -219,7 +219,11 @@ final class PlaybackStore {
     }
 
     func prepare(startTimeTicks: Int? = nil, startsPlaying: Bool = true) async {
-        guard session.isActive, player == nil else { return }
+        await prepare(startTimeTicks: startTimeTicks, startsPlaying: startsPlaying, replacingCurrentItem: false)
+    }
+
+    private func prepare(startTimeTicks: Int? = nil, startsPlaying: Bool = true, replacingCurrentItem: Bool) async {
+        guard session.isActive, player == nil || replacingCurrentItem else { return }
         didReportStopped = false
         didFinishPlayback = false
         let sourceID = streamSelection.mediaSourceID
@@ -234,7 +238,7 @@ final class PlaybackStore {
         let explicitTicks = startTimeTicks ?? playbackIntent.requestedStartTicks
         let initialTicks = retryPositionTicks ?? explicitTicks.map { max(0, $0) }
             ?? PlaybackActionPosition.ticks(for: positionItem, localTicks: localTicks ?? (hasLocalFile || sourceID != nil ? 0 : nil))
-        await loadPlayback(startTimeTicks: initialTicks, replacingCurrentItem: false, resumeRate: startsPlaying ? 1 : 0)
+        await loadPlayback(startTimeTicks: initialTicks, replacingCurrentItem: replacingCurrentItem, resumeRate: startsPlaying ? 1 : 0)
     }
 
     func selectAudioStream(index: Int?) async {
@@ -899,7 +903,7 @@ final class PlaybackStore {
         teardown(reportStopped: true)
     }
 
-    private func teardown(reportStopped: Bool) {
+    private func teardown(reportStopped: Bool, retainingPlayer: Bool = false) {
         // Automatic next-episode preparation is independent of the view's task.
         // Invalidate its pending results even when its caller was not canceled.
         preparationGeneration += 1
@@ -930,17 +934,23 @@ final class PlaybackStore {
             }
         #endif
         player?.pause()
-        player?.replaceCurrentItem(with: nil)
+        if !retainingPlayer {
+            player?.replaceCurrentItem(with: nil)
+        }
         nowPlaying.stop()
-        player = nil
+        if !retainingPlayer {
+            player = nil
+        }
         playingDownload = nil
         nextUpItem = nil
         isNextUpPromptVisible = false
         reportContext = nil
-        state = .idle
+        state = retainingPlayer ? .loading : .idle
         stereoPresentation = .native2D
         stereoFallbackNotice = nil
-        deactivateAudioSession()
+        if !retainingPlayer {
+            deactivateAudioSession()
+        }
 
         if reportStopped, let context, !didReportStopped {
             NextUpActivityStore.shared.recordPlayback(item: item, scope: accountScope)
@@ -1063,15 +1073,22 @@ final class PlaybackStore {
         let prefetched = nextUpItem
         let needsLookup = !isLocalPlayback && !nextEpisodeLookupFinished && completed.type == .episode
         let playlist = usesPlaylistOrder
+        let shouldAutoplay = !playlist && PlaybackPreferences.autoPlaysNextEpisode && (prefetched != nil || needsLookup)
+        #if os(visionOS)
+            // Keep AVKit attached to the finished item until the successor is ready to replace it.
+            let retainingPlayer = shouldAutoplay && !isFramePackedImmersivePlaybackActive
+        #else
+            let retainingPlayer = false
+        #endif
         downloads?.deleteAfterCompletion(playingDownload)
         playingDownload = nil
-        teardown(reportStopped: true)
+        teardown(reportStopped: true, retainingPlayer: retainingPlayer)
         NextUpActivityStore.shared.recordCompletion(item: completed, scope: accountScope)
         if playlist {
             naturalCompletionRevision += 1
             return
         }
-        guard PlaybackPreferences.autoPlaysNextEpisode, prefetched != nil || needsLookup else {
+        guard shouldAutoplay else {
             didFinishPlayback = true
             return
         }
@@ -1088,13 +1105,16 @@ final class PlaybackStore {
             guard !Task.isCancelled, session.isActive, preparationGeneration == generation else { return }
             nextEpisodeTask = nil
             guard PlaybackPreferences.autoPlaysNextEpisode, let next, ContentRatingGate.admitsStored(next) else {
+                if retainingPlayer {
+                    teardown(reportStopped: true)
+                }
                 didFinishPlayback = true
                 return
             }
             item = next
             playbackIntent = PlaybackRequest(item: next)
             streamSelection = .none
-            await prepare()
+            await prepare(replacingCurrentItem: retainingPlayer)
         }
     }
 

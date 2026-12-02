@@ -156,7 +156,7 @@ struct VideoPlayerView: View {
                 } else if playlist?.errorMessage != nil || (store.state == .ready && store.isFramePackedImmersivePlaybackActive) {
                     playbackStatus
                 } else {
-                    VisionPlayerSurface(player: store.state == .ready ? store.player : nil, store: store, playlists: playlistID == nil ? nil : playlists, close: closePlayback)
+                    VisionPlayerSurface(store: store, playlists: playlistID == nil ? nil : playlists, close: closePlayback)
                 }
             } else {
                 Color.clear

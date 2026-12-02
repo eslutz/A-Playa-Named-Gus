@@ -347,8 +347,8 @@ extension PlaybackIntegrationTests {
             #expect(store.player == nil && store.state == .idle)
         }
 
-        @Test("video teardown cancels an already queued automatic next episode")
-        func tornDownQueuedAutoplay() async throws {
+        @Test("automatic episode advance replaces the item and can be cancelled", arguments: [false, true])
+        func queuedAutoplay(closeDuringTransition: Bool) async throws {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: directory) }
             let files = OfflineDownloadFileStore(directory: directory)
@@ -372,22 +372,38 @@ extension PlaybackIntegrationTests {
                 }
             }
             let store = PlaybackStore(request: PlaybackRequest(item: first), session: session(provider()), playbackRefresh: PlaybackRefreshStore(), downloads: downloads)
+            defer { store.teardown() }
             await store.prepare()
             let deadline = ContinuousClock.now + .seconds(45)
             while !store.hasStartedPlayback, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
             }
             #expect(store.hasStartedPlayback)
-            let endedItem = try #require(store.player?.currentItem)
+            let originalPlayer = try #require(store.player)
+            let endedItem = try #require(originalPlayer.currentItem)
             #expect(store.nextUpItem?.id == second.id)
             NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: endedItem)
             #expect(!store.didFinishPlayback)
-            store.teardown()
-            for _ in 0 ..< 10 {
-                await Task.yield()
+            #if os(visionOS)
+                #expect(store.player === originalPlayer)
+                #expect(store.player?.currentItem === endedItem)
+            #endif
+            if closeDuringTransition {
+                store.teardown()
+                for _ in 0 ..< 10 {
+                    await Task.yield()
+                }
+                #expect(store.state == .idle && store.player == nil)
+                #expect(store.item.id == first.id && store.nextUpItem == nil)
+                return
             }
-            #expect(store.state == .idle && store.player == nil)
-            #expect(store.item.id == first.id && store.nextUpItem == nil)
+            await waitFor { store.item.id == second.id && store.state == .ready }
+            #expect(store.item.id == second.id && store.state == .ready)
+            let nextItem = try #require(store.player?.currentItem)
+            #expect(nextItem !== endedItem)
+            #if os(visionOS)
+                #expect(store.player === originalPlayer)
+            #endif
         }
 
         @Test("closing audio during preparation prevents a late playback start")
