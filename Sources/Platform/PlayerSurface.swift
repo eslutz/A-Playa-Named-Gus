@@ -271,6 +271,7 @@ import SwiftUI
             private var finished = false
             private var updateScheduled = false
             private var skipButton: UIHostingController<SkipSegmentButton>?
+            private var skipBoundsObservation: NSKeyValueObservation?
             private var displayedSkipSegment: PlaybackSegment?
 
             func scheduleUpdate() {
@@ -351,18 +352,38 @@ import SwiftUI
                 controller.addChild(host)
                 controller.view.addSubview(button)
                 let safeArea = controller.view.safeAreaLayoutGuide
+                let pictureRight = button.rightAnchor.constraint(equalTo: controller.view.leftAnchor)
+                let pictureBottom = button.bottomAnchor.constraint(equalTo: controller.view.topAnchor)
+                pictureRight.priority = .defaultHigh
+                pictureBottom.priority = .defaultHigh
                 NSLayoutConstraint.activate([
-                    button.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -SkipSegmentButton.edgeInset),
-                    button.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: SkipSegmentButton.edgeInset),
-                    // Reserve space for the scrubber and the system buttons above it.
-                    button.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -SkipSegmentButton.transportClearance),
+                    pictureRight,
+                    pictureBottom,
+                    button.rightAnchor.constraint(lessThanOrEqualTo: safeArea.rightAnchor, constant: -SkipSegmentButton.edgeInset),
+                    button.leftAnchor.constraint(greaterThanOrEqualTo: safeArea.leftAnchor, constant: SkipSegmentButton.edgeInset),
+                    button.topAnchor.constraint(greaterThanOrEqualTo: safeArea.topAnchor, constant: SkipSegmentButton.edgeInset),
+                    // A full-bleed picture can extend behind the native transport.
+                    button.bottomAnchor.constraint(lessThanOrEqualTo: safeArea.bottomAnchor, constant: -SkipSegmentButton.transportClearance),
                 ])
                 host.didMove(toParent: controller)
                 displayedSkipSegment = segment
                 skipButton = host
+                button.isHidden = true
+                skipBoundsObservation = controller.observe(\.videoBounds, options: [.initial, .new]) { [weak self, weak host] controller, _ in
+                    Task { @MainActor in
+                        guard let host, self?.skipButton === host else { return }
+                        let picture = controller.videoBounds
+                        button.isHidden = picture.isEmpty
+                        guard !picture.isEmpty else { return }
+                        pictureRight.constant = picture.maxX - SkipSegmentButton.edgeInset
+                        pictureBottom.constant = picture.maxY - SkipSegmentButton.edgeInset
+                    }
+                }
             }
 
             private func removeSkipButton() {
+                skipBoundsObservation?.invalidate()
+                skipBoundsObservation = nil
                 skipButton?.willMove(toParent: nil)
                 skipButton?.view.removeFromSuperview()
                 skipButton?.removeFromParent()
