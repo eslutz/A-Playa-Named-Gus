@@ -36,7 +36,7 @@ struct MediaListEditor: View {
     @State private var discarding = false
     @State private var error: String?
     @State private var submitted: [String] = []
-    #if os(iOS)
+    #if os(iOS) || os(visionOS)
         @State private var editMode: EditMode = .active
     #endif
 
@@ -123,7 +123,7 @@ struct MediaListEditor: View {
                 ProgressView()
             }
         }
-        #if os(iOS)
+        #if os(iOS) || os(visionOS)
         .environment(\.editMode, $editMode)
         #endif
         .disabled(saving)
@@ -171,7 +171,7 @@ struct MediaListEditor: View {
             if entries.isEmpty {
                 Text("No Titles").foregroundStyle(.secondary)
             }
-            #if os(iOS)
+            #if os(iOS) || os(visionOS)
                 ForEach(entries) { entry in
                     Text(ContentRatingGate.admitsStored(entry.item) ? entry.item.displayTitle : String(localized: "Restricted Content"))
                 }

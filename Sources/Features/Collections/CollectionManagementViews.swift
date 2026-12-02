@@ -210,7 +210,12 @@ struct CollectionTitlePicker: View {
             Picker("Format", selection: $format) {
                 ForEach(CollectionFormat.allCases.filter { $0.mediaType != nil }, id: \.self) { Text($0.title).tag($0) }
             }
+            #if os(visionOS)
+            .modifier(VisionSectionPickerStyle())
+            .frame(maxWidth: .infinity)
+            #else
             .pickerStyle(.segmented)
+            #endif
             if let type = format.mediaType, let search = searches[format] {
                 CollectionSearchResults(search: search, type: type, query: query, existing: existing, selected: $selected)
                     .disabled(store.isMutating)

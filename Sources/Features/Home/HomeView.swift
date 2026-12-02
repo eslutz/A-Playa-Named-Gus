@@ -433,31 +433,38 @@ private struct NextUpDestination: View {
     let entry: NextUpEntry
     var usesArtwork = false
     @Environment(SavedMediaStore.self) private var playlists
+    #if os(visionOS)
+        @State private var player: ItemRef?
+    #endif
     @State private var replacement: UpNextEntry?
 
-    var body: some View {
-        Group {
+    private var playAction: (() -> Void)? {
+        #if os(visionOS)
             if let playlist = entry.playlist {
-                NavigationLink(value: GusRoute.playlist(.init(id: playlist.id))) { label }
-                    .navigationLinkIndicatorVisibility(usesArtwork ? .automatic : .visible)
-                    .posterNavigationStyle()
+                guard let item = playlist.item, !playlist.members.isEmpty, playlist.members.allSatisfy({ [.movie, .episode, .video].contains($0.type) }) else { return nil }
+                return { player = ItemRef(item: item, playlistID: playlist.id) }
+            }
+            guard let item = entry.item, [.movie, .episode, .video].contains(item.type),
+                  entry.savedEntry?.availability != .unavailable, entry.savedEntry?.availability != .requiresSelection else { return nil }
+            return { player = ItemRef(item: item) }
+        #else
+            nil
+        #endif
+    }
+
+    var body: some View {
+        let play = playAction
+        Group {
+            if play != nil {
+                label
+            } else if let playlist = entry.playlist {
+                playlistLink(playlist)
             } else if let saved = entry.savedEntry, saved.availability == .unavailable || saved.availability == .requiresSelection {
-                VStack(alignment: .leading, spacing: 8) {
-                    label
-                    Text("Unavailable on this server").font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        Button("Retry") { Task { await upNext.refresh(session: session, force: true) } }
-                        Button("Choose Replacement") { replacement = saved }
-                        Button("Remove", role: .destructive) { upNext.remove(saved) }
-                    }
-                }
+                unavailable(saved)
             } else if let item = entry.item {
-                MediaItemNavigationLink(item: item) { label }
-                    .navigationLinkIndicatorVisibility(usesArtwork ? .automatic : .visible)
-                    .posterNavigationStyle()
+                itemLink(item)
             }
         }
-        .accessibilityIdentifier("NextUp.card." + entry.id)
         .mediaItemContextMenu(item: entry.playlist == nil ? entry.item : nil, groupName: String(localized: "Next Up"), allowsAddingToNextUp: false, remove: {
             let scope = session.references.scope
             if let playlist = entry.playlist {
@@ -468,10 +475,57 @@ private struct NextUpDestination: View {
             } else if let item = entry.item {
                 try await upNext.removeFromNextUp(item, session: session)
             }
-        })
-        .sheet(item: $replacement) { saved in
-            MediaReplacementPicker(item: saved.reference.item, candidates: upNext.candidates(for: saved)) { candidate in
-                await upNext.replace(saved, with: candidate, session: session)
+        }, primaryAction: play) {
+            #if os(visionOS)
+                if let item = entry.item, ContentRatingGate.admitsStored(item),
+                   entry.savedEntry?.availability != .unavailable, entry.savedEntry?.availability != .requiresSelection
+                {
+                    if item.type == .episode {
+                        NavigationLink("View Episode Details", value: GusRoute.item(.init(item: item)))
+                        if let id = item.seriesID {
+                            let show = MediaItem(providerKind: item.providerKind, id: id, name: item.seriesName, type: .series)
+                            NavigationLink("View Show Details", value: GusRoute.item(.init(item: show)))
+                        }
+                    } else if item.type == .movie {
+                        NavigationLink("View Movie Details", value: GusRoute.item(.init(item: item)))
+                    }
+                }
+                if let playlist = entry.playlist {
+                    NavigationLink("View Playlist", value: GusRoute.playlist(.init(id: playlist.id)))
+                }
+            #endif
+        }
+        .accessibilityIdentifier("NextUp.card." + entry.id)
+        #if os(visionOS)
+            .playerPresentation(item: $player)
+        #endif
+            .sheet(item: $replacement) { saved in
+                MediaReplacementPicker(item: saved.reference.item, candidates: upNext.candidates(for: saved)) { candidate in
+                    await upNext.replace(saved, with: candidate, session: session)
+                }
+            }
+    }
+
+    private func playlistLink(_ playlist: NextUpPlaylistCandidate) -> some View {
+        NavigationLink(value: GusRoute.playlist(.init(id: playlist.id))) { label }
+            .navigationLinkIndicatorVisibility(usesArtwork ? .automatic : .visible)
+            .landscapeNavigationStyle()
+    }
+
+    private func itemLink(_ item: MediaItem) -> some View {
+        MediaItemNavigationLink(item: item) { label }
+            .navigationLinkIndicatorVisibility(usesArtwork ? .automatic : .visible)
+            .landscapeNavigationStyle()
+    }
+
+    private func unavailable(_ saved: UpNextEntry) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            label
+            Text("Unavailable on this server").font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("Retry") { Task { await upNext.refresh(session: session, force: true) } }
+                Button("Choose Replacement") { replacement = saved }
+                Button("Remove", role: .destructive) { upNext.remove(saved) }
             }
         }
     }
@@ -484,7 +538,9 @@ private struct NextUpDestination: View {
                 if usesArtwork {
                     ArtworkTile(url: entry.item.flatMap { session.mediaProvider.backdropImageURL(for: $0, maxWidth: 560) }, aspectRatio: 16.0 / 9.0, contentMode: .fit, placeholderSymbol: entry.playlist == nil ? "play.rectangle" : "list.bullet.rectangle", fallbackURLs: entry.item.map { session.mediaProvider.artworkURLs(for: $0, request: .init(role: $0.type == .episode ? .episodeStill : .backdrop, maxWidth: 560)) } ?? [])
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    #if !os(visionOS)
                         .posterHoverEffect()
+                    #endif
                         .gusTVArtworkStatus(item: entry.item, progressID: "NextUp.progress." + entry.id)
                 }
                 VStack(alignment: .leading, spacing: ContentSpacing.group) {

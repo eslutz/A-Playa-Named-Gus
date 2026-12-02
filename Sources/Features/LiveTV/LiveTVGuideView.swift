@@ -24,6 +24,14 @@ struct LiveTVGuideView: View {
         }
     #endif
 
+    private var allowsScheduleList: Bool {
+        #if os(iOS)
+            DeviceIdentity.usesIPhonePresentation
+        #else
+            false
+        #endif
+    }
+
     private var calendar: Calendar {
         .autoupdatingCurrent
     }
@@ -88,7 +96,7 @@ struct LiveTVGuideView: View {
                     #if !os(tvOS)
                         Spacer(minLength: 0)
                     #endif
-                    if timelineFits {
+                    if timelineFits && allowsScheduleList {
                         layoutPicker
                     }
                     #if os(tvOS)
@@ -99,7 +107,7 @@ struct LiveTVGuideView: View {
                     dayPicker
                     HStack {
                         timeControl(timelineFits: timelineFits)
-                        if timelineFits {
+                        if timelineFits && allowsScheduleList {
                             layoutPicker
                         }
                     }
@@ -114,7 +122,7 @@ struct LiveTVGuideView: View {
             ) {
                 if let window = store.guide.window, window.day == selectedDay {
                     Group {
-                        if let layout, !prefersScheduleList {
+                        if let layout, !(allowsScheduleList && prefersScheduleList) {
                             LiveTVGuideGrid(rows: rows, window: window, now: now, layout: layout, provider: store.session.mediaProvider) { program, channel in
                                 airingButton(program, channel, layout: layout)
                             }
@@ -196,6 +204,7 @@ struct LiveTVGuideView: View {
     }
 
     private func gridLayout(width: CGFloat) -> LiveTVGuideGridLayout? {
+        guard allowsScheduleList else { return width >= 700 ? .wide : .compact }
         guard !textSize.isAccessibilitySize else { return nil }
         if width >= 700 {
             return .wide
@@ -244,7 +253,7 @@ struct LiveTVGuideView: View {
     private func timeControl(timelineFits: Bool) -> some View {
         #if os(visionOS)
             if let window = store.guide.window, window.day == selectedDay {
-                let timeText = timelineFits && !prefersScheduleList ? viewport?.timeText : (window.start ..< window.end).formatted(.interval.hour().minute())
+                let timeText = timelineFits ? viewport?.timeText : (window.start ..< window.end).formatted(.interval.hour().minute())
                 if let timeText {
                     Text(timeText)
                         .foregroundStyle(.secondary)
@@ -477,11 +486,15 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
     #if os(tvOS)
         private let wideChannelWidth: CGFloat = 260
         private let wideHalfHourWidth: CGFloat = 220
-        private let wideLaneHeight: CGFloat = 104
+        @ScaledMetric(relativeTo: .subheadline) private var wideLaneHeight: CGFloat = 104
+    #elseif os(visionOS)
+        private let wideChannelWidth: CGFloat = 248
+        private let wideHalfHourWidth: CGFloat = 150
+        @ScaledMetric(relativeTo: .subheadline) private var wideLaneHeight: CGFloat = 76
     #else
         private let wideChannelWidth: CGFloat = 160
         private let wideHalfHourWidth: CGFloat = 140
-        private let wideLaneHeight: CGFloat = 66
+        @ScaledMetric(relativeTo: .subheadline) private var wideLaneHeight: CGFloat = 66
     #endif
 
     private var channelWidth: CGFloat {

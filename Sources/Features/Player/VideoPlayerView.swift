@@ -519,54 +519,61 @@ struct VideoPlayerView: View {
         @Binding var pendingSource: PlaybackStore.SourceOption?
 
         var body: some View {
-            Menu("Playback Options", systemImage: "slider.horizontal.3") {
-                if store.mediaSourceOptions.count > 1 {
-                    Menu("Version") {
-                        ForEach(store.mediaSourceOptions) { source in
-                            Button(source.title) { pendingSource = source }
-                                .disabled(source.id == store.selectedMediaSourceID)
-                        }
+            #if os(visionOS)
+                optionRows
+            #else
+                Menu("Playback Options", systemImage: "slider.horizontal.3") { optionRows }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("VideoPlayer.options")
+            #endif
+        }
+
+        @ViewBuilder private var optionRows: some View {
+            if store.mediaSourceOptions.count > 1 {
+                Menu("Version") {
+                    ForEach(store.mediaSourceOptions) { source in
+                        Button(source.title) { pendingSource = source }
+                            .disabled(source.id == store.selectedMediaSourceID)
                     }
                 }
-                if store.audioOptions.count > 1 {
-                    Picker("Audio", selection: Binding(get: { store.audioMenuSelection }, set: { selection in
-                        guard let selection else { return }
-                        switch selection {
-                        case .automatic: Task { await store.selectAudioStream(index: nil) }
-                        case let .stream(index): Task { await store.selectAudioStream(index: index) }
-                        case .off: break
-                        }
-                    })) {
-                        if store.audioMenuSelection == nil {
-                            Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
-                        }
-                        Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
-                        ForEach(store.audioOptions) { option in
-                            Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
-                        }
-                    }.pickerStyle(.menu)
-                }
-                if !store.subtitleOptions.isEmpty {
-                    Picker("Subtitles", selection: Binding(get: { store.subtitleMenuSelection }, set: { selection in
-                        guard let selection else { return }
-                        switch selection {
-                        case .automatic: Task { await store.selectAutomaticSubtitles() }
-                        case .off: Task { await store.selectSubtitleStream(index: nil) }
-                        case let .stream(index): Task { await store.selectSubtitleStream(index: index) }
-                        }
-                    })) {
-                        if store.subtitleMenuSelection == nil {
-                            Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
-                        }
-                        Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
-                        Text("Off").tag(PlaybackTrackMenuSelection.off as PlaybackTrackMenuSelection?)
-                        ForEach(store.subtitleOptions) { option in
-                            Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
-                        }
-                    }.pickerStyle(.menu)
-                }
-            }.buttonStyle(.bordered)
-                .accessibilityIdentifier("VideoPlayer.options")
+            }
+            if store.audioOptions.count > 1 {
+                Picker("Audio", selection: Binding(get: { store.audioMenuSelection }, set: { selection in
+                    guard let selection else { return }
+                    switch selection {
+                    case .automatic: Task { await store.selectAudioStream(index: nil) }
+                    case let .stream(index): Task { await store.selectAudioStream(index: index) }
+                    case .off: break
+                    }
+                })) {
+                    if store.audioMenuSelection == nil {
+                        Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
+                    }
+                    Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
+                    ForEach(store.audioOptions) { option in
+                        Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
+                    }
+                }.pickerStyle(.menu)
+            }
+            if !store.subtitleOptions.isEmpty {
+                Picker("Subtitles", selection: Binding(get: { store.subtitleMenuSelection }, set: { selection in
+                    guard let selection else { return }
+                    switch selection {
+                    case .automatic: Task { await store.selectAutomaticSubtitles() }
+                    case .off: Task { await store.selectSubtitleStream(index: nil) }
+                    case let .stream(index): Task { await store.selectSubtitleStream(index: index) }
+                    }
+                })) {
+                    if store.subtitleMenuSelection == nil {
+                        Text("Unavailable").tag(nil as PlaybackTrackMenuSelection?).disabled(true)
+                    }
+                    Text("Automatic").tag(PlaybackTrackMenuSelection.automatic as PlaybackTrackMenuSelection?)
+                    Text("Off").tag(PlaybackTrackMenuSelection.off as PlaybackTrackMenuSelection?)
+                    ForEach(store.subtitleOptions) { option in
+                        Text(option.title).tag(PlaybackTrackMenuSelection.stream(option.id) as PlaybackTrackMenuSelection?)
+                    }
+                }.pickerStyle(.menu)
+            }
         }
     }
 #endif

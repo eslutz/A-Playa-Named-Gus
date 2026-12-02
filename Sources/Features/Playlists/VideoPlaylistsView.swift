@@ -35,6 +35,7 @@ struct VideoPlaylistsView: View {
                 Section { Text(message).foregroundStyle(.secondary) }
             }
         }
+        .visionReadingWidth()
         .navigationTitle("Playlists")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -380,6 +381,10 @@ struct VideoPlaylistDetailView: View {
                     Button("Choose Replacement") { replacing = entry }.disabled(!admitted || !canEdit)
                 }
         }
+        #if os(visionOS)
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        #endif
         .gusPlaylistSwipeRemove(title: title, enabled: canEdit && !mutating) {
             remove(entry)
         }

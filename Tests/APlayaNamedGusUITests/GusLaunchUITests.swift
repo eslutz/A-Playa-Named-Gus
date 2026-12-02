@@ -123,6 +123,7 @@ final class GusLaunchUITests: XCTestCase {
             let date = app.descendants(matching: .any)["LiveTV.guide.date"].firstMatch
             XCTAssertTrue(date.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(channels.frame.midY, original, accuracy: 2)
+            XCTAssertFalse(app.segmentedControls["LiveTV.guide.layout"].exists)
             capture("vision-guide")
             date.tap()
             capture("vision-guide-date-picker")
@@ -153,6 +154,57 @@ final class GusLaunchUITests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "identifier IN %@", [
                 "UIA.LinearMediaKit.PlayerView.close", "UIA.LinearMediaKit.PlaybackControls.close",
             ])).firstMatch
+        }
+
+        func testVisionNextUpMovieMenuAndPlayback() {
+            continueAfterFailure = false
+            let app = makeApp()
+            app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5064"
+            app.launchEnvironment["GUS_DEMO_USERNAME"] = "live-viewer"
+            app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported"]
+            app.launch()
+            defer { app.terminate() }
+
+            let card = app.descendants(matching: .any).matching(identifier: "NextUp.card.media:jellyfin:46010000000000000000000000000003").firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 25), app.debugDescription)
+            card.press(forDuration: 2)
+            let details = app.buttons["View movie details"].firstMatch
+            XCTAssertTrue(details.waitForExistence(timeout: 8), app.debugDescription)
+            details.tap()
+            XCTAssertTrue(app.buttons["Detail.play"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(card.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            card.tap()
+            let pause = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Pause")).firstMatch
+            XCTAssertTrue(pause.waitForExistence(timeout: 25), app.debugDescription)
+        }
+
+        func testVisionChannelPlaysWithVisibleControls() {
+            let app = makeApp()
+            app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5064"
+            app.launchEnvironment["GUS_DEMO_USERNAME"] = "live-viewer"
+            app.launchArguments += ["--gus-demo-server", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "libraries"]
+            app.launch()
+            defer { app.terminate() }
+            let library = app.buttons["Live TV"].firstMatch
+            XCTAssertTrue(library.waitForExistence(timeout: 20))
+            library.tap()
+            let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixture One")).firstMatch
+            XCTAssertTrue(channel.waitForExistence(timeout: 10))
+            channel.tap()
+            let playing = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Pause")).firstMatch
+            XCTAssertTrue(playing.waitForExistence(timeout: 25), app.debugDescription)
+            let close = app.buttons.matching(NSPredicate(format: "identifier IN %@", [
+                "UIA.LinearMediaKit.PlaybackControls.close", "UIA.LinearMediaKit.PlayerView.close",
+                "UIA.LinearMediaKit.PlaybackControls.toggle-full-screen-from-inline",
+            ])).firstMatch
+            if !close.waitForExistence(timeout: 2) {
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            XCTAssertTrue(close.waitForExistence(timeout: 8), app.debugDescription)
+            close.tap()
+            XCTAssertTrue(channel.wait(for: \.isHittable, toEqual: true, timeout: 10))
         }
 
         func testVisionVideoClosesToOriginWithOneAction() async throws {
@@ -584,7 +636,8 @@ final class GusLaunchUITests: XCTestCase {
             continueAfterFailure = false
             let viewer = try await launchLiveTVGuide(username: "live-viewer", textSize: .accessibilityMedium)
             defer { viewer.terminate() }
-            let list = viewer.descendants(matching: .any).matching(identifier: "LiveTV.guide.list").firstMatch
+            let identifier = UIDevice.current.userInterfaceIdiom == .phone ? "LiveTV.guide.list" : "LiveTV.guide.grid"
+            let list = viewer.descendants(matching: .any).matching(identifier: identifier).firstMatch
             XCTAssertTrue(list.waitForExistence(timeout: 10), viewer.debugDescription)
             let later = viewer.buttons["LiveTV.guide.airing.46020000000000000000000000000002"]
             XCTAssertTrue(later.waitForExistence(timeout: 12))

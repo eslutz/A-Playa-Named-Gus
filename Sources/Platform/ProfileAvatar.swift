@@ -7,6 +7,7 @@ import SwiftUI
 
 struct ProfileAvatar: View {
     let data: Data?
+    var size: CGFloat = 64
     var body: some View {
         Group {
             if let image = data.flatMap(LocalArtworkImage.decode) {
@@ -15,7 +16,7 @@ struct ProfileAvatar: View {
                 Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(.secondary)
             }
         }
-        .frame(width: 64, height: 64).clipShape(Circle())
+        .frame(width: size, height: size).clipShape(Circle())
         .accessibilityHidden(true)
     }
 }
@@ -40,7 +41,12 @@ struct ProfilePicturePicker: View {
                 }
             }
         } label: {
-            ProfileAvatar(data: picture.preview(current: current))
+            #if os(visionOS)
+                let size: CGFloat = 96
+            #else
+                let size: CGFloat = 64
+            #endif
+            ProfileAvatar(data: picture.preview(current: current), size: size)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "pencil.circle.fill")
                         .font(.title3)
@@ -48,9 +54,20 @@ struct ProfilePicturePicker: View {
                         .foregroundStyle(.background, .primary)
                         .background(.background, in: Circle())
                 }
+            #if os(visionOS)
+                .contentShape(.circle)
+            #else
                 .frame(maxWidth: .infinity, alignment: .center)
                 .contentShape(Rectangle())
+            #endif
         }
+        #if os(visionOS)
+        .buttonStyle(.plain)
+        .buttonBorderShape(.circle)
+        .fixedSize()
+        .frame(maxWidth: .infinity)
+        .listRowBackground(Color.clear)
+        #endif
         .accessibilityLabel("Change Profile Picture")
         .accessibilityIdentifier("Profile.picture")
         .disabled(isLoading)

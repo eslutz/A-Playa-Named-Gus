@@ -30,8 +30,20 @@ struct DownloadedLibraryView: View {
     }
 
     var body: some View {
+        #if os(visionOS)
+            VStack(spacing: 0) {
+                mediaTypePicker.modifier(VisionSectionPickerStyle())
+                    .padding(.vertical, ContentSpacing.group)
+                libraryContent
+            }
+        #else
+            libraryContent
+        #endif
+    }
+
+    private var libraryContent: some View {
         let visibleSections = sections
-        List {
+        return List {
             if !visibleSections.isEmpty {
                 if case let .failed(message) = downloads.loadState {
                     Text(message).foregroundStyle(.secondary)
@@ -63,28 +75,26 @@ struct DownloadedLibraryView: View {
             rootState.isDownloadSearchPresented = true
             isSearchFocused = true
         }
+        #if !os(visionOS)
         .safeAreaInset(edge: .top) {
-            #if os(visionOS)
-                mediaTypePicker
-                    .modifier(VisionSectionPickerStyle())
-                    .padding(.horizontal)
-                    .padding(.vertical, ContentSpacing.group)
-            #else
-                Group {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        mediaTypePicker.pickerStyle(.menu)
-                    } else {
-                        mediaTypePicker.pickerStyle(.segmented)
-                    }
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    mediaTypePicker.pickerStyle(.menu)
+                } else {
+                    mediaTypePicker.pickerStyle(.segmented)
                 }
-                .padding()
-            #endif
+            }
+            .padding()
         }
+        #endif
         .toolbar {
             ToolbarItem {
                 #if os(visionOS)
-                    NavigationLink("Manage Downloads", value: GusRoute.screen(.downloads))
-                        .accessibilityIdentifier("Downloads.manage")
+                    NavigationLink(value: GusRoute.screen(.downloads)) {
+                        Label("Manage Downloads", systemImage: "slider.horizontal.3")
+                    }
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("Downloads.manage")
                 #else
                     Menu("Downloads Options", systemImage: "ellipsis") {
                         NavigationLink("Manage Downloads", value: GusRoute.screen(.downloads))

@@ -497,8 +497,8 @@ import SwiftUI
     }
 
 #elseif os(visionOS)
-    /// Presents AVKit over the originating window scene. The attached view
-    /// locates the scene but never embeds the AVPlayerViewController.
+    /// Live channels keep a visible native renderer in the originating window
+    /// while AVKit opens the expanded experience and the tuner supplies video.
     struct VisionPlayerSurface: UIViewControllerRepresentable {
         let store: PlaybackStore
         let playlists: SavedMediaStore?
@@ -506,6 +506,7 @@ import SwiftUI
 
         func makeUIViewController(context _: Context) -> PresentationAnchor {
             let anchor = PresentationAnchor()
+            anchor.embedsLivePlayer = store.item.type == .liveChannel
             let controller = anchor.playerController
             controller.allowsPictureInPicturePlayback = false
             controller.canStartPictureInPictureAutomaticallyFromInline = false
@@ -521,7 +522,7 @@ import SwiftUI
             let currentPlayer = store.player
             let isReady = store.state == .ready
             let skipSegment = store.availableSkipSegment
-            let hasDetails = store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
+            let hasDetails = isReady || store.hasSupplementalPlaybackOptions || store.isSpatialPlaybackActive ||
                 store.stereoFallbackNotice != nil || store.trackSelectionNotice != nil || playlists?.errorMessage != nil
 
             // AVKit publishes changes to its own SwiftUI controls when its player
@@ -532,7 +533,7 @@ import SwiftUI
                 let controller = anchor.playerController
                 // Once attached, keep the same player during in-place item preparation.
                 let retainsPlayer = currentPlayer != nil && controller.player === currentPlayer
-                let player = (isReady || retainsPlayer ? currentPlayer : nil) ?? anchor.waitingPlayer
+                let player = (isReady || retainsPlayer || anchor.embedsLivePlayer ? currentPlayer : nil) ?? anchor.waitingPlayer
                 if controller.player !== player {
                     controller.player = player
                 }
@@ -563,6 +564,18 @@ import SwiftUI
             var close: (() -> Void)?
             private var opening: Task<Void, Never>?
 
+            var embedsLivePlayer = false
+
+            override func viewDidLoad() {
+                super.viewDidLoad()
+                guard embedsLivePlayer else { return }
+                addChild(playerController)
+                playerController.view.frame = view.bounds
+                playerController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                view.addSubview(playerController.view)
+                playerController.didMove(toParent: self)
+            }
+
             override func viewDidAppear(_ animated: Bool) {
                 super.viewDidAppear(animated)
                 guard opening == nil, let scene = view.window?.windowScene else { return }
@@ -580,7 +593,7 @@ import SwiftUI
 
             func experienceController(_: AVExperienceController, didChangeTransitionContext context: AVExperienceController.TransitionContext) {
                 if context.toExperience == .embedded, context.status == .finished(result: .completed) {
-                    // There is no embedded player to return to. End the original route.
+                    // Return to the originating channel or detail view on native dismissal.
                     close?()
                 }
             }
@@ -620,6 +633,10 @@ import SwiftUI
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    LabeledContent("Delivery", value: store.playbackDeliveryTitle)
+                    if let format = store.sourceVideoStream?.displayTitle {
+                        LabeledContent("Video", value: format)
+                    }
                     if store.isSpatialPlaybackActive {
                         Label("Spatial", systemImage: "view.3d")
                     }

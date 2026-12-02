@@ -364,8 +364,13 @@ private struct ArtworkProgressModifier: ViewModifier {
             if let progress = item?.cardProgress(showSeriesProgress: showSeriesProgress) {
                 ProgressView(value: progress)
                     .tint(.white)
+                #if os(visionOS)
+                    .progressViewStyle(.linear)
+                    .shadow(color: .black.opacity(0.6), radius: 1)
+                #else
                     .padding(8)
                     .background(.black.opacity(0.65), in: Capsule())
+                #endif
                     .padding(12)
                     .accessibilityLabel("Playback progress")
                     .accessibilityIdentifier(progressID)

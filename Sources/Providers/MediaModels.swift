@@ -207,6 +207,7 @@ struct MediaStreamInfo: Codable, Hashable, Sendable {
     var height: Int?
     var videoRange: String?
     var isForced: Bool?
+    var usesHLSSubtitles: Bool?
     var isHearingImpaired: Bool?
     var isExternal: Bool?
 
@@ -227,7 +228,8 @@ struct MediaStreamInfo: Codable, Hashable, Sendable {
         videoRange: String? = nil,
         isForced: Bool? = nil,
         isHearingImpaired: Bool? = nil,
-        isExternal: Bool? = nil
+        isExternal: Bool? = nil,
+        usesHLSSubtitles: Bool? = nil
     ) {
         self.codecTag = codecTag
         self.codec = codec
@@ -245,6 +247,7 @@ struct MediaStreamInfo: Codable, Hashable, Sendable {
         self.videoRange = videoRange
         self.isForced = isForced
         self.isHearingImpaired = isHearingImpaired
+        self.usesHLSSubtitles = usesHLSSubtitles
         self.isExternal = isExternal
     }
 }

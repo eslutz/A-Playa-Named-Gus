@@ -173,6 +173,17 @@ struct StreamURLBuilder {
                 .fallingBackTo2D(from: stereoLayout)
             }
 
+            // Static file delivery cannot add an external or SubRip track to AVPlayer.
+            // Ask Jellyfin for a manifest that can carry the negotiated subtitles.
+            if !stereoLayout.requiresDirectPlay, !Self.isHLS(source), source.transcodingURL == nil,
+               Self.needsServerSubtitles(source, selectedIndex: streamSelection.subtitleStreamIndex)
+            {
+                guard allowOriginalHLS else { throw StreamError.noURL }
+                await releaseResources(in: response)
+                ownsResponse = false
+                return try await resolvePlayback(for: itemID, maxStreamingBitrate: maxStreamingBitrate, streamSelection: streamSelection, startTimeTicks: startTimeTicks, allowOriginalHLS: false)
+            }
+
             if Self.isHLS(source), source.transcodingURL == nil {
                 if allowOriginalHLS, let url = Self.originalHLSURL(source) {
                     await releaseUnselected(in: response, keeping: source.liveStreamID)
@@ -368,6 +379,15 @@ struct StreamURLBuilder {
                 type: .video
             ),
         ]
+    }
+
+    static func needsServerSubtitles(_ source: JellyfinAPI.MediaSourceInfo, selectedIndex: Int?) -> Bool {
+        guard let index = selectedIndex ?? source.defaultSubtitleStreamIndex, index >= 0,
+              let track = source.mediaStreams?.first(where: { $0.type == .subtitle && $0.index == index }) else { return false }
+        if track.deliveryMethod == .hls || track.isExternal == true {
+            return true
+        }
+        return ["srt", "subrip", "ass", "ssa", "pgssub", "dvdsub", "dvbsub", "xsub"].contains(track.codec?.lowercased() ?? "")
     }
 
     /// Text subtitles ride the HLS manifest (the server converts SRT/ASS/etc. to VTT

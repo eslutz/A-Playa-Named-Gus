@@ -291,6 +291,15 @@ struct BrowseRefinementTests {
         #expect(LiveTVGuideWindow.selectableDays(from: day, through: window.end.addingTimeInterval(60), calendar: calendar) == day ... window.end)
     }
 
+    @Test("late evening guide includes listings across midnight")
+    func guideCrossesMidnight() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 23, minute: 48)))
+        let window = LiveTVGuideWindow(day: now, now: now, calendar: calendar)
+        #expect(calendar.component(.minute, from: window.start) == 30)
+        #expect(window.end.timeIntervalSince(window.start) == 3 * 3600)
+    }
+
     @Test("guide dates extend beyond a week only when listings reach them")
     func guideSelectableRange() throws {
         let calendar = Calendar(identifier: .gregorian)

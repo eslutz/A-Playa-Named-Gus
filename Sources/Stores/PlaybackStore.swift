@@ -376,6 +376,33 @@ final class PlaybackStore {
         }
     }
 
+    /// Jellyfin names HLS renditions after their stream display titles and marks
+    /// the negotiated rendition DEFAULT. AVPlayer can still start with captions off.
+    private func selectNegotiatedSubtitle(_ index: Int, on item: AVPlayerItem, generation: Int) async {
+        let track = menuMediaSource?.mediaStreams.first { $0.type == .subtitle && $0.index == index }
+        guard index < 0 || track?.usesHLSSubtitles != false else { return }
+        let loadedGroup = try? await loadMediaSelectionGroup(item, .legible)
+        guard !Task.isCancelled, generation == preparationGeneration, session.isActive, player?.currentItem === item else { return }
+        guard let group = loadedGroup else {
+            if index >= 0, track?.usesHLSSubtitles == true {
+                trackSelectionNotice = String(localized: "A selected track is unavailable in this version. Using the player defaults.")
+            }
+            return
+        }
+        if index < 0 {
+            if group.allowsEmptySelection {
+                item.select(nil, in: group)
+            }
+            return
+        }
+        let named = group.options.filter { $0.displayName == track?.displayTitle }
+        if let option = named.count == 1 ? named.first : group.defaultOption {
+            item.select(option, in: group)
+        } else {
+            trackSelectionNotice = String(localized: "A selected track is unavailable in this version. Using the player defaults.")
+        }
+    }
+
     private func refreshNativeTrackSelection(for playerItem: AVPlayerItem, generation: Int) async {
         guard !isTranscodedPlayback else { return }
         for characteristic in [AVMediaCharacteristic.audible, .legible] {
@@ -848,7 +875,11 @@ final class PlaybackStore {
                             _ = self.applyTrackInPlace(index >= 0 ? .stream(index) : .off, kind: kind, item: playerItem, group: group)
                         }
                     }
-                    await self.refreshNativeTrackSelection(for: playerItem, generation: generation)
+                    if self.isTranscodedPlayback, let index = requestedTracks.subtitleStreamIndex {
+                        await self.selectNegotiatedSubtitle(index, on: playerItem, generation: generation)
+                    } else if !self.playbackIsLive {
+                        await self.refreshNativeTrackSelection(for: playerItem, generation: generation)
+                    }
                 },
                 seek: initialSeek
             )

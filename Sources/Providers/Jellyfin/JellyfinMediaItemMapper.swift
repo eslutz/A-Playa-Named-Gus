@@ -242,7 +242,8 @@ enum JellyfinMediaItemMapper {
             videoRange: stream.videoRange?.rawValue,
             isForced: stream.isForced,
             isHearingImpaired: stream.isHearingImpaired,
-            isExternal: stream.isExternal
+            isExternal: stream.isExternal,
+            usesHLSSubtitles: stream.deliveryMethod.map { $0 == .hls }
         )
     }
 

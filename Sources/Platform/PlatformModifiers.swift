@@ -18,6 +18,36 @@ import SwiftUI
     }
 #endif
 
+#if os(visionOS)
+    private struct VisionLandscapeButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .contentShape([.interaction, .hoverEffect, .contextMenuPreview], .rect(cornerRadius: 14))
+                .hoverEffect(.highlight)
+                .opacity(configuration.isPressed ? 0.85 : 1)
+        }
+    }
+#endif
+
+extension View {
+    @ViewBuilder func landscapeNavigationStyle() -> some View {
+        #if os(visionOS)
+            buttonStyle(VisionLandscapeButtonStyle())
+        #else
+            posterNavigationStyle()
+        #endif
+    }
+
+    @ViewBuilder func visionReadingWidth() -> some View {
+        #if os(visionOS)
+            frame(maxWidth: 760)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        #else
+            self
+        #endif
+    }
+}
+
 extension Scene {
     /// Menu-bar commands where SwiftUI exposes them; no-op on tvOS.
     @SceneBuilder
