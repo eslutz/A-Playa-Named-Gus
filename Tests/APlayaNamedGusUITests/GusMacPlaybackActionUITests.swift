@@ -2,6 +2,41 @@
     import XCTest
 
     @MainActor final class GusMacPlaybackActionUITests: XCTestCase {
+        func testVideoSkipButtonsInPlayerWindow() async throws {
+            continueAfterFailure = false
+            let fixture = try XCTUnwrap(URL(string: "http://127.0.0.1:5064"))
+            guard let (data, _) = try? await URLSession.shared.data(from: fixture.appending(path: "health")),
+                  String(decoding: data, as: UTF8.self).contains("gus-live-tv")
+            else {
+                throw XCTSkip("Start the local synthetic video fixture before checking skip actions.")
+            }
+
+            let app = XCUIApplication()
+            app.launchEnvironment["GUS_DEMO_URL"] = fixture.absoluteString
+            app.launchEnvironment["GUS_DEMO_USERNAME"] = "live-viewer"
+            app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "--gus-skip-session-restore", "--gus-demo-server", "--gus-disable-cloud-sync", "--gus-route", "item/46010000000000000000000000000003"]
+            app.launch()
+            defer { app.terminate() }
+
+            let play = app.buttons["Detail.play"]
+            XCTAssertTrue(play.waitForExistence(timeout: 25))
+            play.click()
+
+            for (id, name) in [("VideoPlayer.skipIntro", "skip-intro-lower-right"), ("VideoPlayer.skipCredits", "skip-credits-lower-right")] {
+                let button = app.buttons[id].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 15), app.debugDescription)
+                XCTAssertTrue(button.isHittable)
+                let window = app.windows.containing(.button, identifier: id).firstMatch
+                let screenshot = XCTAttachment(screenshot: window.screenshot())
+                screenshot.name = name
+                screenshot.lifetime = .keepAlways
+                add(screenshot)
+                button.click()
+            }
+            XCTAssertTrue(play.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["VideoPlayer.skipCredits"].exists)
+        }
+
         func testRepeatedRestartReusesThePlayerWindow() async throws {
             continueAfterFailure = false
             executionTimeAllowance = 180

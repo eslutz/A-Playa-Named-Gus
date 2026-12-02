@@ -32,8 +32,8 @@ EXCEPTIONS = {
     "Platform/NowPlayingArtworkFactory.swift": "AppKit UIKit NSImage UIImage",
     # PDFKit owns PDF navigation, selection and gestures.
     "Platform/OfflinePDFBookView.swift": "PDFView NSViewRepresentable UIViewRepresentable UIKeyCommand UIGestureRecognizer UIGestureRecognizerDelegate UITapGestureRecognizer",
-    # AVKit owns transport actions, focus, PiP lifecycle and spatial playback.
-    "Platform/PlayerSurface.swift": "UIViewControllerRepresentable NSViewRepresentable UIHostingController UIImage UIMenu UIAction UIViewController UIView UIGestureRecognizer UIGestureRecognizerDelegate NSView AVPlayerView AVPlayerViewController",
+    # AVKit owns transport, focus, PiP and spatial playback. Host the skip button in AVKit's native surfaces.
+    "Platform/PlayerSurface.swift": "UIViewControllerRepresentable NSViewRepresentable UIHostingController NSHostingView UIImage UIMenu UIAction UIViewController UIView UIGestureRecognizer UIGestureRecognizerDelegate NSView AVPlayerView AVPlayerViewController",
     "Platform/TV/TVAudioPlayerSurface.swift": "UIViewControllerRepresentable UIHostingController UIImage UIAction AVPlayerViewController",
     # Group Activities and Shared with You provide their own system presentation.
     "Platform/SharePlaySharingController.swift": "UIKit AppKit UIViewControllerRepresentable NSViewControllerRepresentable UIViewController NSViewController GroupActivitySharingController",

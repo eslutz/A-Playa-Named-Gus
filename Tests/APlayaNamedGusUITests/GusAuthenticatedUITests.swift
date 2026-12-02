@@ -2377,12 +2377,18 @@ final class GusAuthenticatedUITests: XCTestCase {
             let intro = app.buttons["VideoPlayer.skipIntro"]
             XCTAssertTrue(intro.waitForExistence(timeout: 15), app.debugDescription)
             XCTAssertTrue(intro.isHittable)
+            capture(app, "skip-intro-lower-right")
             intro.tap()
 
             let credits = app.buttons["VideoPlayer.skipCredits"]
             XCTAssertTrue(credits.waitForExistence(timeout: 8), app.debugDescription)
             XCTAssertFalse(intro.exists)
             XCTAssertTrue(credits.isHittable)
+            capture(app, "skip-credits-lower-right")
+            rotateToLandscape(app)
+            XCTAssertTrue(credits.waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertTrue(credits.isHittable)
+            capture(app, "skip-credits-lower-right-landscape")
             credits.tap()
             XCTAssertTrue(play.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertFalse(credits.exists)
