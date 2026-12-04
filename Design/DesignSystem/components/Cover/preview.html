@@ -1,0 +1,29 @@
+<!-- @dsCard height=288 -->
+<meta charset="utf-8"><link rel="stylesheet" href="../../tokens.css"><link rel="stylesheet" href="../bundle.css">
+<div class="cv">
+<style>
+.cv{position:relative;width:960px;height:288px;background:var(--system-background);overflow:hidden;font-family:var(--font-sans)}
+.cv svg{position:absolute;left:0;top:0}
+.cv .deep{fill:var(--winter-deep)}.cv .teal{fill:var(--winter-teal)}.cv .mist{fill:var(--winter-mist)}.cv .ice{fill:var(--winter-ice)}
+.cv .arc{fill:none;stroke:var(--winter-ice);stroke-width:var(--space-card);stroke-linecap:round}
+.cv .txt{position:absolute;left:48px;bottom:40px;max-width:440px}
+.cv .name{font-size:120px;line-height:.92;font-weight:700;letter-spacing:-2px;color:var(--label)}
+.cv .tag{margin-top:16px;font-size:14px;line-height:20px;color:var(--secondary-label)}
+</style>
+<!--
+blocks: winter-deep slab 360x288 (bleeds top/right) · winter-teal 192x144 radius-2xl · winter-mist 96x96 radius-lg · winter-ice disc 96 (half side)
+arrangement: one tall deep slab with satellites, teal stepping in from the left, ice disc top-right as the key light
+pattern: literal motif, the Connected G stroke: three open round-capped arcs at space-card weight, because the mark is a G drawn as one rounded stroke
+scales: space-card 12 (stroke), space-section 24 / space-section-tv 40 (insets, arc pitch 24), radius-lg 12, radius-2xl 16
+-->
+<svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+<rect class="deep" x="600" y="0" width="360" height="288"/>
+<rect class="teal" x="480" y="144" width="192" height="144" rx="16"/>
+<rect class="mist" x="696" y="192" width="96" height="96" rx="12"/>
+<circle class="ice" cx="888" cy="72" r="48"/>
+<path class="arc" d="M836 132 A72 72 0 1 0 836 228"/>
+<path class="arc" d="M820 156 A48 48 0 1 0 820 204"/>
+<path class="arc" d="M852 108 A96 96 0 1 0 852 252"/>
+</svg>
+<div class="txt"><div class="name">Gus</div><div class="tag">Native Apple UI, one cool teal palette, and the artwork does the talking.</div></div>
+</div>

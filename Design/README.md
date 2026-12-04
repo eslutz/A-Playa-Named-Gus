@@ -7,6 +7,27 @@ patterns. Check the actual canonical document before claiming its latest content
 or coverage. Archived Figma and older Sketch work is reference only; don't
 reimport legacy screen layouts or regenerate the archives.
 
+## Design system
+
+[DesignSystem/](DesignSystem/README.md) is the Gus design system extracted from
+the code: the Winter Chill palette and other tokens (`tokens.json`), the brand
+book, [Apple TV and Vision Pro](DesignSystem/platforms.md) and
+[Watch, CarPlay, and Top Shelf](DesignSystem/companions.md) rules, and
+component guidelines with static HTML previews. It mirrors the private Gus
+Design System artifact. To update it, edit the artifact, export it, replace
+this folder with the export's contents, and run
+`python3 Scripts/sync-design-system.py` from the repository root. The script
+makes the previews open as plain files: each declares UTF-8 and links
+`tokens.css` and `components/bundle.css`, and image URLs that only the artifact
+serves (`/_blob/<id>`) point at the exported `assets/` copies listed in
+`manifest.json`. It also makes `tokens.css` follow the system's light or dark
+setting. `--check` reports drift without changing anything. Serve the folder
+over HTTP (for example `python3 -m http.server`) to view the previews.
+SwiftUI code remains the source of truth for what ships. Where a page shows
+intended design that the code doesn't match yet, a Status note links the
+tracking issue. The previews are web renditions, not verified native or Liquid
+Glass fidelity.
+
 ## Editable sources
 
 Keep one `Gus-<device>.sketch` document per device with Light and Dark in the

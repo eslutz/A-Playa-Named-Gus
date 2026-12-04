@@ -10,6 +10,10 @@ configuration separately; workflow YAML does not establish remote enforcement.
 GitHub CI runs on PRs targeting main, with read-only repository permissions and
 cancellation of superseded runs. It performs static/configuration checks and native
 Apple Silicon macOS compile validation. App tests and simulator builds run locally.
+**Validation Scope** (`Scripts/classify-changes.py`) skips the macOS compile when
+every changed path is Markdown or under `Design/` (Sketch snapshots and the design
+system, which no build reads). All four checks still run and report, so required
+checks are satisfied. Any other change runs the full build.
 
 ## Local qualification
 

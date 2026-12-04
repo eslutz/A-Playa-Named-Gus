@@ -6,6 +6,7 @@ Design and code behavior are verified independently.
 ## Design, release, and decisions
 
 - [Sketch design rules and references](../Design/README.md)
+- [Gus design system: tokens, brand book, and component guidelines](../Design/DesignSystem/README.md)
 - [App Store, signing, release, and operational guides](AppStore/README.md)
 - [Product QA and review workflow](Reviews/README.md)
 - [Architecture decision records](adr/README.md)

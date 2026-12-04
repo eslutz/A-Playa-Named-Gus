@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select full validation unless every changed path is documentation-only."""
+"""Select full validation unless every changed path is documentation or design reference."""
 import argparse
 import re
 import subprocess
@@ -8,9 +8,14 @@ from pathlib import PurePosixPath
 
 def requires_full_validation(paths):
     runtime_roots = ("Sources/", "Tests/", "Resources/", "SiriPreview/", "Config/", "Scripts/", "ci_scripts/", ".github/")
+    # Sketch snapshots and the design system are reference material that no
+    # target, script or generator reads, whatever their file type.
+    design_roots = ("Design/",)
     for path in paths:
         if path.startswith(runtime_roots):
             return True
+        if path.startswith(design_roots):
+            continue
         if path in {"project.yml", ".swiftformat"} or ".xcodeproj/" in path or ".xcworkspace/" in path or path.endswith("Package.resolved"):
             return True
         # Unknown file types default to full validation. Only contributor prose

@@ -1,0 +1,246 @@
+/* Gus — generated from tokens.json */
+:root, [data-theme="light"] {
+  --winter-ice: #b8e3e9; /* Winter Chill 1/4 — pale ice teal. Dark-mode accent, light launch background, Gus Cinema key light, start of the G stroke gradient. 11:1 on winter-deep. */
+  --winter-mist: #93b1b5; /* Winter Chill 2/4 — muted grey teal. Today only the app icon's play glyph; available for brand art and quiet decorative fills, never for text on white (2.2:1). */
+  --winter-teal: #4f7c82; /* Winter Chill 3/4 — the brand teal. Light-mode accent, Gus Cinema fill light, end of the G stroke gradient. 4.6:1 on white. */
+  --winter-deep: #0b2e33; /* Winter Chill 4/4 — deep night teal. App icon base fill, dark launch background, Gus Cinema backdrop, and the foreground on dark-mode filled accent buttons. */
+  --accent: var(--winter-teal); /* AccentColor. The one brand hue: tint for buttons, links, toggles, selection and the rating star. 4.6:1 on system-background in light; on secondary-system-background it falls to 4.1:1, so use it there only for 17pt+ semibold or controls, not small body text. */
+  --prominent-action-foreground: #ffffff; /* ProminentActionForeground. Label and symbol color on a filled accent button (gusProminentActionForeground). 4.6:1 light, 11:1 dark. Not applied on tvOS, where focus picks the foreground. */
+  --rating-star: var(--accent); /* gusRatingStar. Community and critic rating highlights follow the accent. */
+  --launch-background: var(--winter-ice); /* LaunchBackground. Launch screen fill: pale teal by day, deep teal by night. */
+  --cinema-backdrop-night: var(--winter-deep); /* CinemaBackdropNight. The deep-teal ground of the visionOS Gus Cinema and the app icon's base fill; also the dark launch background. */
+  --cinema-backdrop-mid: #061a1e; /* CinemaBackdropMid. Not part of Winter Chill: a darker step below winter-deep. Darker mid-band of the Gus Cinema backdrop gradient. */
+  --cinema-key-light: var(--winter-ice); /* CinemaKeyLight. Key light in the Gus Cinema; same value as dark-mode accent and the G stroke's start. */
+  --cinema-fill-light: var(--winter-teal); /* CinemaFillLight. Fill light in the Gus Cinema; same value as light-mode accent and the G stroke's end. */
+  --icon-play-glyph: var(--winter-mist); /* Fill of the play triangle in the app icon's Play Glass layer. Brand art only, never UI. */
+  --system-background: #ffffff; /* Reference value for UIKit systemBackground. In the app always use the native semantic color; this is for mockups and web surfaces. */
+  --secondary-system-background: #f2f2f7; /* Reference for secondarySystemBackground / grouped backgrounds and the artwork placeholder Material. */
+  --tertiary-system-background: #ffffff; /* Reference for tertiarySystemBackground: info cards inside grouped surfaces. */
+  --label: #000000; /* Reference for label: titles and body text (.primary). */
+  --secondary-label: rgba(60, 60, 67, 0.6); /* Reference for secondaryLabel (.secondary): subtitles, years, captions. Apple's value: about 3.4:1 on white, below 4.5:1, kept as the system ships it. Pair with Dynamic Type, never shrink below caption. */
+  --separator: rgba(60, 60, 67, 0.29); /* Reference for separator: native list row dividers. */
+  --artwork-scrim: rgba(0, 0, 0, 0.85); /* Bottom scrim under text that sits on artwork (Discover carousel): clear to black at 0.8–0.85 opacity. */
+  --theme-preset-gus: #4f7c82; /* ThemeAccentPreset: Gus Teal, the default. Same as winter-teal. One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --theme-preset-blue: #007aff; /* ThemeAccentPreset: Blue (iOS systemBlue). One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --theme-preset-purple: #af52de; /* ThemeAccentPreset: Purple (systemPurple). One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --theme-preset-pink: #ff2d55; /* ThemeAccentPreset: Pink (systemPink). One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --theme-preset-red: #ff3b30; /* ThemeAccentPreset: Red (systemRed). One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --theme-preset-orange: #ff9500; /* ThemeAccentPreset: Orange (systemOrange). One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --theme-preset-yellow: #ffcc00; /* ThemeAccentPreset: Yellow (systemYellow). One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --theme-preset-green: #34c759; /* ThemeAccentPreset: Green (systemGreen). One of the Custom theme choices on iOS and tvOS. The app lightens or darkens the chosen hue until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast), so the raw value may not ship as-is. */
+  --watch-progress-plate: rgba(0, 0, 0, 0.65); /* Black plate behind the white progress bar along the bottom of a Watch Resume thumbnail. */
+  --shadow-tv-caption: 0 0 1px rgba(0, 0, 0, 0.6); /* Hairline shadow under TV captions over artwork. */
+  --shadow-icon-layer: 0 4px 12px rgba(0, 0, 0, 0.25); /* Approximation of the icon's neutral layer shadow at 0.25 opacity (Icon Composer). */
+}
+[data-theme="dark"] {
+  --accent: var(--winter-ice);
+  --prominent-action-foreground: var(--winter-deep);
+  --rating-star: var(--accent);
+  --launch-background: var(--winter-deep);
+  --cinema-backdrop-night: var(--winter-deep);
+  --cinema-key-light: var(--winter-ice);
+  --cinema-fill-light: var(--winter-teal);
+  --icon-play-glyph: var(--winter-mist);
+  --system-background: #000000;
+  --secondary-system-background: #1c1c1e;
+  --tertiary-system-background: #2c2c2e;
+  --label: #ffffff;
+  --secondary-label: rgba(235, 235, 245, 0.6);
+  --separator: rgba(84, 84, 88, 0.65);
+}
+:root {
+  --space-caption: 4px; /* ContentSpacing.caption — between a title and its caption lines. Every platform. */
+  --space-group: 8px; /* ContentSpacing.group (iOS, iPadOS, macOS) — artwork to captions; also GlassEffectContainer spacing between floating glass controls. */
+  --space-card: 12px; /* ContentSpacing.card (iOS, iPadOS, macOS) — between cards in a rail and between a heading and its rail. */
+  --space-section: 24px; /* ContentSpacing.section (iOS, iPadOS, macOS, visionOS) — between shelves and page sections. */
+  --space-columns: 32px; /* Horizontal gap between About info cards and between cover and summary in DetailCoverHeader. */
+  --space-group-vision: 10px; /* ContentSpacing.group on visionOS. */
+  --space-card-vision: 16px; /* ContentSpacing.card on visionOS. */
+  --space-group-tv: 12px; /* ContentSpacing.group on tvOS. */
+  --space-card-tv: 20px; /* ContentSpacing.card on tvOS. */
+  --space-section-tv: 40px; /* ContentSpacing.section on tvOS: TV is read from the couch, so sections breathe more. */
+  --inset-page-phone: 20px; /* DetailPageMetrics.horizontalInset on iOS, iPadOS and macOS: leading and trailing page inset. */
+  --inset-page-vision: 36px; /* DetailPageMetrics.horizontalInset on visionOS: the window's glass already pads its edges, so content sits a little further in. */
+  --inset-page-tv: 64px; /* gusTVPagePadding horizontal (32 vertical): keeps content inside the TV title-safe area. */
+  --inset-detail-tv: 80px; /* DetailPageMetrics.horizontalInset and TVDetailHero horizontal padding on tvOS. */
+  --inset-rail-tv: 32px; /* gusTVRailPadding vertical (24 horizontal): room for focused cards to scale up and cast their shadows without clipping. */
+  --inset-caption-tv: 16px; /* gusTVCardCaption: captions inset inside the native .card button so they line up with the lifted artwork. */
+  --gap-hero-tv: 56px; /* Gap between the action column and the synopsis column in TVDetailHero. */
+  --gap-accent-grid-tv: 32px; /* Grid spacing in the TV Accent Color editor (4 columns, 300pt minimum). */
+  --radius-xs: 6px; /* Library list-row thumbnails (44×66), Watch posters, the small player inset. */
+  --radius-sm: 8px; /* About-card poster, album track art, Live TV guide cells, playlist rows. */
+  --radius-md: 10px; /* Cast & Crew portraits and Home library tiles. */
+  --radius-lg: 12px; /* Poster artwork (PosterCard) and empty-state artwork. The default artwork radius; always continuous corners. */
+  --radius-xl: 14px; /* Sign-in and server cards, episode cells. */
+  --radius-hover-vision: 12px; /* posterHoverEffect on visionOS: the hover content shape matches the artwork's 12pt continuous corner, never the oversized default plate. */
+  --radius-2xl: 16px; /* visionOS hover and content shape for posters, sheets, the audio player and TV theme swatches. */
+  --radius-pill: 9999px; /* gusGlassCapsule — floating glass pills and badges. */
+  --page-max-width: 1320px; /* PageContentMetrics.maxWidth: content column cap on every platform except tvOS (unbounded). */
+  --about-card-width: 260px; /* AboutCardMetrics.cardWidth (480 on tvOS). */
+  --about-card-height: 150px; /* AboutCardMetrics.cardHeight (360 on tvOS). */
+  --about-poster-width: 74px; /* Poster in the About summary card, 74×110 (120×180 on tvOS). */
+  --cast-card-width: 120px; /* CastCardMetrics.width (240 on tvOS); scales with Dynamic Type relative to caption. */
+  --cast-card-height: 150px; /* CastCardMetrics.height (300 on tvOS). */
+  --cover-max-width: 240px; /* Largest cover in DetailCoverHeader (books, albums, poster-only items). */
+  --tv-hero-min-height: 940px; /* TVDetailHero minimum height: the backdrop fills most of a 1080p screen and the title block sits at the bottom left. */
+  --tv-hero-title-max-width: 1200px; /* Largest width of the TV detail title (2 lines at most). */
+  --tv-action-column-width: 800px; /* DetailActionMetrics.maximumSecondaryRowWidth on tvOS: bordered labels need room for focused captions. */
+  --action-min-height: 44px; /* DetailActionMetrics.minimumLabelHeight: detail actions are at least 44pt tall on every platform. */
+  --tv-about-card-width: 480px; /* AboutCardMetrics.cardWidth on tvOS (cards are 360 tall, poster 120×180). */
+  --tv-cast-card-width: 240px; /* CastCardMetrics.width on tvOS (300 tall), so portraits stay legible from the couch. */
+  --watch-poster-width: 36px; /* WatchPoster thumbnail width (36×54, 2:3) in every Watch media row; corners radius-xs. */
+  --watch-poster-height: 54px; /* WatchPoster thumbnail height. */
+  --watch-artwork-max-pixels: 120px; /* Largest artwork width the Watch requests from Jellyfin, to save battery and network. */
+  --watch-control-gap: 12px; /* Gap between glyph buttons in each row of the Watch Remote page (14 on the on-watch Now Playing). */
+  --top-shelf-width: 1920px; /* Top Shelf image (1920×720 at 1×, 3840 at 2×). */
+  --top-shelf-wide-width: 2320px; /* Top Shelf Image Wide (2320×720 at 1×, 4640 at 2×). Keep the mark inside the middle 1920. */
+  --top-shelf-height: 720px; /* Height of both Top Shelf images. */
+  --aspect-poster: 0.6667; /* 2:3 — movies, series, episodes' series art, books. The default ArtworkTile ratio. */
+  --aspect-square: 1; /* 1:1 — albums, artists, tracks, audiobooks. */
+  --aspect-photo: 1.3333; /* 4:3 — photos and photo albums. */
+  --aspect-backdrop: 1.55; /* Detail backdrop header frame, capped at 440px or 55% of the viewport. */
+  --aspect-hdtv: 1.7778; /* 16:9 — Top Shelf Continue Watching items (`.hdtv` shape) and the wide episode stills and backdrops they use. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Helvetica Neue", sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-serif: ui-serif, "New York", Georgia, serif;
+  --text-large-title: 700 34px/41px var(--font-sans); /* .largeTitle.bold() — screen titles and the detail hero title on wide layouts. */
+  --text-title: 700 28px/34px var(--font-sans); /* .title.bold() — detail titles on compact width. */
+  --text-title2: 700 22px/28px var(--font-sans); /* .title2.bold() — shelf and section headings: Cast & Crew, About, Next Up. */
+  --text-title3: 400 20px/25px var(--font-sans); /* .title3 — subsection titles, season pickers. */
+  --text-headline: 600 17px/22px var(--font-sans); /* .headline — card titles and group headings inside content. */
+  --text-body: 400 17px/22px var(--font-sans); /* .body — synopsis and running text. */
+  --text-body-medium: 500 17px/22px var(--font-sans); /* .body.weight(.medium) — library list row titles. */
+  --text-callout: 400 16px/21px var(--font-sans); /* .callout — metadata rows in heroes. */
+  --text-subheadline-medium: 500 15px/20px var(--font-sans); /* .subheadline.weight(.medium) — poster card titles. */
+  --text-subheadline: 400 15px/20px var(--font-sans); /* .subheadline — row subtitles, publication details. */
+  --text-footnote: 400 13px/18px var(--font-sans); /* .footnote — form footers and help text. */
+  --text-caption: 400 12px/16px var(--font-sans); /* .caption — poster subtitles, years, watched status. The most-used style in the app. */
+  --text-caption-semibold: 600 12px/16px var(--font-sans); /* .caption.weight(.semibold) — badges and the See All chevron. */
+  --text-caption2: 400 11px/13px var(--font-sans); /* .caption2 — the smallest labels; use sparingly. */
+  --text-timer: 400 22px/28px var(--font-mono); /* .title2.monospacedDigit() — playback and sleep timers. In app it is SF Pro with tabular digits; the mono family stands in on the web. */
+}
+.large-title {
+  font-family: var(--font-sans);
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.title {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.title2 {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.title3 {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.headline {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-medium {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.callout {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.subheadline-medium {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.subheadline {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.footnote {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.caption-semibold {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.caption2 {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.timer {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* Added by Scripts/sync-design-system.py: follow the system appearance outside the artifact. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --accent: var(--winter-ice);
+    --prominent-action-foreground: var(--winter-deep);
+    --rating-star: var(--accent);
+    --launch-background: var(--winter-deep);
+    --cinema-backdrop-night: var(--winter-deep);
+    --cinema-key-light: var(--winter-ice);
+    --cinema-fill-light: var(--winter-teal);
+    --icon-play-glyph: var(--winter-mist);
+    --system-background: #000000;
+    --secondary-system-background: #1c1c1e;
+    --tertiary-system-background: #2c2c2e;
+    --label: #ffffff;
+    --secondary-label: rgba(235, 235, 245, 0.6);
+    --separator: rgba(84, 84, 88, 0.65);
+  }
+}
