@@ -107,7 +107,9 @@ struct PresentationBoundaryTests {
         let path = "Platform/RoutePicker.swift"
         let exceptions: [String: Set<String>] = [path: ["UIKit", "UIViewRepresentable", "AVRoutePickerView"]]
         #expect(Self.violations(path: path, source: "import UIKit\nlet view: AVRoutePickerView", exceptions: exceptions).isEmpty)
-        #expect(Self.violations(path: path, source: "let view: UISearchBar", exceptions: exceptions).count == 1)
+        #expect(Self.violations(path: path, source: "let view: UISearchBar", exceptions: exceptions) == [
+            "\(path):1: UISearchBar requires a documented platform exception",
+        ])
     }
 
     @Test("Comments and strings are ignored; transitive use in feature code is rejected")

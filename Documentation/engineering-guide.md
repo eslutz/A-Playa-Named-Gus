@@ -238,4 +238,5 @@ feature-specific adapters. The Lint job runs
 [the production-source boundary check](../Scripts/check-swiftui-boundary.py).
 If a framework supplies a required native view, delegate, or window API, record
 the adapter file, the symbols it needs, and the reason in the check. Tests may
-use platform APIs for instrumentation.
+use platform APIs for instrumentation. Boundary violations include the source
+path, line number, and symbol so reviewers can locate the reference.
