@@ -5,7 +5,7 @@ scenario. Use synthetic media and separate test profiles with distinct titles
 so account leaks are obvious. Keep captures and results outside Git. Mark a
 scenario as passed only on the platform and surface where it was observed.
 For Guide layout, start the local fixture with
-`python3 Scripts/book-details-fixture.py --live-tv`. Verify **Fixture Crossing**
+`python3 Tests/Fixtures/Servers/book-details-fixture.py --live-tv`. Verify **Fixture Crossing**
 and **Fixture Five Minute** can both be opened from the timeline and check the
 pinned channel names. On iPhone, switch to the schedule list and confirm both
 airings are available on the same day.

@@ -6,7 +6,7 @@ import XCTest
     import UIKit
 #endif
 
-/// Requires Scripts/demo-server.sh start. Only the rights-cleared localhost fixture
+/// Requires Tests/Fixtures/Servers/demo-server.sh start. Only the rights-cleared localhost fixture
 /// is authenticated here; the token is retained in memory and never attached/logged.
 @MainActor
 final class GusAuthenticatedUITests: XCTestCase {

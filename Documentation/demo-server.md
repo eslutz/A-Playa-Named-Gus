@@ -13,9 +13,9 @@ read-only media mount and requests a scan. It uses the Jellyfin latest image;
 record the exact server version when comparing results.
 
 ```sh
-Scripts/demo-server.sh start
-Scripts/demo-server.sh status
-Scripts/demo-server.sh stop
+Tests/Fixtures/Servers/demo-server.sh start
+Tests/Fixtures/Servers/demo-server.sh status
+Tests/Fixtures/Servers/demo-server.sh stop
 ```
 
 | Setting | Default |

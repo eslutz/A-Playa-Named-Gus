@@ -10,10 +10,10 @@
 #   Password  playa-demo
 #
 # Usage:
-#   Scripts/demo-server.sh start    # create/start the container; run setup on first start
-#   Scripts/demo-server.sh stop     # stop the container (state preserved)
-#   Scripts/demo-server.sh reset    # remove container + config volumes (media untouched)
-#   Scripts/demo-server.sh status   # container + API health
+#   Tests/Fixtures/Servers/demo-server.sh start    # create/start the container; run setup on first start
+#   Tests/Fixtures/Servers/demo-server.sh stop     # stop the container (state preserved)
+#   Tests/Fixtures/Servers/demo-server.sh reset    # remove container + config volumes (media untouched)
+#   Tests/Fixtures/Servers/demo-server.sh status   # container + API health
 #
 # See Documentation/demo-server.md for the demo-library workflow.
 set -euo pipefail
@@ -25,7 +25,7 @@ BASE_URL="http://localhost:${PORT}"
 DEMO_USER="gus"
 DEMO_PASSWORD="playa-demo"
 SCRIPT_DIR="${0:A:h}"
-MEDIA_DIR="${GUS_DEMO_MEDIA_DIR:-${SCRIPT_DIR:h}/sample_media}"
+MEDIA_DIR="${GUS_DEMO_MEDIA_DIR:-${SCRIPT_DIR:h:h:h}/sample_media}"
 AUTH_HEADER='Authorization: MediaBrowser Client="GusDemoSetup", Device="script", DeviceId="gus-demo-setup", Version="1.0"'
 
 wait_for_api() {

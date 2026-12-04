@@ -10,7 +10,7 @@ The integration test copies this immutable fixture into its temporary download s
 
 ## Related-search backdrop
 
-The loopback genre scenario in [book-details-fixture.py](../../Scripts/book-details-fixture.py)
+The loopback genre scenario in [book-details-fixture.py](Servers/book-details-fixture.py)
 serves `RelatedMovieBackdrop.jpg` directly from the checkout for The Lantern House.
 Unlike the MOV, the JPEG is not bundled into unit tests. Night Radio intentionally
 has no artwork to exercise the fallback. The still comes from the public-domain

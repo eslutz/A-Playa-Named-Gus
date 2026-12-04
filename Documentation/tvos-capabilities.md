@@ -10,7 +10,7 @@ Theme and appearance are independent, device-local preferences. Gus Default, App
 
 Reuse an available, generically named Apple TV simulator on the required tvOS runtime. Select it by UDID and follow the [simulator reuse policy](local-validation.md#reuse-existing-simulators). Isolate test data in the fixture. Its script supports `GUS_DEMO_CONTAINER`, `GUS_DEMO_PORT` and `GUS_DEMO_MEDIA_DIR` so a separate container and configuration/cache volumes can serve the existing sample media read-only. Defaults retain the standard developer fixture.
 
-Start the synthetic Seerr API with `python3 Scripts/tvos-seerr-fixture.py --port 5059` for the TV setup/request test. It accepts only the documented fixture account, binds to loopback and keeps mutations in memory.
+Start the synthetic Seerr API with `python3 Tests/Fixtures/Servers/discover-fixture-server.py --port 5059` for the TV setup/request test. It accepts only the documented fixture account, binds to loopback and keeps mutations in memory.
 
 Pass `TEST_RUNNER_GUS_DEMO_URL=http://127.0.0.1:<port>` to authenticated Xcode tests. The runner forwards this to the app's DEBUG-only `GUS_DEMO_URL` override. The app permits loopback HTTP URLs only; release authentication is unchanged. Wait for observable loading/focus states and use `XCUIRemote`, including containing Cells or anonymous native focus wrappers. After modal dismissal, wait for native focus to return before asserting its destination. Coordinate tapping is not a TV acceptance path.
 

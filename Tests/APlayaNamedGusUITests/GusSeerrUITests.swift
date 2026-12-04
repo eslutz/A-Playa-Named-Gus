@@ -3,7 +3,7 @@
     import UIKit
     import XCTest
 
-    /// Requires the localhost Jellyfin demo and Scripts/discover-fixture-server.py.
+    /// Requires the localhost Jellyfin demo and Tests/Fixtures/Servers/discover-fixture-server.py.
     /// All credentials, titles and mutations belong to synthetic loopback fixtures.
     @MainActor
     final class GusSeerrUITests: XCTestCase {

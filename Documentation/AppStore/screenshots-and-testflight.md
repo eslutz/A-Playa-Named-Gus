@@ -27,7 +27,7 @@ Scripts/screenshots.sh           # all simulator platforms
 Run `xcodegen generate` before the script if the Xcode project is stale.
 
 **Without a live server**, the script captures only the Connect screen for each
-platform. **With `Scripts/demo-server.sh` running**, it signs in via
+platform. **With `Tests/Fixtures/Servers/demo-server.sh` running**, it signs in via
 `--gus-demo-server` and also captures the signed-in scenes automatically: Home,
 Libraries, and Settings, plus deep-linked content scenes (movie detail, music album,
 book detail, and full-screen video playback) through `--gus-route` with

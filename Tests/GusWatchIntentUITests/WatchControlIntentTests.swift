@@ -10,7 +10,7 @@ final class WatchControlIntentTests: XCTestCase {
         do {
             (health, _) = try await URLSession.shared.data(from: fixture.appending(path: "health"))
         } catch let error as URLError where error.code == .cannotConnectToHost {
-            throw XCTSkip("Run Scripts/book-details-fixture.py --navigation for the Watch routing fixture.")
+            throw XCTSkip("Run Tests/Fixtures/Servers/book-details-fixture.py --navigation for the Watch routing fixture.")
         }
         let response = try JSONDecoder().decode([String: String].self, from: health)
         XCTAssertEqual(response["fixture"], "gus-navigation")
