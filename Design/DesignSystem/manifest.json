@@ -1,0 +1,206 @@
+{
+  "manifestVersion": 3,
+  "name": "Gus",
+  "namespace": "Gus",
+  "files": [
+    "assets/Logos/README.md",
+    "assets/Top Shelf/README.md",
+    "companions.md",
+    "components/AboutCard/README.md",
+    "components/AccentThemeEditor/README.md",
+    "components/CarPlayLibrary/README.md",
+    "components/CastCard/README.md",
+    "components/ContentState/README.md",
+    "components/DetailHero/README.md",
+    "components/GlassButton/README.md",
+    "components/LibraryRow/README.md",
+    "components/PosterCard/README.md",
+    "components/ShelfHeader/README.md",
+    "components/TVDetailHero/README.md",
+    "components/TVFocusCard/README.md",
+    "components/TopShelfContinueWatching/README.md",
+    "components/TopShelfImage/README.md",
+    "components/VisionHoverCard/README.md",
+    "components/WatchMediaRow/README.md",
+    "components/WatchRemote/README.md",
+    "components/bundle.css",
+    "platforms.md",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "AboutCard",
+      "group": "Content",
+      "summary": "The metadata cards in a detail page's About section: Synopsis, a poster summary and Media."
+    },
+    {
+      "name": "AccentThemeEditor",
+      "group": "Settings",
+      "summary": "Picks the app's accent: eight presets or any six-digit hex color, with a live preview."
+    },
+    {
+      "name": "CarPlayLibrary",
+      "group": "CarPlay",
+      "summary": "The CarPlay root: three audio tabs of list templates."
+    },
+    {
+      "name": "CastCard",
+      "group": "Content",
+      "summary": "A portrait card in the Cast & Crew rail, with the person's name and role."
+    },
+    {
+      "name": "ContentState",
+      "group": "Feedback",
+      "summary": "The native loading, empty and error states for any screen that fetches content."
+    },
+    {
+      "name": "DetailHero",
+      "group": "Content",
+      "summary": "The top of an item detail page: full-bleed backdrop, title block, primary actions and synopsis."
+    },
+    {
+      "name": "GlassButton",
+      "group": "Actions",
+      "summary": "The prominent and secondary actions that float over artwork, such as Play, Resume, Up Next and Close."
+    },
+    {
+      "name": "LibraryRow",
+      "group": "Content",
+      "summary": "A single row in a library's list mode."
+    },
+    {
+      "name": "PosterCard",
+      "group": "Content",
+      "summary": "Artwork tile with a title and an optional subtitle underneath."
+    },
+    {
+      "name": "ShelfHeader",
+      "group": "Content",
+      "summary": "A shelf title with an optional See All link to the full list."
+    },
+    {
+      "name": "TVDetailHero",
+      "group": "Apple TV",
+      "summary": "The Apple TV detail header: a backdrop at nearly full screen with the title, actions and synopsis anchored at the bottom left."
+    },
+    {
+      "name": "TVFocusCard",
+      "group": "Apple TV",
+      "summary": "A poster card as it behaves on Apple TV."
+    },
+    {
+      "name": "TopShelfContinueWatching",
+      "group": "Apple TV",
+      "summary": "The Apple TV Top Shelf row that shows the signed-in person's Continue Watching items, each one click from playing."
+    },
+    {
+      "name": "TopShelfImage",
+      "group": "Apple TV",
+      "summary": "The static Apple TV Top Shelf banner."
+    },
+    {
+      "name": "VisionHoverCard",
+      "group": "Vision Pro",
+      "summary": "A poster card in a Vision Pro window."
+    },
+    {
+      "name": "WatchMediaRow",
+      "group": "Apple Watch",
+      "summary": "A Watch list row with a small poster, a title and one subtitle line."
+    },
+    {
+      "name": "WatchRemote",
+      "group": "Apple Watch",
+      "summary": "The Watch's Remote page."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Logos",
+      "order": [
+        "gus-welcome-icon.png",
+        "gus-g.svg",
+        "gus-play.svg",
+        "gus-watch-icon.png"
+      ],
+      "files": [
+        {
+          "path": "assets/Logos/gus-welcome-icon.png",
+          "id": "ab9f2f9dfd456be81a9180cdd3784160"
+        },
+        {
+          "path": "assets/Logos/gus-g.svg",
+          "id": "d90cf1a6ac5b18b67c6416c876827cee"
+        },
+        {
+          "path": "assets/Logos/gus-play.svg",
+          "id": "d680a58bb6e5cd077e9502a25f5a34ee"
+        },
+        {
+          "path": "assets/Logos/gus-watch-icon.png",
+          "id": "79e7338a3030cfa9ed65b64daf4f37bb"
+        }
+      ]
+    },
+    {
+      "name": "Top Shelf",
+      "tile": "l",
+      "order": [
+        "top-shelf-wide-2320.png",
+        "top-shelf-1920.png"
+      ],
+      "files": [
+        {
+          "path": "assets/Top Shelf/top-shelf-wide-2320.png",
+          "id": "351d742927b60507b8b488f1b5c928c6"
+        },
+        {
+          "path": "assets/Top Shelf/top-shelf-1920.png",
+          "id": "450d1f21df9cd8d696605a3d05cc9019"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Logos/gus-g.svg": {
+        "store": "blob",
+        "id": "d90cf1a6ac5b18b67c6416c876827cee",
+        "bytes": 534,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/gus-play.svg": {
+        "store": "blob",
+        "id": "d680a58bb6e5cd077e9502a25f5a34ee",
+        "bytes": 273,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/gus-watch-icon.png": {
+        "store": "blob",
+        "id": "79e7338a3030cfa9ed65b64daf4f37bb",
+        "bytes": 696483,
+        "type": "image/png"
+      },
+      "assets/Logos/gus-welcome-icon.png": {
+        "store": "blob",
+        "id": "ab9f2f9dfd456be81a9180cdd3784160",
+        "bytes": 234646,
+        "type": "image/png"
+      },
+      "assets/Top Shelf/top-shelf-1920.png": {
+        "store": "blob",
+        "id": "450d1f21df9cd8d696605a3d05cc9019",
+        "bytes": 997627,
+        "type": "image/png"
+      },
+      "assets/Top Shelf/top-shelf-wide-2320.png": {
+        "store": "blob",
+        "id": "351d742927b60507b8b488f1b5c928c6",
+        "bytes": 1176154,
+        "type": "image/png"
+      }
+    },
+    "blobBytesUsed": 3105717
+  }
+}
