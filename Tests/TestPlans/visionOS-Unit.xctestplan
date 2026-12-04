@@ -11,6 +11,7 @@
   },
   "testTargets" : [
     {
+      "parallelizable" : false,
       "target" : {
         "containerPath" : "container:A Playa Named Gus.xcodeproj",
         "identifier" : "989E9C9518AFD490BBFE37CD",
