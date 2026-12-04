@@ -1,9 +1,42 @@
 #!/bin/sh
 set -eu
 
-if [ "${CI_XCODE_CLOUD:-}" != TRUE ] ||
-   [ "${CI_XCODEBUILD_ACTION:-}" != archive ] ||
-   [ "${CI_XCODEBUILD_EXIT_CODE:-}" != 0 ] ||
+if [ "${CI_XCODE_CLOUD:-}" != TRUE ] || [ "${CI_XCODEBUILD_EXIT_CODE:-}" != 0 ]; then
+  exit 0
+fi
+
+if [ "${CI_PRODUCT_PLATFORM:-}" = macOS ] && [ "${CI_XCODEBUILD_ACTION:-}" = build-for-testing ]; then
+  results=$(xcrun xcresulttool get build-results --path "${CI_RESULT_BUNDLE_PATH:?Missing test build result}" --format json)
+  for metric in errorCount warningCount analyzerWarningCount; do
+    count=$(printf '%s' "$results" | /usr/bin/plutil -extract "$metric" raw -expect integer -o - -)
+    if [ "$count" -ne 0 ]; then
+      printf 'The macOS test build reported %s=%s.\n%s\n' "$metric" "$count" "$results" >&2
+      exit 65
+    fi
+  done
+
+  set -- "${CI_DERIVED_DATA_PATH:?Missing derived data}"/Build/Products/*/'A Playa Named Gus.app'
+  if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
+    echo "Expected one macOS test host app in the build products." >&2
+    exit 65
+  fi
+  app=$1
+  executable=$(/usr/bin/plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
+  test -x "$app/Contents/MacOS/$executable"
+  find "$app/Contents" -path '*/MacOS/*' -type f -perm -u+x -exec /bin/sh -ec '
+    for binary do
+      archs=$(/usr/bin/lipo -archs "$binary")
+      if [ "$archs" != arm64 ]; then
+        printf "%s contains %s instead of arm64 only.\n" "$binary" "$archs" >&2
+        exit 65
+      fi
+    done
+  ' sh {} +
+  echo "Verified the macOS test build had no recorded diagnostics and the app executables are arm64-only."
+  exit 0
+fi
+
+if [ "${CI_XCODEBUILD_ACTION:-}" != archive ] ||
    [ "$(printf '%s' "${CI_WORKFLOW_ID:-}" | tr '[:upper:]' '[:lower:]')" != "559f9de9-14d5-4b85-a091-8c3598fa346f" ]; then
   exit 0
 fi

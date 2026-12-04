@@ -234,8 +234,8 @@ via `WatchSessionRelay` / `WatchCredentialReceiver`.
 ## SwiftUI presentation boundary
 
 Build app screens with SwiftUI. Keep native system integrations behind small
-feature-specific adapters. The Lint job runs
-[the production-source boundary check](../Scripts/check-swiftui-boundary.py).
+feature-specific adapters. The required macOS PR test action runs
+[the SwiftUI boundary suite](../Tests/APlayaNamedGusTests/PresentationBoundaryTests.swift).
 If a framework supplies a required native view, delegate, or window API, record
 the adapter file, the symbols it needs, and the reason in the check. Tests may
 use platform APIs for instrumentation.

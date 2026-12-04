@@ -1,32 +1,24 @@
 # Pull request and release gates
 
-Changes to `main` require a PR with the **Lint** and **Docs and Config** checks
-passing, and **Build macOS** passing whenever it runs. Record relevant local test
-results in the PR. Keep conversations resolved and the intended source revision
-explicit before merging.
-This is project policy. Verify live branch protection and required-check
-configuration separately; workflow YAML does not establish remote enforcement.
+Changes to `main` require a PR with **PR Checks** passing. Record relevant local
+test results in the PR and resolve review conversations before merging.
 
-GitHub CI uses one workflow file per check, each running on PRs targeting main
-with read-only repository permissions and cancellation of superseded runs:
+GitHub runs a single required job on every pull request into `main`. It
+validates Markdown encoding and runs SwiftFormat, XcodeGen drift and package-pin
+checks, release-tooling self-tests, and configuration checks for code and
+configuration changes. PRs that change only Markdown or `Design/` use the
+Markdown checks alone.
 
-| Workflow | Runs | Required |
-| --- | --- | --- |
-| `lint.yml` (**Lint**) | Every PR | Yes |
-| `docs.yml` (**Docs and Config**) | Every PR | Yes |
-| `build-macos.yml` (**Build macOS**) | Unless every changed file is Markdown or under `Design/` (`paths-ignore`) | No |
+Xcode Cloud's **Gus PR Tests** is the only hosted macOS PR build and test
+workflow. Its required Test action builds the app and runs the macOS `PR`
+plan, including the repository policy and SwiftUI boundary suites. The test
+build hook verifies arm64-only executables and rejects Xcode-recorded build
+warnings and errors. Confirm this workflow passed before merging code or
+configuration changes. Its file filters skip Markdown-only and `Design/`-only
+changes, so the Cloud status stays outside GitHub's required-check list.
 
-Build macOS checks that the tracked project matches `project.yml`, compiles natively
-for Apple Silicon macOS, fails on any warning in the result bundle, and checks that
-every executable is arm64 only. It can't be a required check: GitHub leaves a required
-check pending when path filters skip its workflow. Don't merge while it is failing or
-still running. All workflows skip downloading `Design/`, which no check reads.
-
-Xcode Cloud's **Gus PR Tests** workflow runs the macOS `PR` test plan
-(`Tests/TestPlans/PR.xctestplan`, the macOS unit tests including the repository
-policy tests) on pull requests into `main`. Its Files and Folders condition skips
-PRs that change only Markdown or `Design/`. Simulator builds and tests, fixture-backed
-UI tests and device checks run locally.
+Simulator builds and tests, fixture-backed UI tests and device checks run
+locally. The on-device model diagnostic requires a ready local model.
 
 ## Local qualification
 
@@ -62,7 +54,7 @@ of current successful execution.
 ## Cloud workflow boundaries
 
 Xcode Cloud workflows are configured in Xcode or App Store Connect, not in the
-repository, so Restrict Editing is on for each. **Gus PR Tests** has one macOS
+repository, so Restrict Editing is on for each. **Gus PR Tests** has one required macOS
 Test action. **Gus TestFlight** starts manually from `main` and runs four clean
 native archives. The archives use **TestFlight and App Store** deployment
 preparation and go to the Gus Internal group. Promote a qualified build to an
