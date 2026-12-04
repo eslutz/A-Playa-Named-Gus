@@ -1,32 +1,24 @@
 # Pull request and release gates
 
-Changes to `main` require a PR with the **Lint** and **Docs and Config** checks
-passing, and **Build macOS** passing whenever it runs. Record relevant local test
-results in the PR. Keep conversations resolved and the intended source revision
-explicit before merging.
-This is project policy. Verify live branch protection and required-check
-configuration separately; workflow YAML does not establish remote enforcement.
+Changes to `main` require a PR with **PR Checks** passing. Record relevant local
+test results in the PR and resolve review conversations before merging.
 
-GitHub CI uses one workflow file per check, each running on PRs targeting main
-with read-only repository permissions and cancellation of superseded runs:
+GitHub runs a single required job on every pull request into `main`. It
+validates Markdown encoding and runs SwiftFormat, XcodeGen drift and package-pin
+checks, release-tooling self-tests, and configuration checks for code and
+configuration changes. PRs that change only Markdown or `Design/` use the
+Markdown checks alone.
 
-| Workflow | Runs | Required |
-| --- | --- | --- |
-| `lint.yml` (**Lint**) | Every PR | Yes |
-| `docs.yml` (**Docs and Config**) | Every PR | Yes |
-| `build-macos.yml` (**Build macOS**) | Unless every changed file is Markdown or under `Design/` (`paths-ignore`) | No |
+Xcode Cloud's **Gus PR Tests** is the only hosted macOS PR build and test
+workflow. Its required Test action builds the app and runs the macOS `PR`
+plan, including the repository policy and SwiftUI boundary suites. The test
+build hook verifies arm64-only executables and rejects Xcode-recorded build
+warnings and errors. Confirm this workflow passed before merging code or
+configuration changes. Its file filters skip Markdown-only and `Design/`-only
+changes, so the Cloud status stays outside GitHub's required-check list.
 
-Build macOS checks that the tracked project matches `project.yml`, compiles natively
-for Apple Silicon macOS, fails on any warning in the result bundle, and checks that
-every executable is arm64 only. It can't be a required check: GitHub leaves a required
-check pending when path filters skip its workflow. Don't merge while it is failing or
-still running. All workflows skip downloading `Design/`, which no check reads.
-
-Xcode Cloud's **Gus PR Tests** workflow runs the macOS `PR` test plan
-(`Tests/TestPlans/PR.xctestplan`, the macOS unit tests including the repository
-policy tests) on pull requests into `main`. Its Files and Folders condition skips
-PRs that change only Markdown or `Design/`. Simulator builds and tests, fixture-backed
-UI tests and device checks run locally.
+Simulator builds and tests, fixture-backed UI tests and device checks run
+locally. The on-device model diagnostic requires a ready local model.
 
 ## Local qualification
 
@@ -61,15 +53,25 @@ of current successful execution.
 
 ## Cloud workflow boundaries
 
-Xcode Cloud workflows are configured in Xcode or App Store Connect, not in the
-repository, so Restrict Editing is on for each. **Gus PR Tests** has one macOS
-Test action. **Gus Internal TestFlight** is manual, `main`-only, with four native
-archive and group distribution actions and no simulator actions. Both use the shared
-locked `XCODE_XCCONFIG_FILE` variable. The Cloud pre-build hook rejects every
-simulator action and every non-macOS build or test, but it doesn't replace inspecting
-the live workflows; preserve
-the global architecture override and use Apple’s `xrOS` identifier for visionOS.
-Do not start the old Gus Validation workflow.
+Xcode Cloud workflow settings live in Xcode or App Store Connect. Restrict
+Editing is enabled for all three Gus workflows. **Gus PR Tests** runs one
+required macOS Test action.
+
+Both distribution workflows start manually from `main`. Each runs clean
+archives for iOS, macOS, tvOS, and visionOS and distributes them to the Gus
+Internal group:
+
+- **Gus Internal TestFlight** uses **TestFlight (Internal Testing Only)** for
+  routine internal beta builds.
+- **Gus Release Candidate** uses **App Store Connect** for candidates eligible
+  for external TestFlight or App Store submission. Qualify the exact candidate
+  with internal testers first, then add it to an external group manually in
+  App Store Connect and submit it for TestFlight App Review when required.
+
+All three workflows use the shared, locked `XCODE_XCCONFIG_FILE` variable and
+the `Gus Toolchain` alias. The pre-build hook rejects simulator actions and
+non-macOS builds and tests. The archive hooks use the two distribution workflow
+IDs for Private Cloud Compute signing and signed-export verification.
 
 ## Authorized hosted simulator-discovery exception
 

@@ -25,9 +25,9 @@ Exercise consent, quota exhaustion and network loss with local simulator fixture
 Report which responses were simulated. Live Private Cloud Compute service access
 remains unverified when the simulator cannot exercise it.
 
-The Gus Internal TestFlight archive hook adds PCC to the existing iOS, macOS
-and visionOS signing entitlements and gives the embedded Watch app its own
-PCC entitlement. Enable the managed capability for both App IDs in Apple
+The Gus Internal TestFlight and Gus Release Candidate archive hooks use the
+Cloud workflow IDs to add PCC to the iOS, macOS, and visionOS signing
+entitlements and give the embedded Watch app its own PCC entitlement. Enable the managed capability for both App IDs in Apple
 Developer before running this workflow. Before the TestFlight post-actions, the Cloud hook checks the signed
 TestFlight export for the entitlement, provisioning profile, and runtime flag
 on each applicable bundle.

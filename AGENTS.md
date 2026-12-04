@@ -72,7 +72,7 @@ The app bundle ID is `dev.ericslutz.gus`.
 - Run `xcodegen generate` if changes affect generation inputs, including adding,
   removing, or moving source/resources or editing generator configuration.
   Include affected tracked project changes; regenerating twice must leave the
-  tracked project unchanged. The Build macOS workflow checks this on PRs.
+  tracked project unchanged. The GitHub PR Checks job verifies this for code and configuration changes.
 - For routine code changes run focused lint, build, and test checks for the
   affected code and platforms. Discover installed destinations before using them;
   report exactly what ran, what passed, and what remains unverified.
@@ -83,10 +83,10 @@ The app bundle ID is `dev.ericslutz.gus`.
   simulator UDID. [Reuse existing generic simulators](Documentation/local-validation.md#reuse-existing-simulators).
   Do not create app- or test-specific simulators. Record behavior that requires other physical devices or
   unavailable entitlements as unverified.
-- GitHub validation covers static/configuration checks (Lint, Docs and Config)
-  and, unless a PR changes only Markdown or `Design/`, the native arm64 macOS
-  build. Xcode Cloud runs the macOS `PR` test plan on pull requests. Keep
-  simulator builds and tests, fixture-backed UI tests and device checks local.
+- GitHub **PR Checks** validates repository files without building the app.
+  Xcode Cloud builds and runs the macOS `PR` test plan when a pull request
+  changes anything outside Markdown or `Design/`. Keep simulator builds and
+  tests, fixture-backed UI tests and device checks local.
 - Keep builds warning-free. Never suppress diagnostics to obtain a pass.
   The only exception is the documented, explicitly logged hosted native arm64
   macOS simulator-discovery warning; it does not apply to archives or local
@@ -96,9 +96,9 @@ The app bundle ID is `dev.ericslutz.gus`.
 
 ## Review and release
 
-- Changes to `main` go through a PR with the required Lint and Docs and Config
-  checks passing, and Build macOS passing whenever it runs. Record relevant local
-  test results in the PR. Verify live enforcement separately.
+- Changes to `main` go through a PR with the required **PR Checks** job passing.
+  Verify that **Gus PR Tests** passed for code and configuration changes before
+  merging. Record relevant local test results in the PR.
   Follow the [PR checklist](.github/pull_request_template.md).
 - Release qualification is separate from routine validation: require
   exact-candidate local test evidence, the required checks, and separately
