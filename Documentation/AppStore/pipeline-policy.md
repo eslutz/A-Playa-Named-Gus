@@ -63,9 +63,12 @@ of current successful execution.
 
 Xcode Cloud workflows are configured in Xcode or App Store Connect, not in the
 repository, so Restrict Editing is on for each. **Gus PR Tests** has one macOS
-Test action. **Gus Internal TestFlight** is manual, `main`-only, with four native
-archive and group distribution actions and no simulator actions. Both use the shared
-locked `XCODE_XCCONFIG_FILE` variable. The Cloud pre-build hook rejects every
+Test action. **Gus TestFlight** starts manually from `main` and runs four clean
+native archives. The archives use **TestFlight and App Store** deployment
+preparation and go to the Gus Internal group. Promote a qualified build to an
+external group manually in App Store Connect and submit it for TestFlight App
+Review when required. Both workflows use the shared locked
+`XCODE_XCCONFIG_FILE` variable. The Cloud pre-build hook rejects every
 simulator action and every non-macOS build or test, but it doesn't replace inspecting
 the live workflows; preserve
 the global architecture override and use Apple’s `xrOS` identifier for visionOS.
