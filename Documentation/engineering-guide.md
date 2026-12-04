@@ -238,4 +238,5 @@ feature-specific adapters. The required macOS PR test action runs
 [the SwiftUI boundary suite](../Tests/APlayaNamedGusTests/PresentationBoundaryTests.swift).
 If a framework supplies a required native view, delegate, or window API, record
 the adapter file, the symbols it needs, and the reason in the check. Tests may
-use platform APIs for instrumentation.
+use platform APIs for instrumentation. Boundary violations include the source
+path, line number, and symbol so reviewers can locate the reference.

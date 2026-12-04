@@ -107,7 +107,8 @@ struct PresentationBoundaryTests {
         let path = "Platform/RoutePicker.swift"
         let exceptions: [String: Set<String>] = [path: ["UIKit", "UIViewRepresentable", "AVRoutePickerView"]]
         #expect(Self.violations(path: path, source: "import UIKit\nlet view: AVRoutePickerView", exceptions: exceptions).isEmpty)
-        #expect(Self.violations(path: path, source: "let view: UISearchBar", exceptions: exceptions).count == 1)
+        let violations = Self.violations(path: path, source: "let view: UISearchBar", exceptions: exceptions)
+        #expect(violations == ["\(path):1: UISearchBar requires a documented platform exception"])
     }
 
     @Test("Comments and strings are ignored; transitive use in feature code is rejected")
@@ -125,7 +126,7 @@ struct PresentationBoundaryTests {
         let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }
             .filter { $0.pathExtension == "swift" }
-        #expect(!files.isEmpty)
+        try #require(!files.isEmpty, "No Swift source fixtures were packaged.")
         let prefix = root.standardizedFileURL.path + "/"
         var failures: [String] = []
         for file in files {
