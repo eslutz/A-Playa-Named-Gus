@@ -2,7 +2,7 @@
 """Synthetic Seerr UI fixture; binds only to 127.0.0.1 and stores state in memory.
 
 Run beside the Jellyfin demo server before GusDiscoverConnectedUITests:
-    python3 Scripts/discover-fixture-server.py
+    python3 Tests/Fixtures/Servers/discover-fixture-server.py
 
 This intentionally models a small API contract, not a production Seerr instance.
 It uses no production credentials, external artwork, or outbound network requests.

@@ -270,7 +270,7 @@ final class AppModel {
 
     #if DEBUG
         /// Connects and signs in to the local demo Jellyfin container started by
-        /// `Scripts/demo-server.sh` — a real signed-in session over the rights-cleared
+        /// `Tests/Fixtures/Servers/demo-server.sh` — a real signed-in session over the rights-cleared
         /// demo library, used for screenshots and reviewer/tester walkthroughs.
         func connectToLocalDemoServer() async -> String? {
             do {

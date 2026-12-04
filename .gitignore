@@ -26,7 +26,7 @@ A Playa Named Gus.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.x
 A Playa Named Gus.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
 
 # Rights-cleared demo media served by the local demo Jellyfin container
-# (Scripts/demo-server.sh) — kept out of the repo; provenance lives in
+# (Tests/Fixtures/Servers/demo-server.sh) — kept out of the repo; provenance lives in
 # sample_media/README.md, workflow in Documentation/demo-server.md.
 sample_media
 sample_media/

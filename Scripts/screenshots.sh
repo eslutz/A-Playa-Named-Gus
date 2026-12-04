@@ -11,7 +11,7 @@
 #   Scripts/screenshots.sh watch      # capture watchOS companion only
 #   Scripts/screenshots.sh mac        # print macOS manual instructions and exit
 #
-# Each platform captures the Connect screen, then — if Scripts/demo-server.sh is
+# Each platform captures the Connect screen, then — if Tests/Fixtures/Servers/demo-server.sh is
 # running — signed-in scenes over the local demo Jellyfin server: Home, Libraries,
 # Settings, plus content deep-link scenes (movie detail, music album, book detail, and
 # video playback via gus://item/<id> and gus://play/<id>). Home shows the Winter Chill
@@ -153,7 +153,7 @@ relaunch() {
   sleep "$SETTLE_SECONDS"
 }
 
-# Demo server (Scripts/demo-server.sh) lets us capture real signed-in scenes.
+# Demo server (Tests/Fixtures/Servers/demo-server.sh) lets us capture real signed-in scenes.
 demo_server_running() {
   curl -fsS --max-time 2 "http://localhost:8096/System/Info/Public" >/dev/null 2>&1
 }
@@ -286,7 +286,7 @@ capture_iphone() {
     capture_signed_in_scenes "$IPHONE_UDID" "$OUT/iphone"
     ok "iPhone: captured Connect + signed-in scenes"
   else
-    ok "iPhone: captured Connect (start Scripts/demo-server.sh for signed-in scenes)"
+    ok "iPhone: captured Connect (start Tests/Fixtures/Servers/demo-server.sh for signed-in scenes)"
   fi
   terminate_app "$IPHONE_UDID"
 }
@@ -305,7 +305,7 @@ capture_ipad() {
     capture_signed_in_scenes "$IPAD_UDID" "$OUT/ipad"
     ok "iPad: captured Connect + signed-in scenes"
   else
-    ok "iPad: captured Connect (start Scripts/demo-server.sh for signed-in scenes)"
+    ok "iPad: captured Connect (start Tests/Fixtures/Servers/demo-server.sh for signed-in scenes)"
   fi
   terminate_app "$IPAD_UDID"
 }
@@ -324,7 +324,7 @@ capture_tv() {
     capture_signed_in_scenes "$TV_UDID" "$OUT/tv"
     ok "TV: captured Connect + signed-in scenes"
   else
-    ok "TV: captured Connect (start Scripts/demo-server.sh for signed-in scenes)"
+    ok "TV: captured Connect (start Tests/Fixtures/Servers/demo-server.sh for signed-in scenes)"
   fi
   terminate_app "$TV_UDID"
 }
@@ -343,7 +343,7 @@ capture_vision() {
     capture_signed_in_scenes "$VISION_UDID" "$OUT/vision"
     ok "Vision Pro: captured Connect + signed-in scenes"
   else
-    ok "Vision Pro: captured Connect (start Scripts/demo-server.sh for signed-in scenes)"
+    ok "Vision Pro: captured Connect (start Tests/Fixtures/Servers/demo-server.sh for signed-in scenes)"
   fi
   terminate_app "$VISION_UDID"
 }
@@ -390,7 +390,7 @@ capture_watch() {
     capture "$WATCH_UDID" "$OUT/watch" "02-remote"
     ok "Watch: captured Connect + signed-in Remote"
   else
-    ok "Watch: captured Connect (start Scripts/demo-server.sh for signed-in scenes)"
+    ok "Watch: captured Connect (start Tests/Fixtures/Servers/demo-server.sh for signed-in scenes)"
   fi
   xcrun simctl terminate "$WATCH_UDID" "$WATCH_BUNDLE_ID" 2>/dev/null || true
 }
@@ -427,7 +427,7 @@ case "$TARGET" in
     capture_watch
     echo ""
     log "Done. Screenshots saved to Screenshots/"
-    log "Signed-in scenes use the local demo server (Scripts/demo-server.sh start)."
+    log "Signed-in scenes use the local demo server (Tests/Fixtures/Servers/demo-server.sh start)."
     log "See Documentation/AppStore/screenshots-and-testflight.md and Documentation/demo-server.md."
     ;;
   *)

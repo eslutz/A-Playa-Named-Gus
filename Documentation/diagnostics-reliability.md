@@ -74,9 +74,9 @@ against any Apple-provided crash/diagnostics visibility before making claims.
   conditions. Record thresholds and raw inputs externally.
 - Instruments signposts under dev.ericslutz.gus include ServerConnect,
   LibraryLoad, PlaybackStartup and Search. Measure with the local demo server.
-- Scripts/measure-launch-baseline.sh measures the simulator launch command, not
-  first draw or the first usable frame. MetricKit's first-draw/hang summaries
-  are separate evidence. Missing trace tables make the measurement inconclusive.
+- Measure cold launch with Instruments' App Launch template, or
+  `xcrun xctrace record --template 'App Launch' --device <UDID> --launch -- <app>`.
+  MetricKit's first-draw/hang summaries are separate evidence. Missing trace tables make the measurement inconclusive.
 - Keep measurements, traces, screenshots and other evidence outside Git.
   Version procedures and stable decision thresholds, not dated run results.
   Follow [local validation](local-validation.md) and

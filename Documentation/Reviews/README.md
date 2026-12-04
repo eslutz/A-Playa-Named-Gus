@@ -34,7 +34,7 @@ archive and distribution gates.
 
 ## Reproducing an iPhone design comparison
 
-Use the local `gus-demo-jellyfin` server and one fixed iPhone simulator for both revisions. `GusDesignCaptureUITests` captures Light-mode scenes into an external XCTest result bundle; its optional-category walkthrough temporarily changes the synthetic account's navigation preferences, so back up and restore those preferences. Seerr UI regressions additionally require `Scripts/discover-fixture-server.py`.
+Use the local `gus-demo-jellyfin` server and one fixed iPhone simulator for both revisions. `GusDesignCaptureUITests` captures Light-mode scenes into an external XCTest result bundle; its optional-category walkthrough temporarily changes the synthetic account's navigation preferences, so back up and restore those preferences. Seerr UI regressions additionally require `Tests/Fixtures/Servers/discover-fixture-server.py`.
 
 Export attachments outside the repository, organize original PNGs by matching scenario filenames, then run `python3 Scripts/generate-ui-comparison.py --before <baseline> --after <candidate> --references <mapping.json> --notes <scope.txt> --device <device-and-OS> --baseline <commit> --output <external-directory>`. Reference mapping and notes are optional for the initial report. The generator refuses an output directory inside this repository and reports incomplete pairs explicitly. Its manifest records image dimensions and hashes.
 

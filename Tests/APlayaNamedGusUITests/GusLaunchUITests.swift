@@ -331,10 +331,10 @@ final class GusLaunchUITests: XCTestCase {
             do {
                 (data, _) = try await URLSession.shared.data(from: base.appending(path: "health"))
             } catch let error as URLError where error.code == .cannotConnectToHost {
-                throw XCTSkip("Run Scripts/book-details-fixture.py --navigation for the profile and season fixtures.")
+                throw XCTSkip("Run Tests/Fixtures/Servers/book-details-fixture.py --navigation for the profile and season fixtures.")
             }
             let health = try JSONDecoder().decode([String: String].self, from: data)
-            XCTAssertEqual(health["fixture"], "gus-navigation", "Run Scripts/book-details-fixture.py --navigation")
+            XCTAssertEqual(health["fixture"], "gus-navigation", "Run Tests/Fixtures/Servers/book-details-fixture.py --navigation")
             return base
         }
 
@@ -758,10 +758,10 @@ final class GusLaunchUITests: XCTestCase {
             do {
                 let (data, _) = try await URLSession.shared.data(from: url.appending(path: "health"))
                 guard String(decoding: data, as: UTF8.self).contains("gus-live-tv") else {
-                    throw XCTSkip("Start Scripts/book-details-fixture.py --live-tv with a synthetic HLS stream.")
+                    throw XCTSkip("Start Tests/Fixtures/Servers/book-details-fixture.py --live-tv with a synthetic HLS stream.")
                 }
             } catch {
-                throw XCTSkip("Start Scripts/book-details-fixture.py --live-tv with a synthetic HLS stream.")
+                throw XCTSkip("Start Tests/Fixtures/Servers/book-details-fixture.py --live-tv with a synthetic HLS stream.")
             }
             let app = makeApp()
             app.launchEnvironment["GUS_DEMO_URL"] = url.absoluteString

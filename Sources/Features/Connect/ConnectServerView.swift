@@ -350,7 +350,7 @@ struct ConnectServerView: View {
 
     #if DEBUG
         /// Development-only shortcut to the local demo Jellyfin container
-        /// (`Scripts/demo-server.sh start`); signs straight in to the demo account.
+        /// (`Tests/Fixtures/Servers/demo-server.sh start`); signs straight in to the demo account.
         private var demoServerSection: some View {
             Section {
                 Button {
@@ -374,7 +374,7 @@ struct ConnectServerView: View {
                 }
                 .disabled(isConnecting)
             } footer: {
-                Text("Debug builds only. Start it with Scripts/demo-server.sh.")
+                Text("Debug builds only. Start it with Tests/Fixtures/Servers/demo-server.sh.")
             }
         }
     #endif

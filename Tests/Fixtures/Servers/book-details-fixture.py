@@ -110,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             if "gus-book-fixture" not in self.headers.get("Authorization", "") or "api_key" in query:
                 return self.respond({}, 401)
             # Original, valid EPUB bytes. The real server sends a filename with Content-Disposition.
-            data = (Path(__file__).resolve().parents[1] / "Tests/APlayaNamedGusTests/Fixtures/ReaderOwnership.epub").read_bytes()
+            data = (Path(__file__).resolve().parents[3] / "Tests/APlayaNamedGusTests/Fixtures/ReaderOwnership.epub").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "application/epub+zip")
             self.send_header("Content-Disposition", 'attachment; filename="Fixture original edition.epub"')
@@ -425,7 +425,7 @@ class GenreHandler(Handler):
         if url.path.rstrip("/") in (f"/Items/{self.members[0]['Id']}/Images/Backdrop", f"/Items/{self.members[0]['Id']}/Images/Backdrop/0"):
             # Still from the Library of Congress public-domain copy of The Kiss (1896).
             # https://www.loc.gov/item/00694131/
-            data = (Path(__file__).resolve().parents[1] / "Tests/Fixtures/RelatedMovieBackdrop.jpg").read_bytes()
+            data = (Path(__file__).resolve().parents[3] / "Tests/Fixtures/RelatedMovieBackdrop.jpg").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(data)))

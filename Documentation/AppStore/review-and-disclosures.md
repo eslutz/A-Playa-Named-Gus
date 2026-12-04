@@ -204,7 +204,7 @@ excluded from iCloud backup. Nothing is shared outward. ADR 0005 records the des
 > library is available at `https://demo.gus.ericslutz.dev` — sign in with user `gus`,
 > password `playa-demo`. Connect screen → enter the address → Sign In. This account
 > exercises browsing, search, detail, video/music/book playback, downloads, and photos.
-> (Hosted instance pending; until live, reviewers can run `Scripts/demo-server.sh` from
+> (Hosted instance pending; until live, reviewers can run `Tests/Fixtures/Servers/demo-server.sh` from
 > the repository against any Docker host.)
 >
 > **Local network permission** appears only if you tap "Find Local Servers" on the
@@ -258,7 +258,7 @@ The following items cannot be resolved by code changes. Each needs a specific ou
 action before first submission.
 
 **BUILD-2 — Provision demo server at `demo.gus.ericslutz.dev`**
-Action required: deploy a Jellyfin Docker instance (using `Scripts/demo-server.sh` as the
+Action required: deploy a Jellyfin Docker instance (using `Tests/Fixtures/Servers/demo-server.sh` as the
 template) at a stable public host and point the subdomain at it. The draft "Notes for
 Review" above references this URL for App Review access. Until it is live, reviewers must
 run the demo server locally from the repository. Update the Notes for Review draft in this

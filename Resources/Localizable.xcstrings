@@ -5438,13 +5438,13 @@
     "Dark": {
       "comment": "Appearance option: always dark mode"
     },
-    "Debug builds only. Start it with Scripts/demo-server.sh.": {
+    "Debug builds only. Start it with Tests/Fixtures/Servers/demo-server.sh.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Debug builds only. Start it with Scripts/demo-server.sh."
+            "value": "Debug builds only. Start it with Tests/Fixtures/Servers/demo-server.sh."
           }
         }
       }

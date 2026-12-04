@@ -65,8 +65,8 @@ is needed, use `xcodebuild -resolvePackageDependencies` with the project and sch
 below and check for unintended lockfile changes.
 
 Use `swiftformat Sources Tests --lint` for a read-only lint check.
-`Scripts/format.sh` rewrites source and tests; run it only when formatting changes
-are in scope. To check edited localized strings, run
+`swiftformat Sources Tests` rewrites source and tests; run it only when formatting
+changes are in scope. To check edited localized strings, run
 `jq empty Resources/Localizable.xcstrings`.
 
 ### Reuse existing simulators
@@ -160,9 +160,9 @@ destination and the signing and fixtures required by the scenario.
 ### Fixtures, UI tests, and captures
 
 For authenticated Jellyfin flows, start the [demo server](demo-server.md)
-with `Scripts/demo-server.sh start`. It needs a running Docker engine and
+with `Tests/Fixtures/Servers/demo-server.sh start`. It needs a running Docker engine and
 rights-cleared local sample media. Use the demo account, not production credentials.
-Seerr regressions use the separate `Scripts/discover-fixture-server.py` fixture
+Seerr regressions use the separate `Tests/Fixtures/Servers/discover-fixture-server.py` fixture
 when the scenario needs it. Choose the applicable scheme (e.g. `Gus iOS UI Tests`,
 `Gus tvOS Tests`, `Gus visionOS Tests`, or `Gus watchOS Tests`) and capture
 results using the same destination and evidence approach as the unit recipe.
@@ -175,10 +175,10 @@ The regular `Gus iOS UI Tests` scheme continues to support the iOS 26 floor.
 
 Use `Gus watchOS App Intent Tests` on watchOS 27.2 or later to run the
 Downloads control through the Watch app’s installed intent definitions. Start
-the loopback sign-in fixture with `python3 Scripts/book-details-fixture.py --navigation`.
+the loopback sign-in fixture with `python3 Tests/Fixtures/Servers/book-details-fixture.py --navigation`.
 The ordinary Watch browsing tests continue to support watchOS 26.
 
-For navigation UI tests, run `python3 Scripts/book-details-fixture.py --genres`
+For navigation UI tests, run `python3 Tests/Fixtures/Servers/book-details-fixture.py --genres`
 for related results and paging (port 5061). Run the same script with
 `--navigation` (port 5062) for Profile editing and load failures, staged photo
 removal, Quick Connect approval and rejection, Client Logs navigation, sidebar
@@ -197,7 +197,7 @@ ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=640x360:rate=30' 
   -f lavfi -i 'anullsrc=channel_layout=stereo:sample_rate=48000' \
   -t 95 -c:v libx264 -preset ultrafast -g 60 -c:a aac -f hls -hls_time 4 \
   -hls_playlist_type vod "$GUS_LIVE_MEDIA/live.m3u8"
-python3 Scripts/book-details-fixture.py --live-tv --live-media "$GUS_LIVE_MEDIA"
+python3 Tests/Fixtures/Servers/book-details-fixture.py --live-tv --live-media "$GUS_LIVE_MEDIA"
 ```
 
 For the Discover-to-Jellyfin handoff tests in `GusSeerrUITests`, run the Seerr
