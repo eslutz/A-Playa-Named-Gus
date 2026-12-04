@@ -53,18 +53,25 @@ of current successful execution.
 
 ## Cloud workflow boundaries
 
-Xcode Cloud workflows are configured in Xcode or App Store Connect, not in the
-repository, so Restrict Editing is on for each. **Gus PR Tests** has one required macOS
-Test action. **Gus TestFlight** starts manually from `main` and runs four clean
-native archives. The archives use **TestFlight and App Store** deployment
-preparation and go to the Gus Internal group. Promote a qualified build to an
-external group manually in App Store Connect and submit it for TestFlight App
-Review when required. Both workflows use the shared locked
-`XCODE_XCCONFIG_FILE` variable. The Cloud pre-build hook rejects every
-simulator action and every non-macOS build or test, but it doesn't replace inspecting
-the live workflows; preserve
-the global architecture override and use Apple’s `xrOS` identifier for visionOS.
-Do not start the old Gus Validation workflow.
+Xcode Cloud workflow settings live in Xcode or App Store Connect. Restrict
+Editing is enabled for all three Gus workflows. **Gus PR Tests** runs one
+required macOS Test action.
+
+Both distribution workflows start manually from `main`. Each runs clean
+archives for iOS, macOS, tvOS, and visionOS and distributes them to the Gus
+Internal group:
+
+- **Gus Internal TestFlight** uses **TestFlight (Internal Testing Only)** for
+  routine internal beta builds.
+- **Gus Release Candidate** uses **App Store Connect** for candidates eligible
+  for external TestFlight or App Store submission. Qualify the exact candidate
+  with internal testers first, then add it to an external group manually in
+  App Store Connect and submit it for TestFlight App Review when required.
+
+All three workflows use the shared, locked `XCODE_XCCONFIG_FILE` variable and
+the `Gus Toolchain` alias. The pre-build hook rejects simulator actions and
+non-macOS builds and tests. The archive hooks use the two distribution workflow
+IDs for Private Cloud Compute signing and signed-export verification.
 
 ## Authorized hosted simulator-discovery exception
 

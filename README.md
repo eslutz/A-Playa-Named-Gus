@@ -32,11 +32,11 @@ SDK-supported ARM variants.
 Regenerate `A Playa Named Gus.xcodeproj` after adding, renaming, or deleting
 source and resource files.
 
-Changes to `main` require a PR with the Lint and Docs and Config checks passing,
-plus Build macOS whenever a PR changes more than Markdown or `Design/`. Run macOS tests natively on a local Apple
-Silicon Mac and other platform tests in local simulators. Server-side main protection
-is currently disabled; the PR/check requirement remains project policy.
-[Pipeline policy](Documentation/AppStore/pipeline-policy.md).
+Changes to `main` require a PR with GitHub’s **PR Checks** passing. Code and
+configuration changes also run **Gus PR Tests**, the Xcode Cloud macOS build
+and test workflow. Markdown-only and `Design/`-only PRs take the fast path.
+Run macOS tests locally on Apple Silicon and use local simulators for the
+other platforms. [Pipeline policy](Documentation/AppStore/pipeline-policy.md).
 
 The native Icon Composer source is restored at `Resources/AppIcon.icon`.
 Historical Cloud results do not establish current release or tester access.

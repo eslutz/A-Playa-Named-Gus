@@ -13,8 +13,9 @@ Follow the [pipeline policy](pipeline-policy.md) for release authorization and q
 - `api-templates/` contains disabled archive-workflow drafts for iOS, tvOS, visionOS,
   and macOS, plus build-trigger and internal TestFlight group requests. All seven
   templates were checked against Apple's OpenAPI 4.5.1 schema; IDs remain placeholders.
-  The archive drafts are disabled and use `APP_STORE_ELIGIBLE`; they must be adapted
-  to the current internal-only request and verified IDs/start conditions before use.
+  The disabled archive drafts use `APP_STORE_ELIGIBLE`, matching Gus Release
+  Candidate. Use `INTERNAL_ONLY` for an internal-only draft and verify the workflow
+  ID and start conditions before using any template.
   The published workflow schema has no TestFlight post-action field, so configure
   post-actions through Apple's workflow editor or manually assign processed builds
   to the intended group. The API helper does not perform these management writes.
@@ -55,6 +56,9 @@ before accepting it. See the [sign-in-free CLI procedure](#authorized-alternate-
 Configuration precedence: account-wide config, `.env.local`, `.env.asc.local`, then `ASC_*` environment variables. The helper issues short-lived, per-request GET tokens with the complete query in their scope; API management writes remain deliberate operations, not a restriction on the installed key. No key contents or bearer tokens are logged.
 
 ## Authorized alternate native delivery
+
+This fallback produces internal-only TestFlight builds. Use **Gus Release
+Candidate** for builds that may go to external TestFlight or App Store review.
 
 1. Choose a build number unused by every native platform; check both uploaded builds and product-wide Cloud runs. Use identical versions on the app, Watch and Top Shelf. Verify available numbers rather than assuming the next one.
 2. Archive from the checked source with the normal architecture/warning settings. This project's shared configuration defaults to manual ad-hoc signing. Local device archives instead used `CODE_SIGN_STYLE=Automatic`, `CODE_SIGN_IDENTITY=Apple Development`, `DEVELOPMENT_TEAM=QS3GC3CT43`, and the existing API key with `-allowProvisioningUpdates`, `-authenticationKeyPath`, `-authenticationKeyID`, and `-authenticationKeyIssuerID`. The explicit team also applies to package resource bundles. Keep the Watch automation layout override and Intel exclusions from the shared build wrapper.

@@ -5,11 +5,12 @@ Thanks for helping improve A Playa Named Gus.
 Contributor guidance lives in the
 [Contributing wiki page](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Contributing).
 
-Changes must go through a pull request targeting `main`, with the required GitHub
-checks (Lint, Docs and Config) and any Build macOS run passing before merge. Server-side main protection is currently disabled.
-Run macOS tests locally on Apple Silicon and use local Apple simulators for the
-other platforms. Record behavior that requires unavailable hardware or entitlements
-as unverified. Record local test results in the PR. GitHub runs the native macOS build.
+Open a pull request targeting `main` and pass the required GitHub **PR Checks**
+job. For code and configuration changes, verify that Xcode Cloud **Gus PR
+Tests** passes before merging. Markdown-only and `Design/`-only PRs skip the
+Cloud build. Run macOS tests locally on Apple Silicon and use local Apple
+simulators for the other platforms. Record the test results in the PR and
+flag behavior that needs unavailable hardware or entitlements.
 Local test evidence, authorized native archives, and TestFlight availability are separate gates.
 [Gate details](Documentation/AppStore/pipeline-policy.md).
 
