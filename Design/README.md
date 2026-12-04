@@ -7,6 +7,19 @@ patterns. Check the actual canonical document before claiming its latest content
 or coverage. Archived Figma and older Sketch work is reference only; don't
 reimport legacy screen layouts or regenerate the archives.
 
+## Design system
+
+[DesignSystem/](DesignSystem/README.md) is the Gus design system extracted from
+the code: the Winter Chill palette and other tokens (`tokens.json`), the brand
+book, [Apple TV and Vision Pro](DesignSystem/platforms.md) and
+[Watch, CarPlay, and Top Shelf](DesignSystem/companions.md) rules, and
+component guidelines with static HTML previews. It mirrors the private Gus
+Design System artifact. Edit the artifact, then copy its `project/` files here.
+SwiftUI code remains the source of truth for what ships. Where a page shows
+intended design that the code doesn't match yet, a Status note links the
+tracking issue. The previews are web renditions, not verified native or Liquid
+Glass fidelity.
+
 ## Editable sources
 
 Keep one `Gus-<device>.sketch` document per device with Light and Dark in the
