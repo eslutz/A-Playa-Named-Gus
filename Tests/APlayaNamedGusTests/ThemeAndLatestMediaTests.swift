@@ -63,6 +63,17 @@ struct ThemeAndLatestMediaTests {
         #expect(ThemeAccent.gus.switchTrack(onDark: true) == .gus)
     }
 
+    @Test func gusDarkAccentPassesEveryRoleUnadjusted() {
+        let dusk = ThemeAccent.gusDark
+        #expect(dusk.hex == "5D9198")
+        // Text and icons on black, the white switch thumb, and the black prominent label.
+        #expect((dusk.luminance + 0.05) / 0.05 >= 4.5)
+        #expect(1.05 / (dusk.luminance + 0.05) >= 3)
+        #expect(dusk.usesBlackForeground)
+        // The track clamp keeps winter-dusk as is, so switches match the rest of the accent.
+        #expect(dusk.switchTrack(onDark: true) == dusk)
+    }
+
     @Test func seriesCardProgressUsesSeriesDataAndPreference() {
         let progress = MediaUserData(playedPercentage: 35)
         let series = MediaItem(name: "Series", type: .series, userData: progress)

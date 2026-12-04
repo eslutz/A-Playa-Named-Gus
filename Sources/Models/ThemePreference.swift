@@ -26,6 +26,10 @@ struct ThemeAccent: Equatable {
     let blue: Double
 
     static let gus = ThemeAccent(hex: "4F7C82")!
+    /// Gus design system `winter-dusk`: the one dark-mode accent on every platform. A single
+    /// color that reads on black (6.0:1), under a white switch thumb (3.5:1) and behind a
+    /// black label (6.0:1). Matches the dark `AccentColor` asset.
+    static let gusDark = ThemeAccent(hex: "5D9198")!
 
     init?(hex: String) {
         guard hex.count == 6, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }), let value = UInt32(hex, radix: 16) else { return nil }
