@@ -7,4 +7,4 @@
 --commas always
 --stripunusedargs closure-only
 --disable redundantSelf,redundantType
---exclude Gus.xcodeproj
+--exclude A Playa Named Gus.xcodeproj
