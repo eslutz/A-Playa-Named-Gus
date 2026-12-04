@@ -2,9 +2,9 @@
 set -eu
 
 if [ "${CI_XCODE_CLOUD:-}" != TRUE ] ||
-   [ "${CI_WORKFLOW:-}" != "Gus Internal TestFlight" ] ||
    [ "${CI_XCODEBUILD_ACTION:-}" != archive ] ||
-   [ "${CI_XCODEBUILD_EXIT_CODE:-}" != 0 ]; then
+   [ "${CI_XCODEBUILD_EXIT_CODE:-}" != 0 ] ||
+   [ "$(printf '%s' "${CI_WORKFLOW_ID:-}" | tr '[:upper:]' '[:lower:]')" != "559f9de9-14d5-4b85-a091-8c3598fa346f" ]; then
   exit 0
 fi
 
