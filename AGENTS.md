@@ -76,7 +76,8 @@ The app bundle ID is `dev.ericslutz.gus`.
 - For routine code changes run focused lint, build, and test checks for the
   affected code and platforms. Discover installed destinations before using them;
   report exactly what ran, what passed, and what remains unverified.
-- **Run app tests and runtime verification locally.** Use native Apple Silicon
+- **Run app tests and runtime verification locally** (Xcode Cloud's PR test run
+  doesn't replace local evidence for the platforms a change affects). Use native Apple Silicon
   for macOS (`platform=macOS,arch=arm64`). For iOS, iPadOS, tvOS, visionOS and
   watchOS, use Apple simulators one at a time with an explicit platform and
   simulator UDID. [Reuse existing generic simulators](Documentation/local-validation.md#reuse-existing-simulators).
@@ -84,7 +85,8 @@ The app bundle ID is `dev.ericslutz.gus`.
   unavailable entitlements as unverified.
 - GitHub validation covers static/configuration checks (Lint, Docs and Config)
   and, unless a PR changes only Markdown or `Design/`, the native arm64 macOS
-  build. Keep app tests and simulator builds out of GitHub CI and Xcode Cloud.
+  build. Xcode Cloud runs the macOS `PR` test plan on pull requests. Keep
+  simulator builds and tests, fixture-backed UI tests and device checks local.
 - Keep builds warning-free. Never suppress diagnostics to obtain a pass.
   The only exception is the documented, explicitly logged hosted native arm64
   macOS simulator-discovery warning; it does not apply to archives or local

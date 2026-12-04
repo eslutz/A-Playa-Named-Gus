@@ -1,7 +1,6 @@
 # 0013 — Native CI conventions
 
-Status: proposed on 2026-12-04. Accept once Xcode Cloud runs the PR test plan
-(Phase 4 of the native-CI plan).
+Status: accepted on 2026-12-04.
 
 ## Context
 
@@ -21,9 +20,11 @@ Use each platform's own mechanisms and remove the `Scripts/` directory over time
   skipped by a path filter leaves a required check pending. Checks are inline
   workflow steps that use the tools on the runner (`xcodegen`, `git diff`,
   `plutil`, `jq`, `sips`, `xcresulttool`, `lipo`).
-- **Xcode Cloud:** workflow configuration (start conditions, Files and Folders
-  conditions, test plans, Restrict Editing) replaces hook-enforced policy.
-  `ci_scripts/` keeps only what Xcode Cloud needs at its fixed hook points.
+- **Xcode Cloud:** a Gus PR Tests workflow runs the macOS `PR` test plan on pull
+  requests, skipped for Markdown and `Design/` changes. Workflow configuration
+  (start conditions, Files and Folders conditions, test plans, Restrict Editing)
+  defines what runs. `ci_scripts/` keeps only what Xcode Cloud needs at its fixed
+  hook points, including the pre-build allowlist that keeps simulator work local.
 - **Tests:** policy checks that read the repository become Swift tests in test plans.
 - **Local tooling:** only the fixture and demo servers stay, as local test aids.
 
@@ -35,5 +36,6 @@ Use each platform's own mechanisms and remove the `Scripts/` directory over time
 - The warning gate reads Xcode's recorded issues from the result bundle instead of
   scanning raw logs, so a tool that prints `warning:` without Xcode recording an
   issue is no longer caught in CI.
+- The Xcode Cloud hooks lose their offline tests (`test-cloud-bootstrap.py`).
 - Nothing automatically blocks a new workflow file from adding simulator builds or
   tests in GitHub CI; review covers that.
