@@ -1,0 +1,23 @@
+{
+  "configurations" : [
+    {
+      "id" : "11AA513F-513F-5E22-A638-4278A66093B9",
+      "name" : "Default",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : true
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:A Playa Named Gus.xcodeproj",
+        "identifier" : "47584373FDF89833A29DB98F",
+        "name" : "GusMacOSTests"
+      }
+    }
+  ],
+  "version" : 1
+}
