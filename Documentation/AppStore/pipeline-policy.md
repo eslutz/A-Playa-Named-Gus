@@ -25,8 +25,9 @@ still running. All workflows skip downloading `Design/`, which no check reads.
 Xcode Cloud's **Gus PR Tests** workflow runs the macOS `PR` test plan
 (`Tests/TestPlans/PR.xctestplan`, the macOS unit tests including the repository
 policy tests) on pull requests into `main`. Its Files and Folders condition skips
-PRs that change only Markdown or `Design/`. Simulator builds and tests, fixture-backed
-UI tests and device checks run locally.
+PRs that change only Markdown or files under `Design/`. A PR that changes Swift
+and Markdown still starts the workflow. Simulator builds and tests,
+fixture-backed UI tests and device checks run locally.
 
 ## Local qualification
 
