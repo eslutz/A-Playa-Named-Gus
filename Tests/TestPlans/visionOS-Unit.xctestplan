@@ -1,0 +1,22 @@
+{
+  "configurations" : [
+    {
+      "id" : "38E68FBD-F301-54CA-B1C7-0A5BC550F889",
+      "name" : "Default",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : true
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:A Playa Named Gus.xcodeproj",
+        "identifier" : "989E9C9518AFD490BBFE37CD",
+        "name" : "GusVisionOSTests"
+      }
+    }
+  ],
+  "version" : 1
+}

@@ -276,10 +276,28 @@ targets:
     dependencies:
       - sdk: AppIntents.framework
       - target: Gus
-    postBuildScripts:
+    # Xcode Cloud runs tests without the source checkout, so carry the exact
+    # repository files that policy tests read inside the test bundle.
+    postBuildScripts: &repositoryFixtures
       - name: Package repository test fixtures
-        script: '"$SRCROOT/Scripts/package-test-fixtures.sh"'
         basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          fixtures="${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/RepositoryFixtures"
+          # A removed source must not survive in an incremental test build.
+          /bin/rm -rf "$fixtures"
+          mkdir -p "$fixtures/Documentation/AppStore" "$fixtures/Resources/Watch" "$fixtures/Config" "$fixtures/Tests/APlayaNamedGusTests" "$fixtures/Tests/Fixtures"
+          /usr/bin/ditto "$SRCROOT/Sources" "$fixtures/Sources"
+          /usr/bin/ditto "$SRCROOT/Resources/Assets.xcassets" "$fixtures/Resources/Assets.xcassets"
+          /usr/bin/ditto "$SRCROOT/Resources/Watch/Assets.xcassets" "$fixtures/Resources/Watch/Assets.xcassets"
+          cp "$SRCROOT/Documentation/AppStore/apple-app-site-association.json" "$fixtures/Documentation/AppStore/"
+          cp "$SRCROOT/Resources/Info.plist" "$SRCROOT/Resources/PrivacyInfo.xcprivacy" "$fixtures/Resources/"
+          cp "$SRCROOT/Config/Shared.xcconfig" "$SRCROOT/Config/Architecture.xcconfig" "$fixtures/Config/"
+          cp "$SRCROOT/project.yml" "$fixtures/project.yml"
+          cp "$SRCROOT/Tests/APlayaNamedGusTests/StreamURLBuilderTests.swift" "$fixtures/Tests/APlayaNamedGusTests/"
+          cp "$SRCROOT/Tests/Fixtures/OfflinePlaylist.mov" "$fixtures/Tests/Fixtures/"
+          # Never package Local.xcconfig, environment files, credentials or signing keys.
+          cp "$SRCROOT"/Config/*.entitlements "$fixtures/Config/"
     settings:
       base:
         PRODUCT_NAME: GusTests
@@ -298,10 +316,7 @@ targets:
     dependencies:
       - sdk: AppIntents.framework
       - target: Gus
-    postBuildScripts:
-      - name: Package repository test fixtures
-        script: '"$SRCROOT/Scripts/package-test-fixtures.sh"'
-        basedOnDependencyAnalysis: false
+    postBuildScripts: *repositoryFixtures
     settings:
       base:
         PRODUCT_NAME: GusTVOSTests
@@ -320,10 +335,7 @@ targets:
     dependencies:
       - sdk: AppIntents.framework
       - target: Gus
-    postBuildScripts:
-      - name: Package repository test fixtures
-        script: '"$SRCROOT/Scripts/package-test-fixtures.sh"'
-        basedOnDependencyAnalysis: false
+    postBuildScripts: *repositoryFixtures
     settings:
       base:
         PRODUCT_NAME: GusVisionOSTests
@@ -342,10 +354,7 @@ targets:
     dependencies:
       - sdk: AppIntents.framework
       - target: Gus
-    postBuildScripts:
-      - name: Package repository test fixtures
-        script: '"$SRCROOT/Scripts/package-test-fixtures.sh"'
-        basedOnDependencyAnalysis: false
+    postBuildScripts: *repositoryFixtures
     settings:
       base:
         PRODUCT_NAME: GusMacOSTests
@@ -511,6 +520,9 @@ schemes:
       gatherCoverageData: true
       targets:
         - GusTests
+      testPlans:
+        - path: Tests/TestPlans/iOS-Unit.xctestplan
+          defaultPlan: true
 
   # UI-only validation can exercise an ordinary Release app without enabling
   # @testable module exposure or code coverage in the measured application.
@@ -548,6 +560,9 @@ schemes:
       gatherCoverageData: true
       targets:
         - GusTVOSTests
+      testPlans:
+        - path: Tests/TestPlans/tvOS-Unit.xctestplan
+          defaultPlan: true
 
   Gus visionOS Tests:
     build:
@@ -567,6 +582,9 @@ schemes:
       gatherCoverageData: true
       targets:
         - GusVisionOSTests
+      testPlans:
+        - path: Tests/TestPlans/visionOS-Unit.xctestplan
+          defaultPlan: true
 
   Gus macOS Tests:
     build:
@@ -586,6 +604,9 @@ schemes:
       gatherCoverageData: true
       targets:
         - GusMacOSTests
+      testPlans:
+        - path: Tests/TestPlans/PR.xctestplan
+          defaultPlan: true
 
   Gus watchOS Tests:
     build:

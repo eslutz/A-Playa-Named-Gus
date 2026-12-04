@@ -1,0 +1,22 @@
+{
+  "configurations" : [
+    {
+      "id" : "C78AE009-288B-5337-A27E-DBBA271D322B",
+      "name" : "Default",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : true
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:A Playa Named Gus.xcodeproj",
+        "identifier" : "2A2124CD0F6086097480D535",
+        "name" : "GusTests"
+      }
+    }
+  ],
+  "version" : 1
+}

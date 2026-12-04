@@ -52,6 +52,7 @@
 		0B73EEBAC918FE15D3B0BF17 /* PlaylistEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28FAF8377D68C4A76495988 /* PlaylistEditing.swift */; };
 		0B75245F2CF4FDB806C1E64A /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EEC93F51B528B5404E897F2 /* LibraryStore.swift */; };
 		0B80CDF1AC76615EE8172EED /* UILayoutMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 959336456C8971CF7032E40B /* UILayoutMetricsTests.swift */; };
+		0B9EFD46F1D1895A5ED661DF /* PresentationBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6CE0BD1C50B7432C04737DA /* PresentationBoundaryTests.swift */; };
 		0BB58FCC4AF0CFBDE8686B37 /* NowPlaying.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7017CE33DA34B6521A688B2 /* NowPlaying.framework */; };
 		0CAC79F1B5EAD150EF5D3107 /* NextUpHomeStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FF95495CD36DBC14956D9E5 /* NextUpHomeStoreTests.swift */; };
 		0CB17B665E4083F5EAFDDBBA /* ArtworkRequestSequence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A31B2B6B0E738B485777671E /* ArtworkRequestSequence.swift */; };
@@ -74,6 +75,7 @@
 		13151F2EABEA27E579D4785C /* WatchPoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 264EDA30FCC75256DAEA7F4C /* WatchPoster.swift */; };
 		13627AAFA4E5CF9336B5D207 /* PlaybackActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0BA717B063B32BBFDCCBC8 /* PlaybackActionTests.swift */; };
 		13D18C2500AF915BEC9EA821 /* TopShelfSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05471BDB258E9DD0DF3E8758 /* TopShelfSnapshotTests.swift */; };
+		1423DFD1E218FBF7D2C4BACD /* PresentationBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6CE0BD1C50B7432C04737DA /* PresentationBoundaryTests.swift */; };
 		14675297E8496862515BEE9F /* ServerDiscoveryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 920DE85C0AFAACDCAFE10ABC /* ServerDiscoveryStoreTests.swift */; };
 		146FF182C0E17D338A96D6D8 /* StoredUser.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3303AAC2C06BB8797760AE5 /* StoredUser.swift */; };
 		14E27974B57085D8332A0D77 /* StreamURLBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064374C917E13CDF16709F2D /* StreamURLBuilderTests.swift */; };
@@ -223,6 +225,7 @@
 		38C267587C5AAE232979B283 /* GusWidgetNavigationIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCDCBCFA2A91041EA7F754D2 /* GusWidgetNavigationIntent.swift */; };
 		3903154CFDB98D70FB6F15CD /* DiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E88B26C30A706009EEEBE1 /* DiagnosticsTests.swift */; };
 		39CBC40B358E5F57B542B48C /* DownloadedLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207889BAF04E56E5F772BB9F /* DownloadedLibraryTests.swift */; };
+		39E51E17FA2F1C13C7149B84 /* PresentationBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6CE0BD1C50B7432C04737DA /* PresentationBoundaryTests.swift */; };
 		3A60F8CD31A725052BC0DD63 /* OfflineDownloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 178DC262996C32531C899E4C /* OfflineDownloadTests.swift */; };
 		3AF71052F9CC8A504C9210E2 /* PhotoViewerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF9EF62BF77FBE5DC8DB9A0E /* PhotoViewerView.swift */; };
 		3B0BFD0E1678F25E6410AB62 /* SeerrTrendingCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB5C6B4952DBD63A3AD57AF1 /* SeerrTrendingCarousel.swift */; };
@@ -385,6 +388,7 @@
 		68D9FAD78A1BC2D1A66841AF /* GusLibraryIntelligenceMatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B7F3A4496ADEA293BF14334 /* GusLibraryIntelligenceMatching.swift */; };
 		69C49B39179DF54FE12C5784 /* UIRemediationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72EBD224FA02DF9B30663178 /* UIRemediationTests.swift */; };
 		69CDF1BFDB86A21AE1DEDF66 /* GusRemoteNowPlaying.appex in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = AF0009EF04C9C6081CE95F91 /* GusRemoteNowPlaying.appex */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6A28B8025055D2D27E5072CC /* RepositoryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 293686C09FD6B3FE93827DAD /* RepositoryPolicyTests.swift */; };
 		6A8F23C6F5A9057B907D3BF6 /* UserProfileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D390996219381C9400AE984 /* UserProfileStoreTests.swift */; };
 		6ABD8CD47DE6FE7F25DD76BA /* ContentRatingGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16816CFC80F6FF884B6674C /* ContentRatingGate.swift */; };
 		6AEE34EE369B06B9CBAD69ED /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3FED6DCC30F90DD039276ECF /* Assets.xcassets */; };
@@ -479,6 +483,7 @@
 		8913897CB75A8E523E598B01 /* IPhoneNavigationLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B05985AC922CD0AB0C862C /* IPhoneNavigationLayoutTests.swift */; };
 		8924FEF4BC36697A41B8A51A /* BrowseSnapshotCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F4C9F441275684CE43A7F2 /* BrowseSnapshotCache.swift */; };
 		8925569AF63779178CB797B0 /* TVPhotoPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 923D4616ABC4C9A837BC030A /* TVPhotoPresentation.swift */; };
+		8937571FA2B4ACA9D4527940 /* PresentationBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6CE0BD1C50B7432C04737DA /* PresentationBoundaryTests.swift */; };
 		894AD5D7623380A249C63A85 /* WatchResumeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0413B84781F5FB86A15F97 /* WatchResumeView.swift */; };
 		898F99FA0126E88E210FF14C /* UpNextStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3335646F1755D3AFF7F491 /* UpNextStore.swift */; };
 		89C800DBCEFDD9DDD3A5C8D3 /* PlaybackReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = D284FA04CC093BF1243D5E31 /* PlaybackReporting.swift */; };
@@ -676,6 +681,7 @@
 		C41267D7A9BC18343FC80CB6 /* SessionCredentialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E4364553D86D2189BFC0E5A /* SessionCredentialTests.swift */; };
 		C43824D91B748F421C864004 /* GusIntentRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0434209636B321FE68CA22B1 /* GusIntentRuntimeTests.swift */; };
 		C490E9F0067348E005B4BF13 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 67ED777C5EAE577D6988874F /* AppIntents.framework */; };
+		C4A1991AD810578F6DFBC2D7 /* RepositoryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 293686C09FD6B3FE93827DAD /* RepositoryPolicyTests.swift */; };
 		C53C5A8960F33EC7751D538A /* RemoteSessionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 823BFAB076E0F78C8BE8066C /* RemoteSessionsTests.swift */; };
 		C5F844DF89EAC0AB82179E08 /* OfflinePDFBookView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13E4AE62FF876AC811BCB47 /* OfflinePDFBookView.swift */; };
 		C6398C3EA431551103D15F2F /* WatchDiagnosticSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2036BC435A5492FFE347A15C /* WatchDiagnosticSnapshotTests.swift */; };
@@ -752,6 +758,7 @@
 		DB07F4BA3C8D3A181926EDE4 /* AutomationActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E347C201976AE27384A5FDD0 /* AutomationActionsTests.swift */; };
 		DB3E834364A31D9416AFE1E6 /* WatchDiagnosticSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2036BC435A5492FFE347A15C /* WatchDiagnosticSnapshotTests.swift */; };
 		DB580DF75172BB2A3F2992AD /* PlaybackLifecyclePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DFA47D483548FEE9068BEE2 /* PlaybackLifecyclePolicyTests.swift */; };
+		DBD59FC2C7FB86986CD93552 /* RepositoryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 293686C09FD6B3FE93827DAD /* RepositoryPolicyTests.swift */; };
 		DC6C31934C712C2E3B664A05 /* NextUpRemovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2B2AB56CC280B83E71FC5B /* NextUpRemovalTests.swift */; };
 		DC790518F8A7A9A0F910BBA8 /* AdaptiveStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0F09D084FDDADAF92B442A8 /* AdaptiveStack.swift */; };
 		DCC95A1631610BAFDBE34ABE /* MediaProviderKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 226B2367745F72C7620BA5FA /* MediaProviderKind.swift */; };
@@ -770,6 +777,7 @@
 		E15E8FD1CE621FC15DD41E65 /* GusApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F3BE976C1C2A02EF1A83D03 /* GusApp.swift */; };
 		E1941790B8D90B042797E0B9 /* CinemaModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7960F48DE82EC3FB425C57F /* CinemaModel.swift */; };
 		E1A4FCCFB019E4A57A322DA7 /* PagingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEAD18FA0519173B30944250 /* PagingTests.swift */; };
+		E1BF3952571AE6B2791B63E4 /* RepositoryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 293686C09FD6B3FE93827DAD /* RepositoryPolicyTests.swift */; };
 		E1BF85CBCA95EA9A57C11057 /* PlaybackReportingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87C4F3CFE51F4BC31D172A65 /* PlaybackReportingTests.swift */; };
 		E21E9587FB1F8C11EA610EC8 /* GusLibraryIntelligenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E457CDFB2C64217EEFEA4071 /* GusLibraryIntelligenceTests.swift */; };
 		E287611352AA647DA0BA4164 /* SeerrSupportClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74FE154324EC0E57FDE2705B /* SeerrSupportClient.swift */; };
@@ -1116,6 +1124,7 @@
 		2728A2F7FC93094EBB962767 /* AppInfoPlistTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInfoPlistTests.swift; sourceTree = "<group>"; };
 		28453123AE65491EBAFD4510 /* IntelligenceAccessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntelligenceAccessTests.swift; sourceTree = "<group>"; };
 		28E3217FB5AD9BBAB8926565 /* DownloadedLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedLibraryView.swift; sourceTree = "<group>"; };
+		293686C09FD6B3FE93827DAD /* RepositoryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepositoryPolicyTests.swift; sourceTree = "<group>"; };
 		29BA80C7F7166A5819928EC0 /* IntelligenceSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntelligenceSettingsSection.swift; sourceTree = "<group>"; };
 		2B2727529A3230C880F86F86 /* SeerrCatalogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeerrCatalogStoreTests.swift; sourceTree = "<group>"; };
 		2BA15CEA4C07EDD8B26057C2 /* DownloadSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadSessionCoordinator.swift; sourceTree = "<group>"; };
@@ -1433,6 +1442,7 @@
 		F56CB2A67250390306DA7B9C /* NetworkRetryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkRetryPolicyTests.swift; sourceTree = "<group>"; };
 		F5726EEE64903651C41CFD4D /* JellyfinMediaListProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinMediaListProviderTests.swift; sourceTree = "<group>"; };
 		F65A60E25C558CEF493E42C0 /* CollectionPlatform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionPlatform.swift; sourceTree = "<group>"; };
+		F6CE0BD1C50B7432C04737DA /* PresentationBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationBoundaryTests.swift; sourceTree = "<group>"; };
 		F8BF32C8C3DF8858CE9EE985 /* ServerStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStoreTests.swift; sourceTree = "<group>"; };
 		F8C2A3A6FFDA52D361CAECA0 /* ExtensionFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ExtensionFoundation.framework; path = System/Library/Frameworks/ExtensionFoundation.framework; sourceTree = SDKROOT; };
 		F8DDF2CE8E2ABE9DC75BBC6A /* BookSeriesEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookSeriesEditor.swift; sourceTree = "<group>"; };
@@ -1978,10 +1988,12 @@
 				4491A0D017A755F50DB502D5 /* PlaybackMediaSelectionTests.swift */,
 				87C4F3CFE51F4BC31D172A65 /* PlaybackReportingTests.swift */,
 				1FE14A55442C0E448865A64A /* PlaybackStoreTests.swift */,
+				F6CE0BD1C50B7432C04737DA /* PresentationBoundaryTests.swift */,
 				106B65B3D739D99308357F51 /* ProviderArchitectureTests.swift */,
 				C3E0BCD632A405A6A1264091 /* PublicUserProfileTests.swift */,
 				159E6C345663551455487A91 /* QuickConnectStoreTests.swift */,
 				823BFAB076E0F78C8BE8066C /* RemoteSessionsTests.swift */,
+				293686C09FD6B3FE93827DAD /* RepositoryPolicyTests.swift */,
 				0C13687937754F2E115A7426 /* RepositoryTestFixtures.swift */,
 				FD1EF6596BB837F09E73915C /* SearchStoreTests.swift */,
 				2B2727529A3230C880F86F86 /* SeerrCatalogStoreTests.swift */,
@@ -2972,7 +2984,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$SRCROOT/Scripts/package-test-fixtures.sh\"";
+			shellScript = "set -eu\nfixtures=\"${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/RepositoryFixtures\"\n# A removed source must not survive in an incremental test build.\n/bin/rm -rf \"$fixtures\"\nmkdir -p \"$fixtures/Documentation/AppStore\" \"$fixtures/Resources/Watch\" \"$fixtures/Config\" \"$fixtures/Tests/APlayaNamedGusTests\" \"$fixtures/Tests/Fixtures\"\n/usr/bin/ditto \"$SRCROOT/Sources\" \"$fixtures/Sources\"\n/usr/bin/ditto \"$SRCROOT/Resources/Assets.xcassets\" \"$fixtures/Resources/Assets.xcassets\"\n/usr/bin/ditto \"$SRCROOT/Resources/Watch/Assets.xcassets\" \"$fixtures/Resources/Watch/Assets.xcassets\"\ncp \"$SRCROOT/Documentation/AppStore/apple-app-site-association.json\" \"$fixtures/Documentation/AppStore/\"\ncp \"$SRCROOT/Resources/Info.plist\" \"$SRCROOT/Resources/PrivacyInfo.xcprivacy\" \"$fixtures/Resources/\"\ncp \"$SRCROOT/Config/Shared.xcconfig\" \"$SRCROOT/Config/Architecture.xcconfig\" \"$fixtures/Config/\"\ncp \"$SRCROOT/project.yml\" \"$fixtures/project.yml\"\ncp \"$SRCROOT/Tests/APlayaNamedGusTests/StreamURLBuilderTests.swift\" \"$fixtures/Tests/APlayaNamedGusTests/\"\ncp \"$SRCROOT/Tests/Fixtures/OfflinePlaylist.mov\" \"$fixtures/Tests/Fixtures/\"\n# Never package Local.xcconfig, environment files, credentials or signing keys.\ncp \"$SRCROOT\"/Config/*.entitlements \"$fixtures/Config/\"\n";
 		};
 		913A539108B549AD3BD630A6 /* Package repository test fixtures */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -2991,7 +3003,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$SRCROOT/Scripts/package-test-fixtures.sh\"";
+			shellScript = "set -eu\nfixtures=\"${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/RepositoryFixtures\"\n# A removed source must not survive in an incremental test build.\n/bin/rm -rf \"$fixtures\"\nmkdir -p \"$fixtures/Documentation/AppStore\" \"$fixtures/Resources/Watch\" \"$fixtures/Config\" \"$fixtures/Tests/APlayaNamedGusTests\" \"$fixtures/Tests/Fixtures\"\n/usr/bin/ditto \"$SRCROOT/Sources\" \"$fixtures/Sources\"\n/usr/bin/ditto \"$SRCROOT/Resources/Assets.xcassets\" \"$fixtures/Resources/Assets.xcassets\"\n/usr/bin/ditto \"$SRCROOT/Resources/Watch/Assets.xcassets\" \"$fixtures/Resources/Watch/Assets.xcassets\"\ncp \"$SRCROOT/Documentation/AppStore/apple-app-site-association.json\" \"$fixtures/Documentation/AppStore/\"\ncp \"$SRCROOT/Resources/Info.plist\" \"$SRCROOT/Resources/PrivacyInfo.xcprivacy\" \"$fixtures/Resources/\"\ncp \"$SRCROOT/Config/Shared.xcconfig\" \"$SRCROOT/Config/Architecture.xcconfig\" \"$fixtures/Config/\"\ncp \"$SRCROOT/project.yml\" \"$fixtures/project.yml\"\ncp \"$SRCROOT/Tests/APlayaNamedGusTests/StreamURLBuilderTests.swift\" \"$fixtures/Tests/APlayaNamedGusTests/\"\ncp \"$SRCROOT/Tests/Fixtures/OfflinePlaylist.mov\" \"$fixtures/Tests/Fixtures/\"\n# Never package Local.xcconfig, environment files, credentials or signing keys.\ncp \"$SRCROOT\"/Config/*.entitlements \"$fixtures/Config/\"\n";
 		};
 		E6D2C4CA1631B87D796AF4D7 /* Package repository test fixtures */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -3010,7 +3022,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$SRCROOT/Scripts/package-test-fixtures.sh\"";
+			shellScript = "set -eu\nfixtures=\"${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/RepositoryFixtures\"\n# A removed source must not survive in an incremental test build.\n/bin/rm -rf \"$fixtures\"\nmkdir -p \"$fixtures/Documentation/AppStore\" \"$fixtures/Resources/Watch\" \"$fixtures/Config\" \"$fixtures/Tests/APlayaNamedGusTests\" \"$fixtures/Tests/Fixtures\"\n/usr/bin/ditto \"$SRCROOT/Sources\" \"$fixtures/Sources\"\n/usr/bin/ditto \"$SRCROOT/Resources/Assets.xcassets\" \"$fixtures/Resources/Assets.xcassets\"\n/usr/bin/ditto \"$SRCROOT/Resources/Watch/Assets.xcassets\" \"$fixtures/Resources/Watch/Assets.xcassets\"\ncp \"$SRCROOT/Documentation/AppStore/apple-app-site-association.json\" \"$fixtures/Documentation/AppStore/\"\ncp \"$SRCROOT/Resources/Info.plist\" \"$SRCROOT/Resources/PrivacyInfo.xcprivacy\" \"$fixtures/Resources/\"\ncp \"$SRCROOT/Config/Shared.xcconfig\" \"$SRCROOT/Config/Architecture.xcconfig\" \"$fixtures/Config/\"\ncp \"$SRCROOT/project.yml\" \"$fixtures/project.yml\"\ncp \"$SRCROOT/Tests/APlayaNamedGusTests/StreamURLBuilderTests.swift\" \"$fixtures/Tests/APlayaNamedGusTests/\"\ncp \"$SRCROOT/Tests/Fixtures/OfflinePlaylist.mov\" \"$fixtures/Tests/Fixtures/\"\n# Never package Local.xcconfig, environment files, credentials or signing keys.\ncp \"$SRCROOT\"/Config/*.entitlements \"$fixtures/Config/\"\n";
 		};
 		F3BF4238489533762F46031A /* Package repository test fixtures */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -3029,7 +3041,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$SRCROOT/Scripts/package-test-fixtures.sh\"";
+			shellScript = "set -eu\nfixtures=\"${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/RepositoryFixtures\"\n# A removed source must not survive in an incremental test build.\n/bin/rm -rf \"$fixtures\"\nmkdir -p \"$fixtures/Documentation/AppStore\" \"$fixtures/Resources/Watch\" \"$fixtures/Config\" \"$fixtures/Tests/APlayaNamedGusTests\" \"$fixtures/Tests/Fixtures\"\n/usr/bin/ditto \"$SRCROOT/Sources\" \"$fixtures/Sources\"\n/usr/bin/ditto \"$SRCROOT/Resources/Assets.xcassets\" \"$fixtures/Resources/Assets.xcassets\"\n/usr/bin/ditto \"$SRCROOT/Resources/Watch/Assets.xcassets\" \"$fixtures/Resources/Watch/Assets.xcassets\"\ncp \"$SRCROOT/Documentation/AppStore/apple-app-site-association.json\" \"$fixtures/Documentation/AppStore/\"\ncp \"$SRCROOT/Resources/Info.plist\" \"$SRCROOT/Resources/PrivacyInfo.xcprivacy\" \"$fixtures/Resources/\"\ncp \"$SRCROOT/Config/Shared.xcconfig\" \"$SRCROOT/Config/Architecture.xcconfig\" \"$fixtures/Config/\"\ncp \"$SRCROOT/project.yml\" \"$fixtures/project.yml\"\ncp \"$SRCROOT/Tests/APlayaNamedGusTests/StreamURLBuilderTests.swift\" \"$fixtures/Tests/APlayaNamedGusTests/\"\ncp \"$SRCROOT/Tests/Fixtures/OfflinePlaylist.mov\" \"$fixtures/Tests/Fixtures/\"\n# Never package Local.xcconfig, environment files, credentials or signing keys.\ncp \"$SRCROOT\"/Config/*.entitlements \"$fixtures/Config/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -3099,10 +3111,12 @@
 				CAC5627AEABA96DB0944C627 /* PlaybackMediaSelectionTests.swift in Sources */,
 				E1BF85CBCA95EA9A57C11057 /* PlaybackReportingTests.swift in Sources */,
 				21D78474DDACFC2661DE7A07 /* PlaybackStoreTests.swift in Sources */,
+				39E51E17FA2F1C13C7149B84 /* PresentationBoundaryTests.swift in Sources */,
 				55C78879CC9F0AD73B4872C6 /* ProviderArchitectureTests.swift in Sources */,
 				B1320159D5F3A2C23A06AF32 /* PublicUserProfileTests.swift in Sources */,
 				1DE6C3BD233A7461D268D280 /* QuickConnectStoreTests.swift in Sources */,
 				C53C5A8960F33EC7751D538A /* RemoteSessionsTests.swift in Sources */,
+				6A28B8025055D2D27E5072CC /* RepositoryPolicyTests.swift in Sources */,
 				2CBAF7504A30428423A18C0B /* RepositoryTestFixtures.swift in Sources */,
 				949FBFC27E5B6A0BCDEF7E61 /* SearchStoreTests.swift in Sources */,
 				4F4D77DA60F7333E3F8E0940 /* SeerrCatalogStoreTests.swift in Sources */,
@@ -3190,10 +3204,12 @@
 				3BEF117484347B35394AEAD2 /* PlaybackMediaSelectionTests.swift in Sources */,
 				5BBC4F103891BA66E23AC9A4 /* PlaybackReportingTests.swift in Sources */,
 				DDC9A510E59BF87F815DF341 /* PlaybackStoreTests.swift in Sources */,
+				1423DFD1E218FBF7D2C4BACD /* PresentationBoundaryTests.swift in Sources */,
 				810B412A9A0C16343CDC4058 /* ProviderArchitectureTests.swift in Sources */,
 				663866F388DE81DBE7DF99F6 /* PublicUserProfileTests.swift in Sources */,
 				D4CF59978511B9C5BFAD5E34 /* QuickConnectStoreTests.swift in Sources */,
 				560CB32AC28B60E253048378 /* RemoteSessionsTests.swift in Sources */,
+				DBD59FC2C7FB86986CD93552 /* RepositoryPolicyTests.swift in Sources */,
 				844C57B57D6D98512A101417 /* RepositoryTestFixtures.swift in Sources */,
 				8F0B1FFF090DFA260BBA4FFE /* SearchStoreTests.swift in Sources */,
 				868ADBB4704E2439D7A98794 /* SeerrCatalogStoreTests.swift in Sources */,
@@ -3472,10 +3488,12 @@
 				AFBA97016EF8547248030E4D /* PlaybackMediaSelectionTests.swift in Sources */,
 				3DE0B5B2F7E26B0257CDD9E7 /* PlaybackReportingTests.swift in Sources */,
 				3B910F3BC96D7B23932DE948 /* PlaybackStoreTests.swift in Sources */,
+				0B9EFD46F1D1895A5ED661DF /* PresentationBoundaryTests.swift in Sources */,
 				02EE58CCE49888DD7C8EE280 /* ProviderArchitectureTests.swift in Sources */,
 				223C4B584C26CEC7A1AD2E1E /* PublicUserProfileTests.swift in Sources */,
 				C3ED4CF169DDF16A8E1432C6 /* QuickConnectStoreTests.swift in Sources */,
 				B456C98F600E6FE861695E32 /* RemoteSessionsTests.swift in Sources */,
+				C4A1991AD810578F6DFBC2D7 /* RepositoryPolicyTests.swift in Sources */,
 				820FE3DE10751752756555FF /* RepositoryTestFixtures.swift in Sources */,
 				007CD7B922D416DD92864E39 /* SearchStoreTests.swift in Sources */,
 				F2E907447DB654158B191712 /* SeerrCatalogStoreTests.swift in Sources */,
@@ -3902,10 +3920,12 @@
 				32BC980D3846BC069BBE7D6A /* PlaybackMediaSelectionTests.swift in Sources */,
 				38232C7BDF777DE25E886C93 /* PlaybackReportingTests.swift in Sources */,
 				DEC075A4A1D94897CF8ABE10 /* PlaybackStoreTests.swift in Sources */,
+				8937571FA2B4ACA9D4527940 /* PresentationBoundaryTests.swift in Sources */,
 				85322B2A5C367A1537C40ACE /* ProviderArchitectureTests.swift in Sources */,
 				EB3088DAA97348BC191C7AF0 /* PublicUserProfileTests.swift in Sources */,
 				F6311C9A71334C84C7CA025A /* QuickConnectStoreTests.swift in Sources */,
 				CBA95FF97057EDD5EBDF3ACC /* RemoteSessionsTests.swift in Sources */,
+				E1BF3952571AE6B2791B63E4 /* RepositoryPolicyTests.swift in Sources */,
 				AE59BFAF632B1D02D0FFA437 /* RepositoryTestFixtures.swift in Sources */,
 				28A5DAA950FD2427E9F0B1B9 /* SearchStoreTests.swift in Sources */,
 				9E117131CF89A355297E9D9D /* SeerrCatalogStoreTests.swift in Sources */,
