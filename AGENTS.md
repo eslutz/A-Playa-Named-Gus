@@ -71,8 +71,8 @@ The app bundle ID is `dev.ericslutz.gus`.
   XcodeGen, app builds, or simulator tests.
 - Run `xcodegen generate` if changes affect generation inputs, including adding,
   removing, or moving source/resources or editing generator configuration.
-  Include affected tracked project changes; verify pins/snapshot with
-  `python3 Scripts/check-cloud-project.py` when relevant.
+  Include affected tracked project changes; regenerating twice must leave the
+  tracked project unchanged. The Build macOS workflow checks this on PRs.
 - For routine code changes run focused lint, build, and test checks for the
   affected code and platforms. Discover installed destinations before using them;
   report exactly what ran, what passed, and what remains unverified.
@@ -82,9 +82,9 @@ The app bundle ID is `dev.ericslutz.gus`.
   simulator UDID. [Reuse existing generic simulators](Documentation/local-validation.md#reuse-existing-simulators).
   Do not create app- or test-specific simulators. Record behavior that requires other physical devices or
   unavailable entitlements as unverified.
-- GitHub validation covers static/configuration checks and the native arm64
-  macOS build. Keep app tests and simulator builds out of GitHub CI and
-  Xcode Cloud.
+- GitHub validation covers static/configuration checks (Lint, Docs and Config)
+  and, unless a PR changes only Markdown or `Design/`, the native arm64 macOS
+  build. Keep app tests and simulator builds out of GitHub CI and Xcode Cloud.
 - Keep builds warning-free. Never suppress diagnostics to obtain a pass.
   The only exception is the documented, explicitly logged hosted native arm64
   macOS simulator-discovery warning; it does not apply to archives or local
@@ -94,9 +94,9 @@ The app bundle ID is `dev.ericslutz.gus`.
 
 ## Review and release
 
-- Changes to `main` go through a PR with Validation Scope, Lint, Docs and Config,
-  and Build macOS passing. Record relevant local test results in the PR.
-  Verify live enforcement separately.
+- Changes to `main` go through a PR with the required Lint and Docs and Config
+  checks passing, and Build macOS passing whenever it runs. Record relevant local
+  test results in the PR. Verify live enforcement separately.
   Follow the [PR checklist](.github/pull_request_template.md).
 - Release qualification is separate from routine validation: require
   exact-candidate local test evidence, the required checks, and separately

@@ -1,0 +1,40 @@
+name: Lint
+
+# Required check. Runs on every pull request so the check always reports.
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: xcode-27
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # The Sketch documents under Design/ are large and nothing here reads them.
+          sparse-checkout: |
+            /*
+            !/Design/
+          sparse-checkout-cone-mode: false
+
+      - name: SwiftFormat lint
+        run: |
+          command -v swiftformat >/dev/null || brew install swiftformat
+          swiftformat Sources Tests --lint
+
+      - name: Verify SwiftUI presentation boundary
+        run: |
+          python3 Scripts/check-swiftui-boundary.py --self-test
+          python3 Scripts/check-swiftui-boundary.py

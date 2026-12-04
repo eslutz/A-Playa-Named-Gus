@@ -60,8 +60,7 @@ xcode-select -p
 
 Run `SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate` only when inputs affecting the generated project change. The environment setting keeps the generated copy-phase IDs stable.
 Review the generated project diff. The shared project snapshot and
-`Package.resolved` are tracked for Xcode Cloud. Verify them with
-`python3 Scripts/check-cloud-project.py` when affected. If dependency resolution
+`Package.resolved` are tracked for Xcode Cloud. Verify them by running `SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate` and confirm `git status` shows no further project changes when affected. If dependency resolution
 is needed, use `xcodebuild -resolvePackageDependencies` with the project and scheme
 below and check for unintended lockfile changes.
 

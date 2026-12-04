@@ -1,19 +1,27 @@
 # Pull request and release gates
 
-Changes to `main` require a PR and four GitHub checks (**Validation Scope**,
-**Lint**, **Docs and Config**, and **Build macOS**). Record relevant local test
+Changes to `main` require a PR with the **Lint** and **Docs and Config** checks
+passing, and **Build macOS** passing whenever it runs. Record relevant local test
 results in the PR. Keep conversations resolved and the intended source revision
 explicit before merging.
 This is project policy. Verify live branch protection and required-check
 configuration separately; workflow YAML does not establish remote enforcement.
 
-GitHub CI runs on PRs targeting main, with read-only repository permissions and
-cancellation of superseded runs. It performs static/configuration checks and native
-Apple Silicon macOS compile validation. App tests and simulator builds run locally.
-**Validation Scope** (`Scripts/classify-changes.py`) skips the macOS compile when
-every changed path is Markdown or under `Design/` (Sketch snapshots and the design
-system, which no build reads). All four checks still run and report, so required
-checks are satisfied. Any other change runs the full build.
+GitHub CI uses one workflow file per check, each running on PRs targeting main
+with read-only repository permissions and cancellation of superseded runs:
+
+| Workflow | Runs | Required |
+| --- | --- | --- |
+| `lint.yml` (**Lint**) | Every PR | Yes |
+| `docs.yml` (**Docs and Config**) | Every PR | Yes |
+| `build-macos.yml` (**Build macOS**) | Unless every changed file is Markdown or under `Design/` (`paths-ignore`) | No |
+
+Build macOS checks that the tracked project matches `project.yml`, compiles natively
+for Apple Silicon macOS, fails on any warning in the result bundle, and checks that
+every executable is arm64 only. It can't be a required check: GitHub leaves a required
+check pending when path filters skip its workflow. Don't merge while it is failing or
+still running. App tests and simulator builds run locally. All workflows skip
+downloading `Design/`, which no check reads.
 
 ## Local qualification
 
@@ -63,7 +71,7 @@ for the exact hosted native macOS exception. It authorizes no simulator work.
 ## Cloud project and package recovery
 
 Keep the generated shared project, scheme and package pins in the repository.
-Check them locally with `python3 Scripts/check-cloud-project.py`. For a dependency
+Check them locally by running `SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate` and confirm `git status` shows no further project changes. For a dependency
 wizard failure, verify the real repository, shared scheme, toolchain and pinned
 package graph before escalating through Apple’s supported connection or support
 path. A repository connection alone does not establish that Cloud can fetch

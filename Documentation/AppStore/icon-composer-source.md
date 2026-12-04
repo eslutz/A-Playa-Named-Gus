@@ -19,8 +19,8 @@ Keep the SVGs editable and free of baked effects or outer masks.
   [iOS and Mac raster artwork](../../Resources/Assets.xcassets/AppIcon.appiconset/)
   and [Watch raster artwork](../../Resources/Watch/Assets.xcassets/AppIcon.appiconset/).
   Keep default full-color iOS and Watch store PNGs opaque; the
-  [CI alpha check](../../Scripts/check-app-icons.py) checks those defaults,
-  not appearance variants or rendering.
+  [Docs and Config workflow](../../.github/workflows/docs.yml) checks those
+  defaults, not appearance variants or rendering.
 - tvOS and visionOS use native three-layer background/G/play stacks. Their
   generator reads the SVGs, not Icon Composer's material settings. It uses a
   separate 95% arrow opacity for visual weight; do not treat that as equivalent
@@ -43,7 +43,7 @@ distinct and within the [validation policy](pipeline-policy.md).
 
 For icon-alpha rejection codes 90396 or 90717, inspect the exact signed artifact
 and affected platform. Check the default iOS and embedded Watch PNG mappings
-with `python3 Scripts/check-app-icons.py`. If the raster defaults need repair, use
+with `sips -g pixelWidth -g pixelHeight -g hasAlpha <icon>`. If the raster defaults need repair, use
 `Scripts/flatten-app-icon-background.swift` and verify that it changes only
 transparency as intended. Do not flatten Mac artwork or supported iOS appearance
 variants to address a default icon rejection.

@@ -1,0 +1,113 @@
+name: Docs and Config
+
+# Required check. Runs on every pull request so the check always reports.
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Docs and Config
+    runs-on: xcode-27
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/Design/
+          sparse-checkout-cone-mode: false
+
+      - name: Verify release tooling offline
+        run: |
+          python3 Scripts/test-cloud-bootstrap.py
+          python3 Scripts/test-release-warning-gate.py
+          swift Scripts/app-store-connect.swift self-test
+
+      - name: Validate Markdown encoding
+        run: |
+          ruby <<'RUBY'
+          abort("AGENTS.md must be a regular file") unless File.file?("AGENTS.md") && !File.symlink?("AGENTS.md")
+          paths = Dir["Documentation/**/*.md"] + Dir[".github/**/*.md"] + %w[AGENTS.md README.md CONTRIBUTING.md SECURITY.md]
+          paths.each do |path|
+            next unless File.file?(path)
+
+            data = File.binread(path)
+            text = data.dup.force_encoding("UTF-8")
+            abort("#{path}: not valid UTF-8") unless text.valid_encoding?
+            abort("#{path}: contains CRLF line endings") if data.include?("\r\n")
+          end
+          RUBY
+
+      - name: Validate plists and entitlements
+        run: git ls-files -z '*.plist' '*.entitlements' '*.xcprivacy' | xargs -0 plutil -lint
+
+      - name: Validate iOS CarPlay and Siri configuration
+        run: |
+          set -euo pipefail
+          # CarPlay audio and Siri belong only to the iOS entitlements.
+          for file in Config/*.entitlements; do
+            expected=false
+            [ "$file" = Config/Gus-iOS.entitlements ] && expected=true
+            plutil -convert json -o - "$file" | jq -e --argjson expected "$expected" '
+              if $expected
+              then .["com.apple.developer.carplay-audio"] == true and .["com.apple.developer.siri"] == true
+              else (has("com.apple.developer.carplay-audio") or has("com.apple.developer.siri")) | not
+              end' >/dev/null \
+              || { echo "::error file=$file::CarPlay and Siri entitlements belong only in Config/Gus-iOS.entitlements"; exit 1; }
+          done
+          for sdk in iphoneos iphonesimulator; do
+            grep -Fqx "CODE_SIGN_ENTITLEMENTS[sdk=$sdk*] = Config/Gus-iOS.entitlements" Config/Shared.xcconfig \
+              || { echo "::error file=Config/Shared.xcconfig::Missing iOS entitlements mapping for $sdk"; exit 1; }
+          done
+          plutil -convert json -o - Resources/Info.plist | jq -e '
+            .UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes == true
+            and (.UIApplicationSceneManifest.UISceneConfigurations.CPTemplateApplicationSceneSessionRoleApplication as $scenes
+              | ($scenes | length) == 1
+              and $scenes[0].UISceneClassName == "CPTemplateApplicationScene"
+              and $scenes[0].UISceneDelegateClassName == "$(PRODUCT_MODULE_NAME).GusCarPlaySceneDelegate")
+            and (.UIBackgroundModes | index("audio")) != null
+            and (.INIntentsSupported | index("INPlayMediaIntent")) != null
+            and (.INSupportedMediaCategories | sort) == ["INMediaCategoryAudiobooks", "INMediaCategoryMusic"]
+            and (.NSSiriUsageDescription | type == "string" and length > 0)' >/dev/null \
+            || { echo "::error file=Resources/Info.plist::CarPlay scene or Siri media configuration is incomplete"; exit 1; }
+
+      - name: Validate App Store icons have no alpha
+        run: |
+          set -euo pipefail
+          # The store requires opaque default iOS and Watch icons; appearance variants may be transparent.
+          checked=0
+          for folder in Resources/Assets.xcassets/AppIcon.appiconset Resources/Watch/Assets.xcassets/AppIcon.appiconset; do
+            while IFS= read -r name; do
+              icon="$folder/$name"
+              info="$(sips -g format -g pixelWidth -g pixelHeight -g hasAlpha "$icon")"
+              for expected in "format: png" "pixelWidth: 1024" "pixelHeight: 1024" "hasAlpha: no"; do
+                printf '%s\n' "$info" | grep -Fq "$expected" \
+                  || { echo "::error file=$icon::App Store icon must be an opaque 1024x1024 PNG ($expected)"; exit 1; }
+              done
+              # sips ignores palette transparency, so also reject a tRNS chunk.
+              ! LC_ALL=C grep -aq tRNS "$icon" \
+                || { echo "::error file=$icon::App Store icon has a transparency (tRNS) chunk"; exit 1; }
+              checked=$((checked + 1))
+            done < <(jq -r '.images[] | select((.platform == "ios" or .platform == "watchos") and (.appearances | not)) | .filename' "$folder/Contents.json")
+          done
+          [ "$checked" -gt 0 ] || { echo "::error::No App Store icons found"; exit 1; }
+          echo "Verified $checked opaque default iOS and Watch icons."
+
+      - name: Validate workflow YAML
+        run: |
+          ruby <<'RUBY'
+          require "yaml"
+          Dir[".github/**/*.yml"].each { |path| YAML.load_file(path) }
+          YAML.load_file("project.yml", aliases: true)
+          RUBY
