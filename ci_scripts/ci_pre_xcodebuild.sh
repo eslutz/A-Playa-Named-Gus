@@ -4,8 +4,9 @@ set -eu
 if [ "${CI_XCODE_CLOUD:-}" != TRUE ]; then
   exit 0
 fi
-# Simulator validation belongs on the local machine. Check before the separate
-# test-runner exit so an old Cloud workflow cannot execute simulator products.
+# Xcode Cloud runs the macOS PR test plan and device archives; simulator builds
+# and tests stay local. Check before the test-runner exit so a misconfigured
+# workflow cannot execute simulator products.
 case "${CI_PRODUCT_PLATFORM:-}:${CI_XCODEBUILD_ACTION:-}" in
   macOS:build|macOS:build-for-testing|macOS:test|macOS:test-without-building|\
   macOS:archive|macOS:analyze|iOS:archive|iOS:analyze|tvOS:archive|tvOS:analyze|\

@@ -20,8 +20,13 @@ Build macOS checks that the tracked project matches `project.yml`, compiles nati
 for Apple Silicon macOS, fails on any warning in the result bundle, and checks that
 every executable is arm64 only. It can't be a required check: GitHub leaves a required
 check pending when path filters skip its workflow. Don't merge while it is failing or
-still running. App tests and simulator builds run locally. All workflows skip
-downloading `Design/`, which no check reads.
+still running. All workflows skip downloading `Design/`, which no check reads.
+
+Xcode Cloud's **Gus PR Tests** workflow runs the macOS `PR` test plan
+(`Tests/TestPlans/PR.xctestplan`, the macOS unit tests including the repository
+policy tests) on pull requests into `main`. Its Files and Folders condition skips
+PRs that change only Markdown or `Design/`. Simulator builds and tests, fixture-backed
+UI tests and device checks run locally.
 
 ## Local qualification
 
@@ -43,8 +48,8 @@ sandbox/network entitlements; distribution signatures remain a separate gate.
 
 ## Native archives and distribution
 
-Release qualification combines exact-candidate local test evidence, the four
-current PR checks, and separately authorized native archives. Verify archive source,
+Release qualification combines exact-candidate local test evidence, the current
+PR checks, and separately authorized native archives. Verify archive source,
 architecture, complete signatures/profiles, raw diagnostics and export/upload outcomes.
 App Store Connect processing, beta-group association and actual tester installation
 are distinct acceptance steps; no release availability follows from compilation alone.
@@ -56,10 +61,13 @@ of current successful execution.
 
 ## Cloud workflow boundaries
 
-Use the manual, main-only internal TestFlight workflow only after verifying
-its live configuration. Its four native archive and group distribution actions
-must not include simulator actions. The Cloud pre-build hook rejects non-macOS
-build/test actions but does not replace inspecting the live workflow; preserve
+Xcode Cloud workflows are configured in Xcode or App Store Connect, not in the
+repository, so Restrict Editing is on for each. **Gus PR Tests** has one macOS
+Test action. **Gus Internal TestFlight** is manual, `main`-only, with four native
+archive and group distribution actions and no simulator actions. Both use the shared
+locked `XCODE_XCCONFIG_FILE` variable. The Cloud pre-build hook rejects every
+simulator action and every non-macOS build or test, but it doesn't replace inspecting
+the live workflows; preserve
 the global architecture override and use Apple’s `xrOS` identifier for visionOS.
 Do not start the old Gus Validation workflow.
 

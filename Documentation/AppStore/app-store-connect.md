@@ -22,7 +22,6 @@ Follow the [pipeline policy](pipeline-policy.md) for release authorization and q
 ```sh
 swift Scripts/app-store-connect.swift preflight
 swift Scripts/app-store-connect.swift self-test
-python3 Scripts/test-cloud-bootstrap.py
 SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate && git status --short
 # After installing the key and filling .env.asc.local:
 swift Scripts/app-store-connect.swift apps

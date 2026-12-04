@@ -38,17 +38,4 @@ CODE_SIGNING_REQUIRED = YES
 CODE_SIGNING_ALLOWED = YES
 GUS_WATCH_DEBUG_DYLIB = NO
 EOF
-  exit 0
 fi
-
-# Outside Cloud, retain the developer convenience of generating from project.yml.
-if ! command -v xcodegen >/dev/null 2>&1; then
-  if command -v brew >/dev/null 2>&1; then
-    brew install xcodegen
-  else
-    echo "xcodegen is required to generate A Playa Named Gus.xcodeproj" >&2
-    exit 69
-  fi
-fi
-
-xcodegen generate
