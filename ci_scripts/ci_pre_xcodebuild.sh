@@ -39,8 +39,8 @@ fi
 
 # PCC needs a provisioned device archive. Keep ordinary builds on the
 # checked-in entitlement files and preserve every existing signed capability.
-if [ "${CI_XCODEBUILD_ACTION:-}" = archive ] &&
-   [ "$(printf '%s' "${CI_WORKFLOW_ID:-}" | tr '[:upper:]' '[:lower:]')" = "559f9de9-14d5-4b85-a091-8c3598fa346f" ]; then
+. "$script_dir/gus_distribution_workflow.sh"
+if [ "${CI_XCODEBUILD_ACTION:-}" = archive ] && is_gus_distribution_workflow; then
   case "$CI_PRODUCT_PLATFORM" in
     iOS) pcc_sdk=iphoneos; pcc_entitlements=Gus-iOS ;;
     macOS) pcc_sdk=macosx; pcc_entitlements=Gus ;;

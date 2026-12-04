@@ -36,8 +36,11 @@ if [ "${CI_PRODUCT_PLATFORM:-}" = macOS ] && [ "${CI_XCODEBUILD_ACTION:-}" = bui
   exit 0
 fi
 
-if [ "${CI_XCODEBUILD_ACTION:-}" != archive ] ||
-   [ "$(printf '%s' "${CI_WORKFLOW_ID:-}" | tr '[:upper:]' '[:lower:]')" != "559f9de9-14d5-4b85-a091-8c3598fa346f" ]; then
+if [ "${CI_XCODEBUILD_ACTION:-}" != archive ]; then
+  exit 0
+fi
+. "$(dirname "$0")/gus_distribution_workflow.sh"
+if ! is_gus_distribution_workflow; then
   exit 0
 fi
 
