@@ -15,6 +15,11 @@ book, [Apple TV and Vision Pro](DesignSystem/platforms.md) and
 [Watch, CarPlay, and Top Shelf](DesignSystem/companions.md) rules, and
 component guidelines with static HTML previews. It mirrors the private Gus
 Design System artifact. Edit the artifact, then copy its `project/` files here.
+When copying, replace any `/_blob/<id>` image URL in a `preview.html` (the
+artifact's private asset store) with a relative path to the tracked file named
+in that asset group's README, for example
+`../../../../Resources/AppIcon.icon/Assets/Gus-G.svg`. Images stay in
+`Resources/` and are never duplicated here.
 SwiftUI code remains the source of truth for what ships. Where a page shows
 intended design that the code doesn't match yet, a Status note links the
 tracking issue. The previews are web renditions, not verified native or Liquid
