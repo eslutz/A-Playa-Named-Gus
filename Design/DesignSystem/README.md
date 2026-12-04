@@ -14,23 +14,24 @@ This system was extracted from the app's source (`Resources/Assets.xcassets`, `S
 
 ## Color: the Winter Chill palette
 
-Four teals, from ice to night. Every brand color in the app is one of them.
+Five teals, from ice to night. Every brand color in the app is one of them.
 
 | Token | Hex | Role |
 | --- | --- | --- |
-| `winter-ice` | `#B8E3E9` | Dark-mode accent, light launch screen, cinema key light |
+| `winter-ice` | `#B8E3E9` | Light launch screen, cinema key light |
 | `winter-mist` | `#93B1B5` | Icon play glyph; decorative only |
+| `winter-dusk` | `#5D9198` | Dark-mode accent on every platform |
 | `winter-teal` | `#4F7C82` | Light-mode accent, cinema fill light |
-| `winter-deep` | `#0B2E33` | Icon ground, dark launch screen, cinema backdrop, dark-mode button label |
+| `winter-deep` | `#0B2E33` | Icon ground, dark launch screen, cinema backdrop |
 
 **Usage rules**
 
 - **Themes (iOS and tvOS):** people can choose Gus Default, Apple Default, or Custom, which offers eight `theme-preset-*` colors or any hex. The app adjusts a custom accent until it reaches 4.5:1 (7:1 with Increase Contrast). Never assume the accent is teal at runtime.
-- `accent` is the only interactive color. It's `winter-teal` in Light and `winter-ice` in Dark. Ratings (`rating-star`) follow it.
-- Text on a filled accent button uses `prominent-action-foreground`: white in Light (4.6:1), `winter-deep` in Dark (11:1). On tvOS, leave the foreground to the system focus effect.
+- `accent` is the only interactive color. It's `winter-teal` in Light and `winter-dusk` in Dark, on every platform, Watch included. Ratings (`rating-star`) and switch tracks follow it. `winter-dusk` was chosen because one color passes for text on black (6.0:1), under a white switch thumb (3.5:1) and behind a black label (6.0:1). `winter-ice` fails the switch check (1.4:1), so it's never an accent.
+- Text on a filled accent button uses `prominent-action-foreground`: white in Light (4.6:1), black in Dark (6.0:1). On tvOS, leave the foreground to the system focus effect.
 - All other text and surfaces use native semantic colors (`label`, `secondary-label`, `system-background`, …). The hex values here are references for mockups and the web only. Never hard-code them in SwiftUI.
 - `winter-mist` is under 3:1 on white. Never use it for text or control borders.
-- Accent on `secondary-system-background` is 4.1:1 in Light. Reserve it there for controls and 17pt+ semibold text.
+- Accent on `secondary-system-background` is 4.1:1 in Light, and `winter-dusk` on `tertiary-system-background` is 4.0:1 in Dark. Reserve it there for controls and 17pt+ semibold text. With Increase Contrast on, the app lightens the Dark text tint toward 7:1 and leaves switch tracks on `winter-dusk`.
 
 ## Typography
 
