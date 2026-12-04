@@ -32,8 +32,8 @@ SDK-supported ARM variants.
 Regenerate `A Playa Named Gus.xcodeproj` after adding, renaming, or deleting
 source and resource files.
 
-Changes to `main` require a PR and four GitHub checks (Validation Scope, Lint,
-Docs and Config, and Build macOS). Run macOS tests natively on a local Apple
+Changes to `main` require a PR with the Lint and Docs and Config checks passing,
+plus Build macOS whenever a PR changes more than Markdown or `Design/`. Run macOS tests natively on a local Apple
 Silicon Mac and other platform tests in local simulators. Server-side main protection
 is currently disabled; the PR/check requirement remains project policy.
 [Pipeline policy](Documentation/AppStore/pipeline-policy.md).

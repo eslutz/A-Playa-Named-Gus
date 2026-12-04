@@ -123,7 +123,7 @@ def static_checks(root, output, results):
         ("format", ["swiftformat", "Sources", "Tests", "--lint", "--cache", "ignore"]),
         ("api-format", ["swiftformat", "Scripts/app-store-connect.swift", "--lint", "--cache", "ignore"]),
         ("cloud-bootstrap", ["python3", "Scripts/test-cloud-bootstrap.py"]),
-        ("project-pins", ["python3", "Scripts/check-cloud-project.py"]),
+        ("project-pins", ["sh", "-c", "SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate --quiet && git diff --exit-code -- 'A Playa Named Gus.xcodeproj'"]),
         ("warning-gate-tests", [sys.executable, "Scripts/test-release-warning-gate.py"]),
         ("asc-self-test", ["swift", "Scripts/app-store-connect.swift", "self-test"]),
         ("whitespace", ["git", "diff", "--check"]),

@@ -1,0 +1,97 @@
+name: Build macOS
+
+# Runs unless every changed file is Markdown or under Design/; any other path,
+# including a new one, builds. Not a required check: a workflow skipped by a
+# path filter would leave a required check pending.
+on:
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "**/*.md"
+      - "Design/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  PROJECT: A Playa Named Gus.xcodeproj
+
+jobs:
+  build:
+    name: Build macOS
+    runs-on: xcode-27
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/Design/
+          sparse-checkout-cone-mode: false
+
+      - name: Verify Xcode, Swift and macOS SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swift_version="$(xcrun swift --version)"
+          printf '%s\n' "$swift_version"
+          printf '%s\n' "$swift_version" | grep -Eq 'Apple Swift version 6\.4(\.[0-9]+)?[[:space:]]' \
+            || { echo "::error::CI requires the Apple Swift 6.4 compiler"; exit 1; }
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          printf '%s\n' "$sdk" | awk -F. '/^[0-9]+\.[0-9]+(\.[0-9]+)?$/ { ok = ($1 > 27 || ($1 == 27 && $2 >= 2)) } END { exit !ok }' \
+            || { echo "::error::macOS SDK $sdk is older than 27.2"; exit 1; }
+
+      - name: Verify the tracked project matches project.yml
+        run: |
+          set -euo pipefail
+          command -v xcodegen >/dev/null || brew install xcodegen
+          SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate --quiet
+          # Intent-to-add makes new generated files (such as a new scheme) show in the diff.
+          git add --intent-to-add --all -- "$PROJECT"
+          git diff --exit-code --stat -- "$PROJECT" \
+            || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
+          jq -e '(.pins | length > 0)
+            and ([.pins[].identity] | length == (unique | length))
+            and all(.pins[]; (.state.revision // "") != "")' \
+            "$PROJECT/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" >/dev/null \
+            || { echo "::error::Package.resolved must pin each dependency once, by revision"; exit 1; }
+
+      - name: Build
+        # Native compile validation does not require production capability profiles.
+        run: |
+          xcodebuild -project "$PROJECT" -scheme 'A Playa Named Gus' \
+            -destination 'platform=macOS,arch=arm64' \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/build.xcresult" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Require zero warnings
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          results="$(xcrun xcresulttool get build-results --path "$RUNNER_TEMP/build.xcresult")"
+          printf '%s\n' "$results" | jq -r '(.warnings // []) + (.errors // []) | .[] | "::warning::\(.message)"'
+          printf '%s\n' "$results" | jq -e '(.errorCount // 1) == 0 and (.warningCount // 1) == 0 and (.analyzerWarningCount // 0) == 0' >/dev/null \
+            || { echo "::error::The build reported warnings or errors"; exit 1; }
+
+      - name: Require Apple Silicon only
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Debug/A Playa Named Gus.app"
+          found=0
+          while IFS= read -r -d '' binary; do
+            archs="$(lipo -archs "$binary")"
+            [ "$archs" = arm64 ] || { echo "::error::$binary contains $archs"; exit 1; }
+            found=$((found + 1))
+          done < <(find "$app/Contents/MacOS" "$app/Contents/PlugIns" -path '*/MacOS/*' -type f -perm -u+x -print0 2>/dev/null)
+          [ "$found" -gt 0 ] || { echo "::error::No executables found in $app"; exit 1; }
+          echo "Verified $found arm64-only executables."

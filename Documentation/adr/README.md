@@ -12,3 +12,4 @@
 - [ADR 0010: watchOS companion app and session-based remote control](0010-watchos-companion.md)
 - [ADR 0011: Native player options gaps](0011-native-player-options-gaps.md)
 - [ADR 0012: Typed use of the existing Jellyfin transport](0012-import-get-for-error-mapping.md)
+- [ADR 0013: Native CI conventions](0013-native-ci-conventions.md)

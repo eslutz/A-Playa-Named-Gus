@@ -5,8 +5,8 @@ Thanks for helping improve A Playa Named Gus.
 Contributor guidance lives in the
 [Contributing wiki page](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Contributing).
 
-Changes must go through a pull request targeting `main`, with the four required
-GitHub checks passing before merge. Server-side main protection is currently disabled.
+Changes must go through a pull request targeting `main`, with the required GitHub
+checks (Lint, Docs and Config) and any Build macOS run passing before merge. Server-side main protection is currently disabled.
 Run macOS tests locally on Apple Silicon and use local Apple simulators for the
 other platforms. Record behavior that requires unavailable hardware or entitlements
 as unverified. Record local test results in the PR. GitHub runs the native macOS build.
