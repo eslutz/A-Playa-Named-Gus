@@ -127,7 +127,7 @@ struct PresentationBoundaryTests {
         let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }
             .filter { $0.pathExtension == "swift" }
-        #expect(!files.isEmpty)
+        try #require(!files.isEmpty, "No Swift source fixtures were packaged.")
         let prefix = root.standardizedFileURL.path + "/"
         var failures: [String] = []
         for file in files {
