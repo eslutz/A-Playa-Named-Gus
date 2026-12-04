@@ -48,6 +48,8 @@ packages:
 targets:
   Gus:
     type: application
+    # Matches PRODUCT_NAME in Config/Shared.xcconfig so generated schemes name the real product.
+    productName: A Playa Named Gus
     # Modern Xcode "Supported Destinations" — one target, five platforms.
     supportedDestinations: [iOS, tvOS, visionOS, macOS]
     sources:
@@ -584,15 +586,6 @@ schemes:
       gatherCoverageData: true
       targets:
         - GusMacOSTests
-
-  Gus Unit Tests:
-    build:
-      targets:
-        Gus: all
-    test:
-      gatherCoverageData: true
-      targets:
-        - GusTests
 
   Gus watchOS Tests:
     build:

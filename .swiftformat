@@ -1,4 +1,4 @@
---swiftversion 5.0
+--swiftversion 6.0
 --indent 4
 --wraparguments before-first
 --wrapparameters before-first
@@ -7,4 +7,4 @@
 --commas always
 --stripunusedargs closure-only
 --disable redundantSelf,redundantType
---exclude Gus.xcodeproj
+--exclude A Playa Named Gus.xcodeproj

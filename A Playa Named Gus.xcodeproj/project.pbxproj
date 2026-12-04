@@ -1360,6 +1360,7 @@
 		C627E2CF572D0B8317DD9633 /* DownloadBackgroundEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadBackgroundEvents.swift; sourceTree = "<group>"; };
 		C74D94A434A2F274CDAE4A54 /* ShareableLibraryItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareableLibraryItem.swift; sourceTree = "<group>"; };
 		C90E750040E9A02F5DAB2149 /* SeerrModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeerrModels.swift; sourceTree = "<group>"; };
+		C9919414EA43D13882700A8A /* A Playa Named Gus.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "A Playa Named Gus.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA760C937184D7FECC8A4C78 /* SeriesDetailStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeriesDetailStoreTests.swift; sourceTree = "<group>"; };
 		CA78F7F8E8FFFBEADE960DC9 /* PlaybackAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackAction.swift; sourceTree = "<group>"; };
 		CBF95CA3464035551B3CE7BB /* BookReaderLoadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookReaderLoadingTests.swift; sourceTree = "<group>"; };
@@ -1398,7 +1399,6 @@
 		DEE4BF808FA4D10846F2BEF3 /* TVPlaybackInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlaybackInfo.swift; sourceTree = "<group>"; };
 		DF37B00B6F1A5205B65BE21D /* PlayerWindowRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWindowRequests.swift; sourceTree = "<group>"; };
 		DF40E372F26CC3598AEDB2B0 /* NetworkRetryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkRetryPolicy.swift; sourceTree = "<group>"; };
-		DFEC80139C4AD778FF4E22FC /* Gus.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Gus.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E0F09D084FDDADAF92B442A8 /* AdaptiveStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveStack.swift; sourceTree = "<group>"; };
 		E1493EC5143BA628F12FD453 /* GusIntentUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GusIntentUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E22C846E3AC3963F2F4FCCD7 /* NowPlayingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingController.swift; sourceTree = "<group>"; };
@@ -2020,7 +2020,7 @@
 		7F6365EAE5DB1A4A9CBC442E /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				DFEC80139C4AD778FF4E22FC /* Gus.app */,
+				C9919414EA43D13882700A8A /* A Playa Named Gus.app */,
 				E1493EC5143BA628F12FD453 /* GusIntentUITests.xctest */,
 				1B3459211295AD197415639F /* GusMacOSTests.xctest */,
 				8DD6EC8D93C96C4E81BC5F07 /* GusMacOSUITests.xctest */,
@@ -2594,7 +2594,7 @@
 				8EA6A6C4F7D6B792C10609A7 /* ReadiumNavigator */,
 			);
 			productName = Gus;
-			productReference = DFEC80139C4AD778FF4E22FC /* Gus.app */;
+			productReference = C9919414EA43D13882700A8A /* A Playa Named Gus.app */;
 			productType = "com.apple.product-type.application";
 		};
 		8D81AEAF8F445A03C971E474 /* GusTopShelf */ = {
