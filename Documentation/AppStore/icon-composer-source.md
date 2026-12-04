@@ -19,7 +19,7 @@ Keep the SVGs editable and free of baked effects or outer masks.
   [iOS and Mac raster artwork](../../Resources/Assets.xcassets/AppIcon.appiconset/)
   and [Watch raster artwork](../../Resources/Watch/Assets.xcassets/AppIcon.appiconset/).
   Keep default full-color iOS and Watch store PNGs opaque; the
-  [Docs and Config workflow](../../.github/workflows/docs.yml) checks those
+  [PR Checks workflow](../../.github/workflows/pr-checks.yml) checks those
   defaults, not appearance variants or rendering.
 - tvOS and visionOS use native three-layer background/G/play stacks. Their
   generator reads the SVGs, not Icon Composer's material settings. It uses a

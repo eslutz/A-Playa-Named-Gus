@@ -1,4 +1,4 @@
-name: Docs and Config
+name: PR Checks
 
 # Required check. Runs on every pull request so the check always reports.
 on:
@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  docs:
-    name: Docs and Config
+  pr-checks:
+    name: PR Checks
     runs-on: xcode-27
     timeout-minutes: 15
 
@@ -23,23 +23,34 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          fetch-depth: 2
           sparse-checkout: |
             /*
             !/Design/
           sparse-checkout-cone-mode: false
 
-      - name: Verify release tooling offline
+      - name: Classify changed files
+        id: changes
         run: |
-          python3 Scripts/test-release-warning-gate.py
-          swift Scripts/app-store-connect.swift self-test
+          set -o pipefail
+          # The pull_request checkout is the merge commit. Its first parent is the base.
+          git diff --no-renames --name-only -z HEAD^1 HEAD | python3 -c '
+          import sys
+          paths = sys.stdin.buffer.read().split(b"\0")
+          code_or_config = any(
+              path and not (path.endswith(b".md") or path.startswith(b"Design/"))
+              for path in paths
+          )
+          print("code_or_config=" + str(code_or_config).lower())
+          ' >> "$GITHUB_OUTPUT"
 
       - name: Validate Markdown encoding
         run: |
           ruby <<'RUBY'
           abort("AGENTS.md must be a regular file") unless File.file?("AGENTS.md") && !File.symlink?("AGENTS.md")
-          paths = Dir["Documentation/**/*.md"] + Dir[".github/**/*.md"] + %w[AGENTS.md README.md CONTRIBUTING.md SECURITY.md]
+          paths = IO.popen(["git", "ls-files", "-z", "*.md"], &:read).split("\0")
           paths.each do |path|
-            next unless File.file?(path)
+            next if path.start_with?("Design/")
 
             data = File.binread(path)
             text = data.dup.force_encoding("UTF-8")
@@ -48,10 +59,41 @@ jobs:
           end
           RUBY
 
+      - name: SwiftFormat lint
+        if: steps.changes.outputs.code_or_config == 'true'
+        run: |
+          command -v swiftformat >/dev/null || brew install swiftformat
+          swiftformat Sources Tests --lint
+
+      - name: Verify the tracked project and package pins
+        if: steps.changes.outputs.code_or_config == 'true'
+        env:
+          PROJECT: A Playa Named Gus.xcodeproj
+        run: |
+          set -euo pipefail
+          command -v xcodegen >/dev/null || brew install xcodegen
+          SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate --quiet
+          # Include generated files that were absent from Git in the drift check.
+          git add --intent-to-add --all -- "$PROJECT"
+          git diff --exit-code --stat -- "$PROJECT" \
+            || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
+          jq -e '(.pins | length > 0)
+            and ([.pins[].identity] | length == (unique | length))
+            and all(.pins[]; (.state.revision // "") != "")' \
+            "$PROJECT/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" >/dev/null
+
+      - name: Verify release tooling offline
+        if: steps.changes.outputs.code_or_config == 'true'
+        run: |
+          python3 Scripts/test-release-warning-gate.py
+          swift Scripts/app-store-connect.swift self-test
+
       - name: Validate plists and entitlements
+        if: steps.changes.outputs.code_or_config == 'true'
         run: git ls-files -z '*.plist' '*.entitlements' '*.xcprivacy' | xargs -0 plutil -lint
 
       - name: Validate iOS CarPlay and Siri configuration
+        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           set -euo pipefail
           # CarPlay audio and Siri belong only to the iOS entitlements.
@@ -82,6 +124,7 @@ jobs:
             || { echo "::error file=Resources/Info.plist::CarPlay scene or Siri media configuration is incomplete"; exit 1; }
 
       - name: Validate App Store icons have no alpha
+        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           set -euo pipefail
           # The store requires opaque default iOS and Watch icons; appearance variants may be transparent.
@@ -104,6 +147,7 @@ jobs:
           echo "Verified $checked opaque default iOS and Watch icons."
 
       - name: Validate workflow YAML
+        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           ruby <<'RUBY'
           require "yaml"

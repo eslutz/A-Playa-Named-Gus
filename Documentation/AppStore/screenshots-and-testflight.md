@@ -109,8 +109,9 @@ configure the explicit post-action or add the processed builds to the group manu
 See [Apple's Cloud distribution guide](https://developer.apple.com/documentation/xcode/distributing-your-xcode-cloud-builds-through-testflight)
 and [internal tester instructions](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers).
 
-The following public/external release preparation remains separate from the current
-internal-only request; internal testing does not require Beta App Review:
+Use the following checklist for external beta or public release preparation.
+See the [pipeline policy](pipeline-policy.md#cloud-workflow-boundaries) for
+manual promotion of a qualified build to external TestFlight testers.
 
 - [ ] App Privacy answers complete in App Store Connect (source: `review-and-disclosures.md`).
 - [ ] Privacy policy URL added for iOS/iPadOS/macOS/visionOS.
