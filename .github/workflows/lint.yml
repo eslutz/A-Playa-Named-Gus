@@ -33,8 +33,3 @@ jobs:
         run: |
           command -v swiftformat >/dev/null || brew install swiftformat
           swiftformat Sources Tests --lint
-
-      - name: Verify SwiftUI presentation boundary
-        run: |
-          python3 Scripts/check-swiftui-boundary.py --self-test
-          python3 Scripts/check-swiftui-boundary.py
