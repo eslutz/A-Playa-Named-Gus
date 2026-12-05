@@ -1,16 +1,17 @@
 /* Gus — generated from tokens.json */
 :root, [data-theme="light"] {
-  --winter-ice: #b8e3e9; /* Winter Chill 1/4 — pale ice teal. Dark-mode accent, light launch background, Gus Cinema key light, start of the G stroke gradient. 11:1 on winter-deep. */
-  --winter-mist: #93b1b5; /* Winter Chill 2/4 — muted grey teal. Today only the app icon's play glyph; available for brand art and quiet decorative fills, never for text on white (2.2:1). */
-  --winter-teal: #4f7c82; /* Winter Chill 3/4 — the brand teal. Light-mode accent, Gus Cinema fill light, end of the G stroke gradient. 4.6:1 on white. */
-  --winter-deep: #0b2e33; /* Winter Chill 4/4 — deep night teal. App icon base fill, dark launch background, Gus Cinema backdrop, and the foreground on dark-mode filled accent buttons. */
-  --accent: var(--winter-teal); /* AccentColor. The one brand hue: tint for buttons, links, toggles, selection and the rating star. 4.6:1 on system-background in light; on secondary-system-background it falls to 4.1:1, so use it there only for 17pt+ semibold or controls, not small body text. */
-  --prominent-action-foreground: #ffffff; /* ProminentActionForeground. Label and symbol color on a filled accent button (gusProminentActionForeground). 4.6:1 light, 11:1 dark. Not applied on tvOS, where focus picks the foreground. */
+  --winter-ice: #b8e3e9; /* Winter Chill 1/5 — pale ice teal. Light launch background, Gus Cinema key light, start of the G stroke gradient. 11:1 on winter-deep. Not an accent: a white switch thumb on it is 1.4:1. */
+  --winter-mist: #93b1b5; /* Winter Chill 2/5 — muted grey teal. Today only the app icon's play glyph; available for brand art and quiet decorative fills, never for text on white (2.2:1). */
+  --winter-dusk: #5d9198; /* Winter Chill 3/5 — dusk teal, winter-teal's hue made lighter. The one dark-mode accent on every platform. 6.0:1 on black, 4.9:1 on #1c1c1e, 3.5:1 under a white switch thumb, 6.0:1 for a black label. 4.0:1 on tertiary #2c2c2e: there, use it for controls and 17pt+ semibold only. */
+  --winter-teal: #4f7c82; /* Winter Chill 4/5 — the brand teal. Light-mode accent, Gus Cinema fill light, end of the G stroke gradient. 4.6:1 on white. */
+  --winter-deep: #0b2e33; /* Winter Chill 5/5 — deep night teal. App icon base fill, dark launch background, Gus Cinema backdrop. */
+  --accent: var(--winter-teal); /* AccentColor. The one brand hue: tint for buttons, links, toggles (switch tracks too), selection and the rating star. Light: winter-teal, 4.6:1 on system-background; on secondary-system-background it falls to 4.1:1, so use it there only for 17pt+ semibold or controls. Dark: winter-dusk on every platform, 6.0:1 on black and 3.5:1 against a white switch thumb. */
+  --prominent-action-foreground: #ffffff; /* ProminentActionForeground. Label and symbol color on a filled accent button (gusProminentActionForeground). White on winter-teal in light (4.6:1), black on winter-dusk in dark (6.0:1). Not applied on tvOS, where focus picks the foreground. */
   --rating-star: var(--accent); /* gusRatingStar. Community and critic rating highlights follow the accent. */
   --launch-background: var(--winter-ice); /* LaunchBackground. Launch screen fill: pale teal by day, deep teal by night. */
   --cinema-backdrop-night: var(--winter-deep); /* CinemaBackdropNight. The deep-teal ground of the visionOS Gus Cinema and the app icon's base fill; also the dark launch background. */
   --cinema-backdrop-mid: #061a1e; /* CinemaBackdropMid. Not part of Winter Chill: a darker step below winter-deep. Darker mid-band of the Gus Cinema backdrop gradient. */
-  --cinema-key-light: var(--winter-ice); /* CinemaKeyLight. Key light in the Gus Cinema; same value as dark-mode accent and the G stroke's start. */
+  --cinema-key-light: var(--winter-ice); /* CinemaKeyLight. Key light in the Gus Cinema; same value as winter-ice and the G stroke's start. */
   --cinema-fill-light: var(--winter-teal); /* CinemaFillLight. Fill light in the Gus Cinema; same value as light-mode accent and the G stroke's end. */
   --icon-play-glyph: var(--winter-mist); /* Fill of the play triangle in the app icon's Play Glass layer. Brand art only, never UI. */
   --system-background: #ffffff; /* Reference value for UIKit systemBackground. In the app always use the native semantic color; this is for mockups and web surfaces. */
@@ -33,8 +34,8 @@
   --shadow-icon-layer: 0 4px 12px rgba(0, 0, 0, 0.25); /* Approximation of the icon's neutral layer shadow at 0.25 opacity (Icon Composer). */
 }
 [data-theme="dark"] {
-  --accent: var(--winter-ice);
-  --prominent-action-foreground: var(--winter-deep);
+  --accent: var(--winter-dusk);
+  --prominent-action-foreground: #000000;
   --rating-star: var(--accent);
   --launch-background: var(--winter-deep);
   --cinema-backdrop-night: var(--winter-deep);
@@ -228,8 +229,8 @@
 /* Added by Scripts/sync-design-system.py: follow the system appearance outside the artifact. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --accent: var(--winter-ice);
-    --prominent-action-foreground: var(--winter-deep);
+    --accent: var(--winter-dusk);
+    --prominent-action-foreground: #000000;
     --rating-star: var(--accent);
     --launch-background: var(--winter-deep);
     --cinema-backdrop-night: var(--winter-deep);

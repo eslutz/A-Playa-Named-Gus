@@ -12,5 +12,6 @@ Source: `Sources/Platform/TV/TVThemeSettings.swift` (Apple TV), `Sources/Platfor
 
 ## Behavior
 - Presets: `theme-preset-gus` (Gus Teal, the default), then blue, purple, pink, red, orange, yellow and green.
-- The saved hue is adjusted for readability. Tint is lightened or darkened in 5% steps until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast). On iOS the switch track is clamped separately so the white thumb stays visible.
+- **Gus Default** uses `accent` as is: `winter-teal` in Light and `winter-dusk` in Dark, with `prominent-action-foreground` on fills and `accent` as the switch track. Only Increase Contrast lightens or darkens its text tint.
+- A Custom hue is adjusted for readability. Tint is lightened or darkened in 5% steps until it reaches 4.5:1 on the canvas (7:1 with Increase Contrast). On iOS the switch track is clamped separately so the white thumb stays visible.
 - Cancel and Save are in the toolbar. Save is disabled until the hex is valid.

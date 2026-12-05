@@ -60,15 +60,21 @@ private struct GusThemeModifier: ViewModifier {
             let accent = preference == .custom ? ThemeAccent(hex: custom) ?? .gus : .gus
             let apple = preference == .apple
             let dark = environment.colorScheme == .dark
-            let fill: Color = apple ? .blue : accent.color
-            let tint: Color = apple ? .blue : accent.readable(onDark: dark, increasedContrast: environment.colorSchemeContrast == .increased).color
-            let foreground: Color = apple ? ThemeAccent.appleActionForeground(for: fill.resolve(in: environment)) : (accent.usesBlackForeground ? .black : .white)
+            let increasedContrast = environment.colorSchemeContrast == .increased
+            // Gus Default follows the design system in Dark: one winter-dusk fill, tint and switch
+            // track with a black label. Only Increase Contrast lightens its text tint.
+            let gusDark = preference == .gus && dark
+            let base = gusDark ? ThemeAccent.gusDark : accent
+            let fill: Color = apple ? .blue : base.color
+            let readable = gusDark && !increasedContrast ? base : base.readable(onDark: dark, increasedContrast: increasedContrast)
+            let tint: Color = apple ? .blue : readable.color
+            let foreground: Color = apple ? ThemeAccent.appleActionForeground(for: fill.resolve(in: environment)) : (base.usesBlackForeground ? .black : .white)
             #if os(tvOS)
                 // TabView owns its native row styles; only remove the inherited theme tint here.
                 let content = content.tint(nil)
             #endif
             #if os(iOS)
-                let content = content.environment(\.gusSwitchTrack, apple ? .green : accent.switchTrack(onDark: dark).color)
+                let content = content.environment(\.gusSwitchTrack, apple ? .green : base.switchTrack(onDark: dark).color)
             #endif
             content.tint(tint)
                 .accentColor(tint)

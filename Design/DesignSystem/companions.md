@@ -11,7 +11,7 @@ Gus has three companion surfaces. Each one does less than the main app, and each
 - Signing in uses Quick Connect, and approval can come from the paired iPhone ("Link with iPhone").
 
 ### Visual rules
-- The Watch app has its own `AccentColor` with the same values as the main app: `winter-teal` in Light and `winter-ice` in Dark. watchOS draws on black, so `winter-ice` is the color people see.
+- The Watch app has its own `AccentColor` with the same values as the main app: `winter-teal` in Light and `winter-dusk` in Dark. watchOS draws on black, so `winter-dusk` is the color people see (6.0:1).
 - Everything else is native: `List` rows on the system platter, `.secondary` text, `ProgressView`, `ContentUnavailableView` and SF Symbols. No Materials, gradients or glass.
 - Type uses Dynamic Type styles only. Row titles are `headline` (up to 2 lines), subtitles are `footnote` in `secondary-label`, and errors are `footnote` with `exclamationmark.triangle`.
 

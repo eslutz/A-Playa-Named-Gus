@@ -118,7 +118,7 @@ body { margin: 0; background: var(--system-background); color: var(--label); fon
 /* watchOS: black canvas, list platters */
 .w-stage { display: flex; gap: 24px; padding: 24px; background: var(--secondary-system-background); }
 .w-face { width: 208px; height: 248px; border-radius: 52px; background: #000000; color: #ffffff; padding: 14px 10px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 0 0 7px #1c1c1e; }
-.w-title { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--winter-ice); padding: 0 6px 2px; }
+.w-title { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--winter-dusk); padding: 0 6px 2px; }
 .w-row { display: flex; gap: 8px; align-items: center; background: #1c1c1e; border-radius: 14px; padding: 7px 8px; }
 .w-thumb { position: relative; width: var(--watch-poster-width); height: var(--watch-poster-height); flex: none; border-radius: var(--radius-xs); overflow: hidden; }
 .w-thumb .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px; background: var(--watch-progress-plate); }
@@ -127,10 +127,10 @@ body { margin: 0; background: var(--system-background); color: var(--label); fon
 .w-row .s { font-size: 13px; line-height: 16px; color: rgba(235, 235, 245, 0.6); }
 .w-ctrls { display: flex; justify-content: space-between; align-items: center; gap: var(--watch-control-gap); padding: 0 6px; }
 .w-ctrls svg { width: 22px; height: 22px; color: #ffffff; }
-.w-ctrls .main svg { width: 40px; height: 40px; color: var(--winter-ice); }
+.w-ctrls .main svg { width: 40px; height: 40px; color: var(--winter-dusk); }
 .w-now { padding: 2px 6px; }
 .w-now .t { font-size: 15px; font-weight: 600; } .w-now .s { font-size: 13px; color: rgba(235, 235, 245, 0.6); }
-.w-prog { height: 4px; border-radius: 2px; margin: 4px 6px; background: linear-gradient(90deg, var(--winter-ice) 42%, #3a3a3c 42%); }
+.w-prog { height: 4px; border-radius: 2px; margin: 4px 6px; background: linear-gradient(90deg, var(--winter-dusk) 42%, #3a3a3c 42%); }
 
 /* CarPlay: system template look (approximation) */
 .cp { width: 800px; height: 480px; background: #000000; color: #ffffff; border-radius: 20px; overflow: hidden; display: flex; font-family: var(--font-sans); margin: 20px; }
