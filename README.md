@@ -33,8 +33,9 @@ Regenerate `A Playa Named Gus.xcodeproj` after adding, renaming, or deleting
 source and resource files.
 
 Changes to `main` require a PR with GitHub’s **PR Checks** passing. Code and
-configuration changes also run **Gus PR Tests**, the Xcode Cloud macOS build
-and test workflow. Markdown-only and `Design/`-only PRs take the fast path.
+configuration changes run lint, security and code-quality scans, and native
+macOS unit tests in GitHub Actions. Markdown-only and `Design/`-only PRs take
+the Markdown path.
 Run macOS tests locally on Apple Silicon and use local simulators for the
 other platforms. [Pipeline policy](Documentation/AppStore/pipeline-policy.md).
 

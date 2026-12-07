@@ -14,15 +14,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pr-checks:
-    name: PR Checks
-    runs-on: xcode-27
+  static-checks:
+    name: Static Checks
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-
+    outputs:
+      code_or_config: ${{ steps.changes.outputs.code_or_config }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          persist-credentials: false
           fetch-depth: 2
           sparse-checkout: |
             /*
@@ -59,16 +61,63 @@ jobs:
           end
           RUBY
 
-      - name: SwiftFormat lint
+      - name: Scan Swift for security issues
         if: steps.changes.outputs.code_or_config == 'true'
+        run: |
+          docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
+            semgrep/semgrep:1.179.0 semgrep scan --config p/swift --disable-version-check --metrics off --error Sources
+
+      - name: Scan Swift code quality
+        if: steps.changes.outputs.code_or_config == 'true'
+        run: |
+          docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
+            ghcr.io/realm/swiftlint:0.65.1 lint --config .swiftlint-quality.yml --strict --no-cache
+
+  macos-tests:
+    name: macOS Unit Tests
+    needs: static-checks
+    if: needs.static-checks.outputs.code_or_config == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      PROJECT: A Playa Named Gus.xcodeproj
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/Design/
+          sparse-checkout-cone-mode: false
+
+      - name: Select stable Xcode on Apple Silicon
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          developer_dir="$(python3 - <<'PYCODE'
+          import glob, plistlib, re
+          candidates = []
+          for app in glob.glob("/Applications/Xcode*.app"):
+              if re.search(r"beta|RC", app, re.I):
+                  continue
+              with open(app + "/Contents/Info.plist", "rb") as stream:
+                  version = plistlib.load(stream)["CFBundleShortVersionString"]
+              candidates.append((tuple(map(int, version.split("."))), app + "/Contents/Developer"))
+          if not candidates or max(candidates)[0] < (27, 2):
+              raise SystemExit("Stable Xcode 27.2 or later is required on this runner")
+          print(max(candidates)[1])
+          PYCODE
+          )"
+          printf 'DEVELOPER_DIR=%s\n' "$developer_dir" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$developer_dir" xcodebuild -version
+
+      - name: SwiftFormat lint
         run: |
           command -v swiftformat >/dev/null || brew install swiftformat
           swiftformat Sources Tests --lint
 
       - name: Verify the tracked project and package pins
-        if: steps.changes.outputs.code_or_config == 'true'
-        env:
-          PROJECT: A Playa Named Gus.xcodeproj
         run: |
           set -euo pipefail
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -83,17 +132,14 @@ jobs:
             "$PROJECT/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" >/dev/null
 
       - name: Verify release tooling offline
-        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           python3 Scripts/test-release-warning-gate.py
           swift Scripts/app-store-connect.swift self-test
 
       - name: Validate plists and entitlements
-        if: steps.changes.outputs.code_or_config == 'true'
         run: git ls-files -z '*.plist' '*.entitlements' '*.xcprivacy' | xargs -0 plutil -lint
 
       - name: Validate iOS CarPlay and Siri configuration
-        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           set -euo pipefail
           # CarPlay audio and Siri belong only to the iOS entitlements.
@@ -124,7 +170,6 @@ jobs:
             || { echo "::error file=Resources/Info.plist::CarPlay scene or Siri media configuration is incomplete"; exit 1; }
 
       - name: Validate App Store icons have no alpha
-        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           set -euo pipefail
           # The store requires opaque default iOS and Watch icons; appearance variants may be transparent.
@@ -134,7 +179,7 @@ jobs:
               icon="$folder/$name"
               info="$(sips -g format -g pixelWidth -g pixelHeight -g hasAlpha "$icon")"
               for expected in "format: png" "pixelWidth: 1024" "pixelHeight: 1024" "hasAlpha: no"; do
-                printf '%s\n' "$info" | grep -Fq "$expected" \
+                printf '%s\n' "$info" | grep -F "$expected" >/dev/null \
                   || { echo "::error file=$icon::App Store icon must be an opaque 1024x1024 PNG ($expected)"; exit 1; }
               done
               # sips ignores palette transparency, so also reject a tRNS chunk.
@@ -147,10 +192,82 @@ jobs:
           echo "Verified $checked opaque default iOS and Watch icons."
 
       - name: Validate workflow YAML
-        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           ruby <<'RUBY'
           require "yaml"
           Dir[".github/**/*.yml"].each { |path| YAML.load_file(path) }
           YAML.load_file("project.yml", aliases: true)
           RUBY
+
+      - name: Run native macOS unit tests
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/gus-unit"
+          mkdir -p "$evidence"
+          cat > "$evidence/MacUnit.xcconfig" <<EOF
+          #include "$PWD/Config/Architecture.xcconfig"
+          GUS_APP_MAC_ENTITLEMENTS = $PWD/ci_scripts/gus-macos-unit.entitlements
+          GUS_WIDGET_MAC_ENTITLEMENTS = $PWD/ci_scripts/gus-widget-macos-unit.entitlements
+          CODE_SIGN_STYLE = Manual
+          CODE_SIGN_IDENTITY = -
+          PROVISIONING_PROFILE_SPECIFIER =
+          EOF
+          XCODE_XCCONFIG_FILE="$evidence/MacUnit.xcconfig" \
+            python3 Scripts/run-warning-free.py --waive-ci-simulator-discovery xcodebuild \
+            -project "$PROJECT" -scheme 'Gus macOS Unit Tests' -testPlan PR \
+            -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO \
+            -onlyUsePackageVersionsFromResolvedFile -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$evidence/macos-unit.xcresult" test 2>&1 | tee "$evidence/macos-unit.log"
+
+      - name: Verify recorded diagnostics and app architectures
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/gus-unit/macos-unit.xcresult"
+          xcrun xcresulttool get build-results --path "$bundle" --format json \
+            | tee "$RUNNER_TEMP/gus-unit/build-results.json" \
+            | jq -e '.errorCount == 0 and .warningCount == 0 and .analyzerWarningCount == 0'
+
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Debug/A Playa Named Gus.app"
+          executable="$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+          test -x "$app/Contents/MacOS/$executable"
+          find "$app/Contents" -path '*/MacOS/*' -type f -perm -u+x -exec sh -ec '
+            for binary do
+              archs=$(lipo -archs "$binary")
+              if [ "$archs" != arm64 ]; then
+                printf "::error::%s contains %s instead of arm64 only\n" "$binary" "$archs"
+                exit 1
+              fi
+            done
+          ' sh {} +
+
+      - name: Upload test evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-unit-tests-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/gus-unit/*.log
+            ${{ runner.temp }}/gus-unit/*.json
+            ${{ runner.temp }}/gus-unit/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+  pr-checks:
+    name: PR Checks
+    needs: [static-checks, macos-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require validation for the changed files
+        env:
+          STATIC_RESULT: ${{ needs.static-checks.result }}
+          CODE_OR_CONFIG: ${{ needs.static-checks.outputs.code_or_config }}
+          UNIT_RESULT: ${{ needs.macos-tests.result }}
+        run: |
+          set -euo pipefail
+          test "$STATIC_RESULT" = success
+          case "$CODE_OR_CONFIG:$UNIT_RESULT" in
+            true:success|false:skipped) ;;
+            *) echo "::error::Unexpected macOS unit test result ($UNIT_RESULT) for code_or_config=$CODE_OR_CONFIG"; exit 1 ;;
+          esac

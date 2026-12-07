@@ -3,19 +3,21 @@
 Changes to `main` require a PR with **PR Checks** passing. Record relevant local
 test results in the PR and resolve review conversations before merging.
 
-GitHub runs a single required job on every pull request into `main`. It
-validates Markdown encoding and runs SwiftFormat, XcodeGen drift and package-pin
-checks, release-tooling self-tests, and configuration checks for code and
-configuration changes. PRs that change only Markdown or `Design/` use the
-Markdown checks alone.
+The required GitHub **PR Checks** job reports on every pull request into `main`.
+Markdown-only and `Design/`-only changes use the Markdown encoding check. Code
+and configuration changes also run Semgrep Swift security scanning, SwiftLint
+code-quality checks, SwiftFormat, XcodeGen drift and package-pin checks,
+release-tooling self-tests and configuration checks.
 
-Xcode Cloud's **Gus PR Tests** is the only hosted macOS PR build and test
-workflow. Its required Test action builds the app and runs the macOS `PR`
-plan, including the repository policy and SwiftUI boundary suites. The test
-build hook verifies arm64-only executables and rejects Xcode-recorded build
-warnings and errors. Confirm this workflow passed before merging code or
-configuration changes. Its file filters skip Markdown-only and `Design/`-only
-changes, so the Cloud status stays outside GitHub's required-check list.
+GitHub Actions runs the macOS `PR` plan on an Apple Silicon runner with stable
+Xcode 27.2 or later. The plan includes the repository policy and SwiftUI boundary
+suites. The job checks raw and Xcode-recorded diagnostics and verifies arm64-only
+app executables. The required check fails if native tests fail or are skipped on
+a qualifying PR.
+
+Wait for Eric's explicit instruction before starting a build or taking an action
+that triggers one, including opening or updating a code PR and rerunning a build
+job. Keep the changes local until Eric is ready for the batch.
 
 Simulator builds and tests, fixture-backed UI tests and device checks run
 locally. The on-device model diagnostic requires a ready local model.
@@ -53,9 +55,9 @@ of current successful execution.
 
 ## Cloud workflow boundaries
 
-Xcode Cloud workflow settings live in Xcode or App Store Connect. Restrict
-Editing is enabled for all three Gus workflows. **Gus PR Tests** runs one
-required macOS Test action.
+Xcode Cloud workflow settings live in Xcode or App Store Connect. Keep
+Restrict Editing enabled on the distribution workflows. Keep the retired
+**Gus PR Tests** workflow disabled so its history stays available.
 
 Both distribution workflows start manually from `main`. Each runs clean
 archives for iOS, macOS, tvOS, and visionOS and distributes them to the Gus
@@ -68,10 +70,10 @@ Internal group:
   with internal testers first, then add it to an external group manually in
   App Store Connect and submit it for TestFlight App Review when required.
 
-All three workflows use the shared, locked `XCODE_XCCONFIG_FILE` variable and
-the `Gus Toolchain` alias. The pre-build hook rejects simulator actions and
-non-macOS builds and tests. The archive hooks use the two distribution workflow
-IDs for Private Cloud Compute signing and signed-export verification.
+Both workflows use the shared, locked `XCODE_XCCONFIG_FILE` variable and the
+`Gus Toolchain` alias. The pre-build hook accepts native archive actions from
+the two distribution workflow IDs. The archive hooks handle Private Cloud Compute
+signing and signed-export verification.
 
 ## Authorized hosted simulator-discovery exception
 

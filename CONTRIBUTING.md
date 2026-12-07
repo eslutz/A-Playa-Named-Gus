@@ -6,9 +6,9 @@ Contributor guidance lives in the
 [Contributing wiki page](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Contributing).
 
 Open a pull request targeting `main` and pass the required GitHub **PR Checks**
-job. For code and configuration changes, verify that Xcode Cloud **Gus PR
-Tests** passes before merging. Markdown-only and `Design/`-only PRs skip the
-Cloud build. Run macOS tests locally on Apple Silicon and use local Apple
+job. Code and configuration changes run lint, security and code-quality
+scans, and native macOS unit tests in GitHub Actions. Markdown-only and
+`Design/`-only PRs take the Markdown path. Run macOS tests locally on Apple Silicon and use local Apple
 simulators for the other platforms. Record the test results in the PR and
 flag behavior that needs unavailable hardware or entitlements.
 Local test evidence, authorized native archives, and TestFlight availability are separate gates.

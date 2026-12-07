@@ -1,0 +1,10 @@
+included:
+  - Sources
+  - Tests
+only_rules:
+  - duplicate_conditions
+  - duplicate_enum_cases
+  - duplicated_key_in_dictionary_literal
+  - identical_operands
+  - overridden_super_call
+  - self_in_property_initialization
