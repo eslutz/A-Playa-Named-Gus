@@ -1,39 +1,31 @@
 # 0013 — Native CI conventions
 
-Status: accepted on 2026-12-04.
+Status: accepted on 2026-12-04 and revised on 2026-12-07.
 
 ## Context
 
-GitHub CI ran four checks from one workflow. A Python classifier decided whether
-the macOS build ran, a Ruby checker policed the workflow file, and Python wrappers
-checked project drift, icons, CarPlay configuration and warnings. Xcode Cloud rules
-lived in a hook allowlist. The required-check ruleset was disabled, so none of it
-was enforced.
+Gus used GitHub Actions for static PR checks and Xcode Cloud for PR unit tests
+and distribution. Moving PR unit tests into GitHub Actions keeps all PR checks
+under the same workflow and reserves Cloud builds for releases.
 
 ## Decision
 
-- **GitHub Actions:** one required job, **PR Checks**, reports on every PR.
-  Markdown-only and `Design/`-only PRs take the Markdown path. Code and
-  configuration changes also receive SwiftFormat, XcodeGen drift, package-pin,
-  plist, entitlement, icon, and offline tooling validation.
-- **Xcode Cloud:** **Gus PR Tests** runs the single required macOS Test action
-  for code and configuration PRs. It builds the app, checks the build result
-  and arm64 executables, and runs the macOS `PR` plan, including the SwiftUI
-  boundary suite. Simulator builds and tests run locally.
-- **Distribution:** **Gus Internal TestFlight** and **Gus Release Candidate**
-  start manually from `main`. They use distinct archive audiences and share
-  signing checks. External promotion is manual from a qualified release
-  candidate. See the [pipeline policy](../AppStore/pipeline-policy.md).
+- **GitHub Actions** reports **PR Checks** on PRs matching the native path filters. Markdown-only and Design-only PRs skip CI. Qualifying PRs
+  run CodeQL, SwiftLint formatting and quality checks, project and configuration
+  validation, and the arm64 macOS `PR` unit test plan plus the iOS, tvOS, and visionOS
+  simulator unit suites.
+- **Local validation** covers affected platforms, simulator builds and tests,
+  fixture-backed UI tests, and device checks that need local hardware.
+- **Xcode Cloud** runs the manual **Gus Internal TestFlight** and **Gus Release
+  Candidate** archive workflows from `main`. Archive audiences remain distinct,
+  and promotion to external TestFlight is manual. See the
+  [pipeline policy](../AppStore/pipeline-policy.md).
 
 ## Consequences
 
-- Docs-only and Design-only PRs report a required check without waiting for
-  Xcode Cloud. The main ruleset requires GitHub's PR Checks only. Confirm
-  Gus PR Tests success before merging code or configuration changes.
-- Each qualifying PR compiles in Xcode Cloud once. GitHub checks source and
-  configuration without building the app.
-- Cloud's test build guard reads recorded Xcode diagnostics and verifies the
-  app's executables are arm64 only. Local release validation also checks raw
-  build and export logs.
-- Release eligibility is chosen at archive time. An internal-only build must
-  be replaced by a release-candidate build for external distribution.
+- GitHub's workflow waits for the macOS unit job on qualifying PRs.
+  The job verifies raw build diagnostics, Xcode-recorded diagnostics, and arm64
+  executables. Markdown and Design changes require no macOS runner.
+- The retired Cloud PR test workflow stays disabled with its build history.
+- Release eligibility is chosen at archive time. External distribution requires
+  an App Store-eligible release-candidate build.

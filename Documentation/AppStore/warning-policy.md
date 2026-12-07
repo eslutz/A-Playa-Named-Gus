@@ -14,9 +14,8 @@ Reject warnings and errors even when the build tool exits successfully.
 - Local release validation rejects every emitted `warning:` or `error:` in raw
   command logs, including noncompiler diagnostics and tools that exit zero.
   `Scripts/test-release-warning-gate.py` checks that rejection explicitly.
-- The Xcode Cloud macOS test build fails when
-  `xcresulttool get build-results` reports an error or warning in the build
-  result bundle. This check reads Xcode's recorded issues.
+- The GitHub Actions macOS unit test job checks raw output and rejects errors
+  and warnings recorded by `xcresulttool get build-results`.
 - Verify required PR checks and exact-candidate evidence under the
   [pipeline policy](pipeline-policy.md). For an authorized native archive,
   inspect raw archive/export logs as well as Xcode Cloud issues. Empty issue

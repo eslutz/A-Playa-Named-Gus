@@ -67,26 +67,31 @@ The app bundle ID is `dev.ericslutz.gus`.
 
 ## Build and validation
 
+- Wait for Eric's explicit instruction before starting an Xcode build, a build-backed
+  test or an archive. This includes reruns and repository actions that trigger hosted
+  builds, such as pushing to a PR branch or opening a PR. Keep changes local until
+  Eric is ready for that batch. Record build-dependent validation as pending.
 - Docs-only changes need relevant documentation/configuration checks, not
   XcodeGen, app builds, or simulator tests.
 - Run `xcodegen generate` if changes affect generation inputs, including adding,
   removing, or moving source/resources or editing generator configuration.
   Include affected tracked project changes; regenerating twice must leave the
-  tracked project unchanged. The GitHub PR Checks job verifies this for code and configuration changes.
+  tracked project unchanged. The GitHub PR Checks job verifies this for qualifying PRs.
 - For routine code changes run focused lint, build, and test checks for the
   affected code and platforms. Discover installed destinations before using them;
   report exactly what ran, what passed, and what remains unverified.
-- **Run app tests and runtime verification locally** (Xcode Cloud's PR test run
+- **Run app tests and runtime verification locally** (the GitHub Actions PR test run
   doesn't replace local evidence for the platforms a change affects). Use native Apple Silicon
   for macOS (`platform=macOS,arch=arm64`). For iOS, iPadOS, tvOS, visionOS and
   watchOS, use Apple simulators one at a time with an explicit platform and
   simulator UDID. [Reuse existing generic simulators](Documentation/local-validation.md#reuse-existing-simulators).
   Do not create app- or test-specific simulators. Record behavior that requires other physical devices or
   unavailable entitlements as unverified.
-- GitHub **PR Checks** validates repository files without building the app.
-  Xcode Cloud builds and runs the macOS `PR` test plan when a pull request
-  changes anything outside Markdown or `Design/`. Keep simulator builds and
-  tests, fixture-backed UI tests and device checks local.
+- GitHub **PR Checks** requires lint, security and code-quality scans, configuration
+  validation, and the native arm64 macOS `PR` unit test plan for code and configuration
+  changes. Markdown-only and Design-only PRs skip CI. GitHub also runs iOS, tvOS, and visionOS unit tests on simulators. Keep
+  fixture-backed UI tests and device checks local. Xcode Cloud is
+  reserved for manual Internal TestFlight and Release Candidate distribution.
 - Keep builds warning-free. Never suppress diagnostics to obtain a pass.
   The only exception is the documented, explicitly logged hosted native arm64
   macOS simulator-discovery warning; it does not apply to archives or local
@@ -96,12 +101,12 @@ The app bundle ID is `dev.ericslutz.gus`.
 
 ## Review and release
 
-- Changes to `main` go through a PR with the required **PR Checks** job passing.
-  Verify that **Gus PR Tests** passed for code and configuration changes before
-  merging. Record relevant local test results in the PR.
+- Changes to `main` go through a PR with passing CI for changes that trigger it.
+  Record relevant local test results in the PR and verify the GitHub
+  check against the candidate revision.
   Follow the [PR checklist](.github/pull_request_template.md).
 - Release qualification is separate from routine validation: require
-  exact-candidate local test evidence, the required checks, and separately
+  exact-candidate local test evidence, the workflows, and separately
   authorized native archives. Verify live Xcode Cloud actions, signing, raw
   diagnostics, and distribution scope before running an authorized release.
   Archive/export, TestFlight processing/group availability, and tester

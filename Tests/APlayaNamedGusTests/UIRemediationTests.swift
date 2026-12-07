@@ -294,7 +294,8 @@ extension PlaybackIntegrationTests {
             let same = state.searchState(for: "category.movies")
             #expect(same === search && same.text == "Psych")
             #expect(state.paths["category.movies"]?.count == 1)
-            #expect(state.libraryStore(for: .category(.movies), session: activeSession) === state.libraryStore(for: .category(.movies), session: activeSession))
+            let library = state.libraryStore(for: .category(.movies), session: activeSession)
+            #expect(library === state.libraryStore(for: .category(.movies), session: activeSession))
             let otherAccount = RootNavigationState()
             #expect(otherAccount.paths.isEmpty && otherAccount !== state)
         }
