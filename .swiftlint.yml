@@ -12,3 +12,6 @@ only_rules:
   - identical_operands
   - overridden_super_call
   - self_in_property_initialization
+  - empty_xctest_method
+  - weak_delegate
+  - unused_setter_value
