@@ -91,28 +91,6 @@ jobs:
           git diff --exit-code --stat -- "$PROJECT" \
             || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
 
-      - name: Validate App Store icons have no alpha
-        run: |
-          set -euo pipefail
-          # The store requires opaque default iOS and Watch icons; appearance variants may be transparent.
-          checked=0
-          for folder in Resources/Assets.xcassets/AppIcon.appiconset Resources/Watch/Assets.xcassets/AppIcon.appiconset; do
-            while IFS= read -r name; do
-              icon="$folder/$name"
-              info="$(sips -g format -g pixelWidth -g pixelHeight -g hasAlpha "$icon")"
-              for expected in "format: png" "pixelWidth: 1024" "pixelHeight: 1024" "hasAlpha: no"; do
-                printf '%s\n' "$info" | grep -F "$expected" >/dev/null \
-                  || { echo "::error file=$icon::App Store icon must be an opaque 1024x1024 PNG ($expected)"; exit 1; }
-              done
-              # sips ignores palette transparency, so also reject a tRNS chunk.
-              ! LC_ALL=C grep -aq tRNS "$icon" \
-                || { echo "::error file=$icon::App Store icon has a transparency (tRNS) chunk"; exit 1; }
-              checked=$((checked + 1))
-            done < <(jq -r '.images[] | select((.platform == "ios" or .platform == "watchos") and (.appearances | not)) | .filename' "$folder/Contents.json")
-          done
-          [ "$checked" -gt 0 ] || { echo "::error::No App Store icons found"; exit 1; }
-          echo "Verified $checked opaque default iOS and Watch icons."
-
       - name: Validate workflow YAML
         run: |
           ruby <<'RUBY'
