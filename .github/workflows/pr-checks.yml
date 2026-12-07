@@ -7,10 +7,6 @@ on:
     paths:
       - "Sources/**"
       - "Resources/**"
-      - "Tests/**"
-      - "Config/**"
-      - "Scripts/**"
-      - "ci_scripts/**"
       - "A Playa Named Gus.xcodeproj/**"
       - "project.yml"
 

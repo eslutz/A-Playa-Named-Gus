@@ -76,7 +76,7 @@ The app bundle ID is `dev.ericslutz.gus`.
 - Run `xcodegen generate` if changes affect generation inputs, including adding,
   removing, or moving source/resources or editing generator configuration.
   Include affected tracked project changes; regenerating twice must leave the
-  tracked project unchanged. The GitHub PR Checks job verifies this for code and configuration changes.
+  tracked project unchanged. The GitHub PR Checks job verifies this for qualifying PRs.
 - For routine code changes run focused lint, build, and test checks for the
   affected code and platforms. Discover installed destinations before using them;
   report exactly what ran, what passed, and what remains unverified.

@@ -3,11 +3,11 @@
 Changes to `main` require a PR. Review CI results when the workflow runs. Record relevant local
 test results in the PR and resolve review conversations before merging.
 
-The GitHub **PR Checks** job reports for PRs into `main` that match the native path filters.
-Markdown-only and Design-only PRs skip CI. Code
-and configuration changes also run Semgrep Swift security scanning, SwiftLint
-code-quality checks, SwiftFormat, XcodeGen drift and package-pin checks,
-release-tooling self-tests and configuration checks.
+GitHub Actions uses native PR path filters for `Sources/`, `Resources/`,
+`A Playa Named Gus.xcodeproj/`, and `project.yml`. Changes confined to other
+paths skip the workflow. Qualifying PRs run Markdown validation, Semgrep,
+SwiftLint, SwiftFormat, generated-project and package-pin checks, release-tooling
+self-tests, and configuration checks.
 
 GitHub Actions runs the macOS `PR` plan on an Apple Silicon runner with stable
 Xcode 27.2 or later. The plan includes the repository policy and SwiftUI boundary

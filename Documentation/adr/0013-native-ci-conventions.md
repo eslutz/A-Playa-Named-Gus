@@ -10,7 +10,7 @@ under the same workflow and reserves Cloud builds for releases.
 
 ## Decision
 
-- **GitHub Actions** reports **PR Checks** on PRs matching the native path filters. Markdown-only and Design-only PRs skip CI. Code and configuration changes
+- **GitHub Actions** reports **PR Checks** on PRs matching the native path filters. Markdown-only and Design-only PRs skip CI. Qualifying PRs
   run SwiftFormat, Semgrep, SwiftLint quality rules, project and configuration
   validation, and the arm64 macOS `PR` unit test plan.
 - **Local validation** covers affected platforms, simulator builds and tests,
