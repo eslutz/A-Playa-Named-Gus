@@ -38,12 +38,12 @@ configFiles:
 packages:
   JellyfinSDK:
     url: https://github.com/jellyfin/jellyfin-sdk-swift
-    from: "2.1.0"
+    from: "3.4.0"
   # EPUB rendering for the in-app book reader. iOS/iPadOS/visionOS only — see
   # Documentation/adr/0009-readium-epub-reader.md for the dependency-rule exception.
   Readium:
     url: https://github.com/readium/swift-toolkit
-    from: "3.9.0"
+    from: "3.11.1"
 
 targets:
   Gus:
