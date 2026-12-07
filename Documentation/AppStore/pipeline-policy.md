@@ -5,8 +5,8 @@ test results in the PR and resolve review conversations before merging.
 
 GitHub Actions uses native PR path filters for `Sources/`, `Resources/`,
 `A Playa Named Gus.xcodeproj/`, and `project.yml`. Changes confined to string catalogs (`.xcstrings`) or other unmatched paths
-skip the workflow. Qualifying PRs run CodeQL,
-SwiftLint, generated-project checks, and configuration checks.
+skip the workflow. Qualifying PRs run Semgrep (results
+uploaded to code scanning), SwiftLint, generated-project checks, and configuration checks.
 
 GitHub Actions runs the macOS `PR` plan on an Apple Silicon runner with stable
 Xcode 27.2 or later. The plan includes the repository policy and SwiftUI boundary

@@ -11,7 +11,7 @@ under the same workflow and reserves Cloud builds for releases.
 ## Decision
 
 - **GitHub Actions** reports **PR Checks** on PRs matching the native path filters. Markdown-only and Design-only PRs skip CI. Qualifying PRs
-  run CodeQL, SwiftLint formatting and quality checks, project and configuration
+  run Semgrep, SwiftLint formatting and quality checks, project and configuration
   validation, and the arm64 macOS `PR` unit test plan plus the iOS, tvOS, and visionOS
   simulator unit suites.
 - **Local validation** covers affected platforms, simulator builds and tests,
@@ -27,5 +27,7 @@ under the same workflow and reserves Cloud builds for releases.
   The job verifies raw build diagnostics, Xcode-recorded diagnostics, and arm64
   executables. Markdown and Design changes require no macOS runner.
 - The retired Cloud PR test workflow stays disabled with its build history.
+- CodeQL does not support Xcode 27 and Swift 6.4, so the Swift security scan
+  uses Semgrep's `p/swift` rules and uploads SARIF to code scanning.
 - Release eligibility is chosen at archive time. External distribution requires
   an App Store-eligible release-candidate build.
