@@ -6,13 +6,17 @@ test results in the PR and resolve review conversations before merging.
 GitHub Actions uses native PR path filters for `Sources/`, `Resources/`,
 `A Playa Named Gus.xcodeproj/`, and `project.yml`. Changes confined to string catalogs (`.xcstrings`) or other unmatched paths
 skip the workflow. Qualifying PRs run Semgrep,
-SwiftLint, generated-project and package-pin checks, release-tooling
+SwiftLint, generated-project checks, release-tooling
 self-tests, and configuration checks.
 
 GitHub Actions runs the macOS `PR` plan on an Apple Silicon runner with stable
 Xcode 27.2 or later. The plan includes the repository policy and SwiftUI boundary
 suites. The job checks raw and Xcode-recorded diagnostics and verifies arm64-only
 app executables. Review both job results before merging a qualifying PR.
+
+Dependabot proposes weekly Swift package updates within the version rules in
+`project.yml`. GitHub unit tests and Xcode Cloud use the checked-in
+`Package.resolved`. Review and test dependency PRs before merging.
 
 Wait for Eric's explicit instruction before starting a build or taking an action
 that triggers one, including opening or updating a code PR and rerunning a build
