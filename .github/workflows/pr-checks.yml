@@ -33,19 +33,17 @@ jobs:
             !/Design/
           sparse-checkout-cone-mode: false
 
-      - name: Scan Swift for security issues
-        run: |
-          docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
-            semgrep/semgrep:1.179.0 semgrep scan --config p/swift --disable-version-check --metrics off --error Sources
-
       - name: Lint Swift for formatting and code quality
         run: |
           docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
             ghcr.io/realm/swiftlint:latest lint --strict --no-cache
 
   macos-tests:
-    name: macOS Unit Tests
+    name: Gus PR Unit Tests and CodeQL
     needs: static-checks
+    permissions:
+      contents: read
+      security-events: write
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -91,7 +89,13 @@ jobs:
           git diff --exit-code --stat -- "$PROJECT" \
             || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
 
-      - name: Run native macOS unit tests
+      - name: Initialize CodeQL for Swift
+        uses: github/codeql-action/init@v4
+        with:
+          languages: swift
+          build-mode: manual
+
+      - name: Run Gus PR unit test plan
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/gus-unit"
@@ -109,7 +113,14 @@ jobs:
             -project "$PROJECT" -scheme 'Gus macOS Unit Tests' -testPlan PR \
             -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO \
             -onlyUsePackageVersionsFromResolvedFile -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -resultBundlePath "$evidence/macos-unit.xcresult" test 2>&1 | tee "$evidence/macos-unit.log"
+            -resultBundlePath "$evidence/macos-unit.xcresult" \
+            COMPILATION_CACHE_ENABLE_CACHING=NO SWIFT_ENABLE_COMPILE_CACHE=NO \
+            SWIFT_USE_INTEGRATED_DRIVER=NO test 2>&1 | tee "$evidence/macos-unit.log"
+
+      - name: Analyze Swift with CodeQL
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:swift
 
       - name: Verify recorded diagnostics and app architectures
         run: |
