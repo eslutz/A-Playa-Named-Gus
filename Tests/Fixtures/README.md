@@ -21,3 +21,22 @@ SHA-256: `4a598a79fb367d8684b504b6ad9c75c0bb8d8cd63aa7bda69d1e2afda386d916`.
 From the checkout root, verify both files with
 `shasum -a 256 Tests/Fixtures/OfflinePlaylist.mov Tests/Fixtures/RelatedMovieBackdrop.jpg`.
 Update the provenance, checksum, and affected consumers if replacing a fixture.
+
+## Projectionist Promos integration
+
+The promo unit suite uses the bundled MOV and a fake Jellyfin provider. Its
+optional live case uses Jellyfin 12.4 with Projectionist Promos v1 and a
+disposable fixture library. Configure the plugin to select the same approved
+Family clip for a fresh start of the fixture movie.
+
+Keep the live configuration file private and outside the checkout. Its JSON
+keys are `baseURL`, `movieID`, `clipID`, and `viewers`. Include a fresh
+restricted Jellyfin viewer for each delivery case. Each viewer entry contains
+`id`, `token`, `expectsTranscoding`, and optionally `maxBitrate` in bits per
+second. Allow the viewer to stream the movie and approved clip. Use a compatible
+clip for the direct-play case and a bitrate cap below its source bitrate for
+the transcode case.
+
+Pass the file path in `TEST_RUNNER_GUS_PROMO_LIVE_CONFIG` when running
+`PromotionalPlaybackTests` with Xcode. Use a new viewer for each repeat to
+keep prior resume and cooldown state out of the result.

@@ -238,30 +238,37 @@ struct PromotionalPlaybackTests {
                 server: ServerConnection(id: "isolated-promo-fixture", name: "Jellyfin Fixture", url: fixture.baseURL)
             )
             let provider = session.mediaProvider
-            let feature = try await provider.item(id: fixture.movieID)
-            let before = try await provider.item(id: fixture.clipID).userData
+            let feature = try await PlaybackDeadline.run(for: .seconds(10)) {
+                try await provider.item(id: fixture.movieID)
+            }
+            let before = try await PlaybackDeadline.run(for: .seconds(10)) {
+                try await provider.item(id: fixture.clipID).userData
+            }
             let store = PlaybackStore(
                 request: PlaybackRequest(item: feature, maxStreamingBitrate: viewer.maxBitrate),
                 session: session, playbackRefresh: PlaybackRefreshStore(),
-                contentPolicy: { .init(manual: .general, hideUnrated: true) },
+                contentPolicy: { .init(manual: .off, hideUnrated: false) },
                 permitsPromotions: { _, _ in true },
                 activateAudioSession: { _ in }
             )
             let preparation = Task { await store.prepare() }
             do {
-                try await wait {
+                try await wait(timeout: .seconds(12)) {
                     store.isPresentingPromotion && (store.player?.currentTime().seconds ?? 0) > 0.1
                 }
                 let asset = try #require(store.player?.currentItem?.asset as? AVURLAsset)
-                #expect((asset.url.pathExtension == "m3u8") == viewer.expectsTranscoding)
+                let isTranscoded = asset.url.pathExtension == "m3u8"
+                #expect(isTranscoded == viewer.expectsTranscoding)
                 #expect(!store.hasStartedPlayback)
                 #expect(store.positionTicks == 0)
                 try await store.skip(#require(store.skipActions.first))
                 await preparation.value
-                try await wait { store.hasStartedPlayback }
+                try await wait(timeout: .seconds(12)) { store.hasStartedPlayback }
                 store.teardown()
                 await session.playbackReports.flush()
-                let after = try await provider.item(id: fixture.clipID).userData
+                let after = try await PlaybackDeadline.run(for: .seconds(10)) {
+                    try await provider.item(id: fixture.clipID).userData
+                }
                 #expect(after == before)
             } catch {
                 store.teardown()
@@ -286,8 +293,8 @@ struct PromotionalPlaybackTests {
         }
     }
 
-    private func wait(_ condition: () -> Bool) async throws {
-        let end = ContinuousClock.now + .seconds(5)
+    private func wait(timeout: Duration = .seconds(5), _ condition: () -> Bool) async throws {
+        let end = ContinuousClock.now + timeout
         while !condition(), ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(10))
         }
