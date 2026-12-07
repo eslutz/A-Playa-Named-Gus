@@ -270,6 +270,10 @@ final class FakeMediaProviderSession: MediaProviderSession, PromoProviding {
         )
     }
 
+    func isPromoSelectionAvailable() async -> Bool {
+        true
+    }
+
     func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection {
         promoSelections.append((itemID, placement, attemptID, startPositionTicks, fromBeginning))
         return try await promoSelectionHandler?() ?? PromoSelection(version: 1, selectionId: nil, items: [])

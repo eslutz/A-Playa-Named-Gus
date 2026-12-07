@@ -269,6 +269,30 @@ final class JellyfinMediaProviderSession: MediaProviderSession, PromoProviding {
         )
     }
 
+    private static let promoSelectionPath = "/Plugins/Projectionist/Promos/Select"
+
+    func isPromoSelectionAvailable() async -> Bool {
+        let route = Request<Void>(path: Self.promoSelectionPath, method: .head)
+        guard let url = client.url(with: route, queryAPIKey: false) else { return false }
+        return (try? await PlaybackDeadline.run(for: .seconds(5)) {
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.httpMethod = route.method.rawValue
+            let (_, response) = try await URLSession.shared.data(for: request)
+            return Self.advertisesPromoSelection(response, at: url)
+        }) ?? false
+    }
+
+    static func advertisesPromoSelection(_ response: URLResponse, at url: URL) -> Bool {
+        // The registered POST-only route advertises its method on HEAD. This
+        // checks the endpoint without selecting a clip or requiring admin access.
+        guard let response = response as? HTTPURLResponse, response.url == url,
+              response.statusCode == 405, let allowed = response.value(forHTTPHeaderField: "Allow")
+        else { return false }
+        return allowed.split(separator: ",").contains {
+            $0.trimmingCharacters(in: .whitespaces).uppercased() == "POST"
+        }
+    }
+
     func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution {
         let resolution = try await streamBuilder.resolvePlayback(
             for: itemID.jellyfinItemID,
@@ -289,7 +313,7 @@ final class JellyfinMediaProviderSession: MediaProviderSession, PromoProviding {
         }
 
         let request = Request<PromoSelection>(
-            path: "/Plugins/Projectionist/Promos/Select", method: .post,
+            path: Self.promoSelectionPath, method: .post,
             body: Body(
                 itemId: itemID, placement: placement, attemptId: attemptID,
                 startPositionTicks: startPositionTicks, fromBeginning: fromBeginning

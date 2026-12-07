@@ -213,6 +213,7 @@ extension UUID {
 
 @MainActor
 protocol PromoProviding: AnyObject, Sendable {
+    func isPromoSelectionAvailable() async -> Bool
     func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection
     func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution
     func promoStarted(itemID: UUID, selectionID: UUID) async throws

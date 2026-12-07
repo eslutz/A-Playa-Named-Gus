@@ -51,6 +51,28 @@ struct PromotionalPlaybackTests {
         #expect(empty.items.isEmpty)
     }
 
+    @Test func availabilityRequiresTheProjectionistPostRoute() throws {
+        let url = try #require(URL(string: "https://jellyfin.example.invalid/base/Plugins/Projectionist/Promos/Select"))
+        let redirected = try #require(URL(string: "https://jellyfin.example.invalid/base/web/"))
+
+        func advertises(status: Int, allow: String? = nil, responseURL: URL? = nil) throws -> Bool {
+            let response = try #require(HTTPURLResponse(
+                url: responseURL ?? url, statusCode: status, httpVersion: nil,
+                headerFields: allow.map { ["Allow": $0] }
+            ))
+            return JellyfinMediaProviderSession.advertisesPromoSelection(response, at: url)
+        }
+
+        #expect(try advertises(status: 405, allow: "POST"))
+        #expect(try advertises(status: 405, allow: "GET, POST"))
+        #expect(try !advertises(status: 405, allow: "GET, PATCH"))
+        #expect(try !advertises(status: 405))
+        #expect(try !advertises(status: 405, allow: "POST", responseURL: redirected))
+        for status in [200, 401, 403, 404, 503] {
+            #expect(try !advertises(status: status, allow: "POST"))
+        }
+    }
+
     @Test func authorizationIsScopedToTheJellyfinOrigin() throws {
         let base = try #require(URL(string: "https://jellyfin.example.invalid/base"))
         let clip = try #require(URL(string: "https://jellyfin.example.invalid/base/video.m3u8?foo=1&api_key=old"))
@@ -253,6 +275,8 @@ struct PromotionalPlaybackTests {
                 server: ServerConnection(id: "isolated-promo-fixture", name: "Jellyfin Fixture", url: fixture.baseURL)
             )
             let provider = session.mediaProvider
+            let promos = try #require(provider as? any PromoProviding)
+            #expect(await promos.isPromoSelectionAvailable())
             let feature = try await PlaybackDeadline.run(for: .seconds(10)) {
                 try await provider.item(id: viewer.featureID)
             }

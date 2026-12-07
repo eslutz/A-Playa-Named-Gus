@@ -56,9 +56,8 @@ struct WatchSettingsView: View {
             }
 
             Section {
-                if session.mediaProvider is any PromoProviding {
-                    PromoPlaybackToggles(scope: session.references.scope)
-                }
+                PromoPlaybackToggles(session: session)
+                    .id(ObjectIdentifier(session))
                 Toggle("Remember Episode Tracks for This Account", isOn: $rememberPlaybackTracks)
                     .onChange(of: rememberPlaybackTracks) { _, enabled in
                         PlaybackTrackMemory.shared.setEnabled(enabled, scope: session.references.scope)

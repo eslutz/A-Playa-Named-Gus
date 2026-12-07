@@ -79,10 +79,9 @@ struct SettingsView: View {
                 }
                 Toggle("Auto-Play Next Episode", isOn: $autoPlayNextEpisode)
                     .gusSwitchTint()
-                if session.mediaProvider is any PromoProviding {
-                    PromoPlaybackToggles(scope: session.references.scope)
-                        .gusSwitchTint()
-                }
+                PromoPlaybackToggles(session: session)
+                    .id(ObjectIdentifier(session))
+                    .gusSwitchTint()
                 #if os(iOS)
                     if siriAuthorization == .notDetermined {
                         Button("Enable Siri Playback") {
