@@ -54,6 +54,8 @@ struct PresentationBoundaryTests {
         "Platform/TV/TVPresentation.swift": ["UIKit", "UIPress", "UITapGestureRecognizer"],
     ]
 
+    // A malformed fixed pattern is a test setup failure.
+    // swiftlint:disable:next force_try
     private static let platformSymbol = try! NSRegularExpression(pattern: #"""
     \b(?:UIKit|AppKit|UIAction|UIActivityViewController|UIAccessibility|\#
     UIApplication(?:Delegate(?:Adaptor)?)?|UIButton|UIColor|UIDevice|UIFont|\#
@@ -70,6 +72,8 @@ struct PresentationBoundaryTests {
     \b(?:uiColor|nsColor|uiImage|nsImage)(?=\s*:)
     """#)
 
+    // A malformed fixed pattern is a test setup failure.
+    // swiftlint:disable:next force_try
     private static let commentOrString = try! NSRegularExpression(
         pattern: #"//[^\n]*|/\*.*?\*/|""".*?"""|"(?:\\.|[^"\\\n])*""#,
         options: .dotMatchesLineSeparators

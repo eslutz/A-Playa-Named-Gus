@@ -38,10 +38,10 @@ jobs:
           docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
             semgrep/semgrep:1.179.0 semgrep scan --config p/swift --disable-version-check --metrics off --error Sources
 
-      - name: Scan Swift code quality
+      - name: Lint Swift for formatting and code quality
         run: |
           docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
-            ghcr.io/realm/swiftlint:latest lint --config .swiftlint-quality.yml --strict --no-cache
+            ghcr.io/realm/swiftlint:latest lint --strict --no-cache
 
   macos-tests:
     name: macOS Unit Tests
@@ -80,11 +80,6 @@ jobs:
           )"
           printf 'DEVELOPER_DIR=%s\n' "$developer_dir" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$developer_dir" xcodebuild -version
-
-      - name: SwiftFormat lint
-        run: |
-          command -v swiftformat >/dev/null || brew install swiftformat
-          swiftformat Sources Tests --lint
 
       - name: Verify the tracked project and package pins
         run: |
