@@ -172,17 +172,21 @@ jobs:
         run: |
           set -euo pipefail
           xcrun simctl list devices available --json | python3 -c '
-          import json, os, sys
+          import json, os, re, sys
           prefix = "com.apple.CoreSimulator.SimRuntime." + os.environ["RUNTIME"] + "-"
-          candidates = [
-              (tuple(map(int, runtime.removeprefix(prefix).split("-"))), device["udid"])
-              for runtime, devices in json.load(sys.stdin)["devices"].items()
-              if runtime.startswith(prefix)
-              for device in devices
-          ]
+          candidates = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              if not runtime.startswith(prefix):
+                  continue
+              match = re.match(r"^(\d+(?:-\d+)*)", runtime.removeprefix(prefix))
+              if not match:
+                  continue
+              version = tuple(map(int, match[1].split("-")))
+              standard_runtime = match[0] == runtime.removeprefix(prefix)
+              candidates.extend((version, standard_runtime, device["udid"]) for device in devices)
           if not candidates:
               raise SystemExit("No available simulator for " + os.environ["RUNTIME"])
-          print("SIMULATOR_ID=" + max(candidates)[1])
+          print("SIMULATOR_ID=" + max(candidates)[2])
           ' >> "$GITHUB_ENV"
 
       - name: Run simulator unit tests
