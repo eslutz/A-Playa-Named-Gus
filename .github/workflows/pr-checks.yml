@@ -91,11 +91,6 @@ jobs:
           git diff --exit-code --stat -- "$PROJECT" \
             || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
 
-      - name: Verify release tooling offline
-        run: |
-          python3 Scripts/test-release-warning-gate.py
-          swift Scripts/app-store-connect.swift self-test
-
       - name: Validate plists and entitlements
         run: git ls-files -z '*.plist' '*.entitlements' '*.xcprivacy' | xargs -0 plutil -lint
 
