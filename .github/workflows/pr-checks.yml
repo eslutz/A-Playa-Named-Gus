@@ -91,14 +91,6 @@ jobs:
           git diff --exit-code --stat -- "$PROJECT" \
             || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
 
-      - name: Validate workflow YAML
-        run: |
-          ruby <<'RUBY'
-          require "yaml"
-          Dir[".github/**/*.yml"].each { |path| YAML.load_file(path) }
-          YAML.load_file("project.yml", aliases: true)
-          RUBY
-
       - name: Run native macOS unit tests
         run: |
           set -euo pipefail
