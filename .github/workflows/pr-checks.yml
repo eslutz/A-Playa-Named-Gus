@@ -7,6 +7,7 @@ on:
     paths:
       - "Sources/**"
       - "Resources/**"
+      - "!Resources/**/*.xcstrings"
       - "A Playa Named Gus.xcodeproj/**"
       - "project.yml"
 

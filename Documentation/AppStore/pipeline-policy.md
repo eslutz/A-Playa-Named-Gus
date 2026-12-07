@@ -4,8 +4,8 @@ Changes to `main` require a PR. Review CI results when the workflow runs. Record
 test results in the PR and resolve review conversations before merging.
 
 GitHub Actions uses native PR path filters for `Sources/`, `Resources/`,
-`A Playa Named Gus.xcodeproj/`, and `project.yml`. Changes confined to other
-paths skip the workflow. Qualifying PRs run Markdown validation, Semgrep,
+`A Playa Named Gus.xcodeproj/`, and `project.yml`. Changes confined to string catalogs (`.xcstrings`) or other unmatched paths
+skip the workflow. Qualifying PRs run Markdown validation, Semgrep,
 SwiftLint, SwiftFormat, generated-project and package-pin checks, release-tooling
 self-tests, and configuration checks.
 
