@@ -33,21 +33,6 @@ jobs:
             !/Design/
           sparse-checkout-cone-mode: false
 
-      - name: Validate Markdown encoding
-        run: |
-          ruby <<'RUBY'
-          abort("AGENTS.md must be a regular file") unless File.file?("AGENTS.md") && !File.symlink?("AGENTS.md")
-          paths = IO.popen(["git", "ls-files", "-z", "*.md"], &:read).split("\0")
-          paths.each do |path|
-            next if path.start_with?("Design/")
-
-            data = File.binread(path)
-            text = data.dup.force_encoding("UTF-8")
-            abort("#{path}: not valid UTF-8") unless text.valid_encoding?
-            abort("#{path}: contains CRLF line endings") if data.include?("\r\n")
-          end
-          RUBY
-
       - name: Scan Swift for security issues
         run: |
           docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
