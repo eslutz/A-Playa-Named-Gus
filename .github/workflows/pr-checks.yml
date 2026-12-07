@@ -22,13 +22,12 @@ jobs:
   static-checks:
     name: PR Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
           sparse-checkout: |
             /*
             !/Design/
@@ -63,12 +62,12 @@ jobs:
     name: macOS Unit Tests
     needs: static-checks
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       PROJECT: A Playa Named Gus.xcodeproj
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: |
