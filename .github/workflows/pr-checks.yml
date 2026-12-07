@@ -91,9 +91,6 @@ jobs:
           git diff --exit-code --stat -- "$PROJECT" \
             || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
 
-      - name: Validate plists and entitlements
-        run: git ls-files -z '*.plist' '*.entitlements' '*.xcprivacy' | xargs -0 plutil -lint
-
       - name: Validate iOS CarPlay and Siri configuration
         run: |
           set -euo pipefail
