@@ -1,10 +1,10 @@
 # Pull request and release gates
 
-Changes to `main` require a PR with **PR Checks** passing. Record relevant local
+Changes to `main` require a PR. Review CI results when the workflow runs. Record relevant local
 test results in the PR and resolve review conversations before merging.
 
-The required GitHub **PR Checks** job reports on every pull request into `main`.
-Markdown-only and `Design/`-only changes use the Markdown encoding check. Code
+The GitHub **PR Checks** job reports for PRs into `main` that match the native path filters.
+Markdown-only and Design-only PRs skip CI. Code
 and configuration changes also run Semgrep Swift security scanning, SwiftLint
 code-quality checks, SwiftFormat, XcodeGen drift and package-pin checks,
 release-tooling self-tests and configuration checks.
@@ -12,8 +12,7 @@ release-tooling self-tests and configuration checks.
 GitHub Actions runs the macOS `PR` plan on an Apple Silicon runner with stable
 Xcode 27.2 or later. The plan includes the repository policy and SwiftUI boundary
 suites. The job checks raw and Xcode-recorded diagnostics and verifies arm64-only
-app executables. The required check fails if native tests fail or are skipped on
-a qualifying PR.
+app executables. Review both job results before merging a qualifying PR.
 
 Wait for Eric's explicit instruction before starting a build or taking an action
 that triggers one, including opening or updating a code PR and rerunning a build

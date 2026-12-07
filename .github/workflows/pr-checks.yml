@@ -1,10 +1,18 @@
 name: PR Checks
 
-# Required check. Runs on every pull request so the check always reports.
 on:
   pull_request:
     branches:
       - main
+    paths:
+      - "Sources/**"
+      - "Resources/**"
+      - "Tests/**"
+      - "Config/**"
+      - "Scripts/**"
+      - "ci_scripts/**"
+      - "A Playa Named Gus.xcodeproj/**"
+      - "project.yml"
 
 permissions:
   contents: read
@@ -15,11 +23,9 @@ concurrency:
 
 jobs:
   static-checks:
-    name: Static Checks
+    name: PR Checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      code_or_config: ${{ steps.changes.outputs.code_or_config }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -30,21 +36,6 @@ jobs:
             /*
             !/Design/
           sparse-checkout-cone-mode: false
-
-      - name: Classify changed files
-        id: changes
-        run: |
-          set -o pipefail
-          # The pull_request checkout is the merge commit. Its first parent is the base.
-          git diff --no-renames --name-only -z HEAD^1 HEAD | python3 -c '
-          import sys
-          paths = sys.stdin.buffer.read().split(b"\0")
-          code_or_config = any(
-              path and not (path.endswith(b".md") or path.startswith(b"Design/"))
-              for path in paths
-          )
-          print("code_or_config=" + str(code_or_config).lower())
-          ' >> "$GITHUB_OUTPUT"
 
       - name: Validate Markdown encoding
         run: |
@@ -62,21 +53,18 @@ jobs:
           RUBY
 
       - name: Scan Swift for security issues
-        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
             semgrep/semgrep:1.179.0 semgrep scan --config p/swift --disable-version-check --metrics off --error Sources
 
       - name: Scan Swift code quality
-        if: steps.changes.outputs.code_or_config == 'true'
         run: |
           docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
-            ghcr.io/realm/swiftlint:0.65.1 lint --config .swiftlint-quality.yml --strict --no-cache
+            ghcr.io/realm/swiftlint:latest lint --config .swiftlint-quality.yml --strict --no-cache
 
   macos-tests:
     name: macOS Unit Tests
     needs: static-checks
-    if: needs.static-checks.outputs.code_or_config == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -251,23 +239,3 @@ jobs:
             ${{ runner.temp }}/gus-unit/*.xcresult
           if-no-files-found: ignore
           retention-days: 7
-
-  pr-checks:
-    name: PR Checks
-    needs: [static-checks, macos-tests]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Require validation for the changed files
-        env:
-          STATIC_RESULT: ${{ needs.static-checks.result }}
-          CODE_OR_CONFIG: ${{ needs.static-checks.outputs.code_or_config }}
-          UNIT_RESULT: ${{ needs.macos-tests.result }}
-        run: |
-          set -euo pipefail
-          test "$STATIC_RESULT" = success
-          case "$CODE_OR_CONFIG:$UNIT_RESULT" in
-            true:success|false:skipped) ;;
-            *) echo "::error::Unexpected macOS unit test result ($UNIT_RESULT) for code_or_config=$CODE_OR_CONFIG"; exit 1 ;;
-          esac

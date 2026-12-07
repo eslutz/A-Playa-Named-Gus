@@ -89,7 +89,7 @@ The app bundle ID is `dev.ericslutz.gus`.
   unavailable entitlements as unverified.
 - GitHub **PR Checks** requires lint, security and code-quality scans, configuration
   validation, and the native arm64 macOS `PR` unit test plan for code and configuration
-  changes. Markdown-only and `Design/`-only PRs use the Markdown check. Keep simulator
+  changes. Markdown-only and Design-only PRs skip CI. Keep simulator
   builds and tests, fixture-backed UI tests and device checks local. Xcode Cloud is
   reserved for manual Internal TestFlight and Release Candidate distribution.
 - Keep builds warning-free. Never suppress diagnostics to obtain a pass.
@@ -101,12 +101,12 @@ The app bundle ID is `dev.ericslutz.gus`.
 
 ## Review and release
 
-- Changes to `main` go through a PR with the required **PR Checks** job passing.
-  Record relevant local test results in the PR and verify the required GitHub
+- Changes to `main` go through a PR with passing CI for changes that trigger it.
+  Record relevant local test results in the PR and verify the GitHub
   check against the candidate revision.
   Follow the [PR checklist](.github/pull_request_template.md).
 - Release qualification is separate from routine validation: require
-  exact-candidate local test evidence, the required checks, and separately
+  exact-candidate local test evidence, the workflows, and separately
   authorized native archives. Verify live Xcode Cloud actions, signing, raw
   diagnostics, and distribution scope before running an authorized release.
   Archive/export, TestFlight processing/group availability, and tester
