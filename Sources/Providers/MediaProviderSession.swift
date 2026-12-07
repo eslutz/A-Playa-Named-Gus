@@ -152,6 +152,31 @@ protocol LiveTVGuideProviding: AnyObject {
     func scheduleLiveTVProgram(_ program: LiveTVGuideProgram, beforeSend: @MainActor () throws -> Void) async throws
 }
 
+enum PromoPlacement: String, Codable, Sendable {
+    case movieStart, episodeStart, episodeAutoplay
+
+    init?(itemType: MediaItemType?, isAutomaticEpisode: Bool) {
+        switch itemType {
+        case .movie: self = .movieStart
+        case .episode: self = isAutomaticEpisode ? .episodeAutoplay : .episodeStart
+        default: return nil
+        }
+    }
+}
+
+struct PromoSelection: Decodable, Sendable {
+    let version: Int
+    let selectionId: UUID?
+    let items: [UUID]
+}
+
+@MainActor
+protocol PromoProviding: AnyObject, Sendable {
+    func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection
+    func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution
+    func promoStarted(itemID: UUID, selectionID: UUID) async throws
+}
+
 @MainActor
 protocol MediaProviderSession: AnyObject, Sendable {
     var providerKind: MediaProviderKind { get }

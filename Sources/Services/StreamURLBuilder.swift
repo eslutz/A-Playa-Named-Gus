@@ -104,7 +104,8 @@ struct StreamURLBuilder {
         streamSelection: PlaybackStreamSelection = .none,
         startTimeTicks: Int? = nil,
         stereoLayout: Stereo3DLayout = .none,
-        allowOriginalHLS: Bool = true
+        allowOriginalHLS: Bool = true,
+        promotionalClip: Bool = false
     ) async throws -> Resolution {
         try PlaybackResolutionBudget.check()
         var body = Self.playbackInfoBody(
@@ -114,6 +115,9 @@ struct StreamURLBuilder {
             startTimeTicks: startTimeTicks,
             stereoLayout: stereoLayout
         )
+        if promotionalClip {
+            body.isAutoOpenLiveStream = false
+        }
         if !allowOriginalHLS {
             body.enableDirectPlay = false
             body.enableDirectStream = false
@@ -156,6 +160,10 @@ struct StreamURLBuilder {
                 throw StreamError.noMediaSource
             }
 
+            if promotionalClip, source.isRemote == true || source.liveStreamID != nil || source.isInfiniteStream == true {
+                throw StreamError.noMediaSource
+            }
+
             let playSessionID = response.playSessionID
             let resource: PlaybackResource? = source.liveStreamID != nil || source.transcodingURL != nil
                 ? PlaybackResource(liveStreamID: source.liveStreamID, playSessionID: playSessionID, isTranscoding: source.transcodingURL != nil) : nil
@@ -181,7 +189,7 @@ struct StreamURLBuilder {
                 guard allowOriginalHLS else { throw StreamError.noURL }
                 await releaseResources(in: response)
                 ownsResponse = false
-                return try await resolvePlayback(for: itemID, maxStreamingBitrate: maxStreamingBitrate, streamSelection: streamSelection, startTimeTicks: startTimeTicks, allowOriginalHLS: false)
+                return try await resolvePlayback(for: itemID, maxStreamingBitrate: maxStreamingBitrate, streamSelection: streamSelection, startTimeTicks: startTimeTicks, allowOriginalHLS: false, promotionalClip: promotionalClip)
             }
 
             if Self.isHLS(source), source.transcodingURL == nil {
@@ -196,14 +204,14 @@ struct StreamURLBuilder {
                 guard allowOriginalHLS else { throw StreamError.noURL }
                 await releaseResources(in: response)
                 ownsResponse = false
-                let fallback = try await resolvePlayback(for: itemID, maxStreamingBitrate: maxStreamingBitrate, streamSelection: streamSelection, startTimeTicks: startTimeTicks, stereoLayout: .none, allowOriginalHLS: false)
+                let fallback = try await resolvePlayback(for: itemID, maxStreamingBitrate: maxStreamingBitrate, streamSelection: streamSelection, startTimeTicks: startTimeTicks, stereoLayout: .none, allowOriginalHLS: false, promotionalClip: promotionalClip)
                 return stereoLayout.requiresDirectPlay ? fallback.fallingBackTo2D(from: stereoLayout) : fallback
             }
 
             // The server negotiates the play method against the device profile: it returns a
             // transcoding URL only when the source genuinely needs server-side work for this
             // device/selection. Absent one, the file direct-streams below.
-            if !stereoLayout.requiresDirectPlay, let transcodingURL = source.transcodingURL, let url = authenticatedPlaybackURL(path: transcodingURL) {
+            if !stereoLayout.requiresDirectPlay, let transcodingURL = source.transcodingURL, let url = authenticatedPlaybackURL(path: transcodingURL, promotionalClip: promotionalClip) {
                 logger.debug("Resolved HLS transcoding URL for item \(itemID, privacy: .private)")
                 await releaseUnselected(in: response, keeping: source.liveStreamID)
                 return Resolution(
@@ -231,7 +239,9 @@ struct StreamURLBuilder {
             )
             let streamRequest = Paths.getVideoStream(itemID: itemID, parameters: streamParameters)
 
-            guard let url = client.url(with: streamRequest, queryAPIKey: true) else {
+            guard let streamURL = client.url(with: streamRequest, queryAPIKey: !promotionalClip),
+                  let url = promotionalClip ? promoPlaybackURL(streamURL) : streamURL
+            else {
                 throw StreamError.noURL
             }
 
@@ -544,9 +554,34 @@ struct StreamURLBuilder {
     /// AVPlayer/HLS fetches can't carry auth headers — the standard Jellyfin-client
     /// pattern. Consequence: these URLs are sensitive (server/proxy logs see them), so
     /// they must never be logged here; OSLog statements in this file log item ids only.
-    private func authenticatedPlaybackURL(path: String) -> URL? {
+    private func authenticatedPlaybackURL(path: String, promotionalClip: Bool = false) -> URL? {
         guard let url = client.url(path: path) else { return nil }
+        if promotionalClip {
+            return promoPlaybackURL(url)
+        }
         return Self.appendingAPIKeyIfNeeded(to: url, accessToken: client.accessToken)
+    }
+
+    private func promoPlaybackURL(_ url: URL) -> URL? {
+        Self.promoPlaybackURL(url, serverURL: client.configuration.url, accessToken: client.accessToken)
+    }
+
+    static func promoPlaybackURL(_ url: URL, serverURL: URL, accessToken: String?) -> URL? {
+        guard let accessToken,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let server = URLComponents(url: serverURL, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              scheme == server.scheme?.lowercased(), let host = components.host,
+              host.lowercased() == server.host?.lowercased(), components.user == nil, components.password == nil
+        else { return nil }
+        let defaultPort = scheme == "https" ? 443 : 80
+        guard (components.port ?? defaultPort) == (server.port ?? defaultPort) else { return nil }
+        var query = (components.queryItems ?? []).filter {
+            !["api_key", "apikey"].contains($0.name.lowercased())
+        }
+        query.append(URLQueryItem(name: "ApiKey", value: accessToken))
+        components.queryItems = query
+        return components.url
     }
 
     private static func appendingAPIKeyIfNeeded(to url: URL, accessToken: String?) -> URL {

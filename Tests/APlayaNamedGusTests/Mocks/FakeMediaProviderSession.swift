@@ -5,7 +5,7 @@ import Foundation
 /// without a live Jellyfin connection. Responses are empty no-ops; override individual
 /// methods in a subclass when a test needs specific behaviour.
 @MainActor
-final class FakeMediaProviderSession: MediaProviderSession {
+final class FakeMediaProviderSession: MediaProviderSession, PromoProviding {
     let providerKind: MediaProviderKind = .jellyfin
     let capabilities: ProviderCapabilities
     var collectionCapabilitiesHandler: ((String?) async throws -> CollectionCapabilities)?
@@ -40,6 +40,10 @@ final class FakeMediaProviderSession: MediaProviderSession {
     var favoriteHandler: (() async throws -> Void)?
     var audioHandler: (() async throws -> PlaybackSourceResolution)?
     var playbackHandler: (() async throws -> PlaybackSourceResolution)?
+    var promoSelectionHandler: (() async throws -> PromoSelection)?
+    var promoPlaybackHandler: (() async throws -> PlaybackSourceResolution)?
+    private(set) var promoSelections: [(item: UUID, placement: PromoPlacement, attempt: UUID, ticks: Int, fromBeginning: Bool)] = []
+    private(set) var promoStarts: [(item: UUID, selection: UUID)] = []
     var playbackSegmentsHandler: ((String) async throws -> [PlaybackSegment])?
     var playbackReportHandler: ((String, PlaybackReportContext, Int, Bool) async throws -> Void)?
     private(set) var playbackReports: [(kind: String, context: PlaybackReportContext, position: Int)] = []
@@ -264,6 +268,20 @@ final class FakeMediaProviderSession: MediaProviderSession {
             stereoLayout: .none,
             stereoFallbackReason: nil
         )
+    }
+
+    func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection {
+        promoSelections.append((itemID, placement, attemptID, startPositionTicks, fromBeginning))
+        return try await promoSelectionHandler?() ?? PromoSelection(version: 1, selectionId: nil, items: [])
+    }
+
+    func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution {
+        guard let promoPlaybackHandler else { throw GusError.notFound }
+        return try await promoPlaybackHandler()
+    }
+
+    func promoStarted(itemID: UUID, selectionID: UUID) async throws {
+        promoStarts.append((itemID, selectionID))
     }
 
     func playbackSegments(for itemID: String) async throws -> [PlaybackSegment] {
