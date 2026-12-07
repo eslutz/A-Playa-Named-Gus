@@ -21,8 +21,8 @@ Wait for Eric's explicit instruction before starting a build or taking an action
 that triggers one, including opening or updating a code PR and rerunning a build
 job. Keep the changes local until Eric is ready for the batch.
 
-Simulator builds and tests, fixture-backed UI tests and device checks run
-locally. The on-device model diagnostic requires a ready local model.
+GitHub Actions also runs iOS, tvOS, and visionOS unit tests in separate
+simulator jobs. Fixture-backed UI tests and device checks run locally. The on-device model diagnostic requires a ready local model.
 
 ## Local qualification
 

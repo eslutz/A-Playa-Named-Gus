@@ -12,7 +12,8 @@ under the same workflow and reserves Cloud builds for releases.
 
 - **GitHub Actions** reports **PR Checks** on PRs matching the native path filters. Markdown-only and Design-only PRs skip CI. Qualifying PRs
   run CodeQL, SwiftLint formatting and quality checks, project and configuration
-  validation, and the arm64 macOS `PR` unit test plan.
+  validation, and the arm64 macOS `PR` unit test plan plus the iOS, tvOS, and visionOS
+  simulator unit suites.
 - **Local validation** covers affected platforms, simulator builds and tests,
   fixture-backed UI tests, and device checks that need local hardware.
 - **Xcode Cloud** runs the manual **Gus Internal TestFlight** and **Gus Release

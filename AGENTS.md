@@ -89,8 +89,8 @@ The app bundle ID is `dev.ericslutz.gus`.
   unavailable entitlements as unverified.
 - GitHub **PR Checks** requires lint, security and code-quality scans, configuration
   validation, and the native arm64 macOS `PR` unit test plan for code and configuration
-  changes. Markdown-only and Design-only PRs skip CI. Keep simulator
-  builds and tests, fixture-backed UI tests and device checks local. Xcode Cloud is
+  changes. Markdown-only and Design-only PRs skip CI. GitHub also runs iOS, tvOS, and visionOS unit tests on simulators. Keep
+  fixture-backed UI tests and device checks local. Xcode Cloud is
   reserved for manual Internal TestFlight and Release Candidate distribution.
 - Keep builds warning-free. Never suppress diagnostics to obtain a pass.
   The only exception is the documented, explicitly logged hosted native arm64

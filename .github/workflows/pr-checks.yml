@@ -59,25 +59,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Select stable Xcode on Apple Silicon
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = arm64
-          developer_dir="$(python3 - <<'PYCODE'
-          import glob, plistlib, re
-          candidates = []
-          for app in glob.glob("/Applications/Xcode*.app"):
-              if re.search(r"beta|RC", app, re.I):
-                  continue
-              with open(app + "/Contents/Info.plist", "rb") as stream:
-                  version = plistlib.load(stream)["CFBundleShortVersionString"]
-              candidates.append((tuple(map(int, version.split("."))), app + "/Contents/Developer"))
-          if not candidates or max(candidates)[0] < (27, 2):
-              raise SystemExit("Stable Xcode 27.2 or later is required on this runner")
-          print(max(candidates)[1])
-          PYCODE
-          )"
-          printf 'DEVELOPER_DIR=%s\n' "$developer_dir" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$developer_dir" xcodebuild -version
+        run: bash Scripts/select-ci-xcode.sh
 
       - name: Verify the tracked Xcode project
         run: |
@@ -152,5 +134,77 @@ jobs:
             ${{ runner.temp }}/gus-unit/*.log
             ${{ runner.temp }}/gus-unit/*.json
             ${{ runner.temp }}/gus-unit/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+
+  simulator-tests:
+    name: Gus ${{ matrix.platform }} Unit Tests
+    needs: static-checks
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: iOS
+            runtime: iOS
+          - platform: tvOS
+            runtime: tvOS
+          - platform: visionOS
+            runtime: xrOS
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/Design/
+          sparse-checkout-cone-mode: false
+
+      - name: Select stable Xcode on Apple Silicon
+        run: bash Scripts/select-ci-xcode.sh
+
+      - name: Select an available simulator
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available --json | python3 -c '
+          import json, os, sys
+          prefix = "com.apple.CoreSimulator.SimRuntime." + os.environ["RUNTIME"] + "-"
+          candidates = [
+              (tuple(map(int, runtime.removeprefix(prefix).split("-"))), device["udid"])
+              for runtime, devices in json.load(sys.stdin)["devices"].items()
+              if runtime.startswith(prefix)
+              for device in devices
+          ]
+          if not candidates:
+              raise SystemExit("No available simulator for " + os.environ["RUNTIME"])
+          print("SIMULATOR_ID=" + max(candidates)[1])
+          ' >> "$GITHUB_ENV"
+
+      - name: Run simulator unit tests
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/gus-unit"
+          mkdir -p "$evidence"
+          XCODE_XCCONFIG_FILE="$PWD/Config/Architecture.xcconfig" \
+            python3 Scripts/run-warning-free.py xcodebuild \
+            -project 'A Playa Named Gus.xcodeproj' -scheme "Gus $PLATFORM Unit Tests" \
+            -destination "platform=$PLATFORM Simulator,id=$SIMULATOR_ID" \
+            -parallel-testing-enabled NO -onlyUsePackageVersionsFromResolvedFile \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$evidence/unit.xcresult" test 2>&1 | tee "$evidence/unit.log"
+
+      - name: Upload test evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.platform }}-unit-tests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gus-unit/
           if-no-files-found: ignore
           retention-days: 7
