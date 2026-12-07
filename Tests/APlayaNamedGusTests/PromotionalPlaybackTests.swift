@@ -254,10 +254,10 @@ struct PromotionalPlaybackTests {
             )
             let provider = session.mediaProvider
             let feature = try await PlaybackDeadline.run(for: .seconds(10)) {
-                try await provider.item(id: fixture.movieID)
+                try await provider.item(id: viewer.featureID)
             }
             let before = try await PlaybackDeadline.run(for: .seconds(10)) {
-                try await provider.item(id: fixture.clipID).userData
+                try await provider.item(id: viewer.clipID).userData
             }
             let store = PlaybackStore(
                 request: PlaybackRequest(item: feature, maxStreamingBitrate: viewer.maxBitrate),
@@ -272,7 +272,12 @@ struct PromotionalPlaybackTests {
                     store.isPresentingPromotion && (store.player?.currentTime().seconds ?? 0) > 0.1
                 }
                 let asset = try #require(store.player?.currentItem?.asset as? AVURLAsset)
+                let expectedClipID = try #require(UUID(jellyfinItemID: viewer.clipID))
+                let playsExpectedClip = asset.url.pathComponents.contains {
+                    UUID(jellyfinItemID: $0) == expectedClipID
+                }
                 let isTranscoded = asset.url.pathExtension == "m3u8"
+                #expect(playsExpectedClip)
                 #expect(isTranscoded == viewer.expectsTranscoding)
                 #expect(!store.hasStartedPlayback)
                 #expect(store.positionTicks == 0)
@@ -282,7 +287,7 @@ struct PromotionalPlaybackTests {
                 store.teardown()
                 await session.playbackReports.flush()
                 let after = try await PlaybackDeadline.run(for: .seconds(10)) {
-                    try await provider.item(id: fixture.clipID).userData
+                    try await provider.item(id: viewer.clipID).userData
                 }
                 #expect(after == before)
             } catch {
@@ -296,13 +301,13 @@ struct PromotionalPlaybackTests {
 
     private struct LiveFixture: Decodable {
         let baseURL: URL
-        let movieID: String
-        let clipID: String
         let viewers: [Viewer]
 
         struct Viewer: Decodable {
             let id: String
             let token: String
+            let featureID: String
+            let clipID: String
             let maxBitrate: Int?
             let expectsTranscoding: Bool
         }
