@@ -271,7 +271,7 @@ final class JellyfinMediaProviderSession: MediaProviderSession, PromoProviding {
 
     func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution {
         let resolution = try await streamBuilder.resolvePlayback(
-            for: itemID.uuidString,
+            for: itemID.jellyfinItemID,
             maxStreamingBitrate: maxStreamingBitrate,
             startTimeTicks: 0,
             promotionalClip: true

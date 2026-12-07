@@ -170,6 +170,25 @@ struct PromoSelection: Decodable, Sendable {
     let items: [UUID]
 }
 
+extension UUID {
+    /// Jellyfin item DTOs use 32 hex digits while Projectionist uses dashed GUIDs.
+    init?(jellyfinItemID: String) {
+        if jellyfinItemID.utf8.count == 32 {
+            let bytes = Array(jellyfinItemID.utf8)
+            let dashed = [
+                bytes[0 ..< 8], bytes[8 ..< 12], bytes[12 ..< 16], bytes[16 ..< 20], bytes[20 ..< 32],
+            ].map { String(decoding: $0, as: UTF8.self) }.joined(separator: "-")
+            self.init(uuidString: dashed)
+        } else {
+            self.init(uuidString: jellyfinItemID)
+        }
+    }
+
+    var jellyfinItemID: String {
+        uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+}
+
 @MainActor
 protocol PromoProviding: AnyObject, Sendable {
     func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection

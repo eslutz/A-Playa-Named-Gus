@@ -27,6 +27,15 @@ struct PromotionalPlaybackTests {
         #expect(!PlaybackPreferences.allowsPromo(.movieStart, scope: otherServer, defaults: defaults))
     }
 
+    @Test func jellyfinItemIDsAcceptCompactAndDashedForms() {
+        let compact = "a78d373621cf46dda3a7c12d5d923b99"
+        let dashed = "a78d3736-21cf-46dd-a3a7-c12d5d923b99"
+        #expect(UUID(jellyfinItemID: compact) == UUID(uuidString: dashed))
+        #expect(UUID(jellyfinItemID: compact.uppercased())?.jellyfinItemID == compact)
+        #expect(UUID(jellyfinItemID: dashed)?.jellyfinItemID == compact)
+        #expect(UUID(jellyfinItemID: String(repeating: "G", count: 32)) == nil)
+    }
+
     @Test func authorizationIsScopedToTheJellyfinOrigin() throws {
         let base = try #require(URL(string: "https://jellyfin.example.invalid/base"))
         let clip = try #require(URL(string: "https://jellyfin.example.invalid/base/video.m3u8?foo=1&api_key=old"))
@@ -138,9 +147,9 @@ struct PromotionalPlaybackTests {
     @Test func autoplayPlacesPromoAfterPriorFeatureStop() async throws {
         let fixture = try Fixture(type: .episode)
         var next = fixture.feature
-        next.id = UUID().uuidString
+        next.id = UUID().jellyfinItemID
         next.indexNumber = 2
-        let clip = MediaItem(id: fixture.clipID.uuidString, officialRating: "G", type: .video)
+        let clip = MediaItem(id: fixture.clipID.jellyfinItemID, officialRating: "G", type: .video)
         let items = [fixture.feature, next, clip]
         fixture.provider.itemHandler = { id in
             try #require(items.first { $0.id == id })
@@ -185,6 +194,23 @@ struct PromotionalPlaybackTests {
         #expect(fixture.provider.playbackResolutionCallCount == 1)
     }
 
+    @Test func disallowedAdvertisedClipIsNeverResolved() async throws {
+        let fixture = try Fixture()
+        defer { fixture.store.teardown() }
+        fixture.selectClip()
+        fixture.provider.itemHandler = { id in
+            if id == fixture.clipID.jellyfinItemID {
+                return MediaItem(id: id, officialRating: "R", type: .movie)
+            }
+            return fixture.feature
+        }
+        await fixture.store.prepare()
+        #expect(fixture.store.state == .ready)
+        #expect(fixture.provider.promoSelections.count == 1)
+        #expect(fixture.provider.promoStarts.isEmpty)
+        #expect(fixture.provider.releasedPlaybackResources.isEmpty)
+    }
+
     @Test(arguments: [0, 2])
     func emptyOrUnsupportedSelectionUsesPrimary(version: Int) async throws {
         let fixture = try Fixture()
@@ -216,7 +242,9 @@ struct PromotionalPlaybackTests {
             let before = try await provider.item(id: fixture.clipID).userData
             let store = PlaybackStore(
                 request: PlaybackRequest(item: feature, maxStreamingBitrate: viewer.maxBitrate),
-                session: session, playbackRefresh: PlaybackRefreshStore(), permitsPromotions: { _, _ in true },
+                session: session, playbackRefresh: PlaybackRefreshStore(),
+                contentPolicy: { .init(manual: .general, hideUnrated: true) },
+                permitsPromotions: { _, _ in true },
                 activateAudioSession: { _ in }
             )
             let preparation = Task { await store.prepare() }
@@ -282,13 +310,13 @@ struct PromotionalPlaybackTests {
             let url = try RepositoryTestFixtures.url(for: "Tests/Fixtures/OfflinePlaylist.mov")
             let server = URL(string: "https://example.invalid")!
             let feature = MediaItem(
-                id: UUID().uuidString, indexNumber: 1, officialRating: "G",
+                id: UUID().jellyfinItemID, indexNumber: 1, officialRating: "G",
                 parentID: "season", seriesID: "series", type: type
             )
             self.feature = feature
             var refreshed = feature
             refreshed.userData = refreshedTicks.map { MediaUserData(playbackPositionTicks: $0) }
-            let clip = MediaItem(id: clipID.uuidString, officialRating: "G", type: .video)
+            let clip = MediaItem(id: clipID.jellyfinItemID, officialRating: "G", type: .video)
             provider = FakeMediaProviderSession(capabilities: .init())
             provider.itemHandler = { $0 == clip.id ? clip : refreshed }
             provider.playbackHandler = {
@@ -311,7 +339,9 @@ struct PromotionalPlaybackTests {
             )
             store = PlaybackStore(
                 request: PlaybackRequest(item: feature, start: intent), session: session,
-                playbackRefresh: PlaybackRefreshStore(), permitsPromotions: { _, _ in true },
+                playbackRefresh: PlaybackRefreshStore(),
+                contentPolicy: { .init(manual: .general, hideUnrated: true) },
+                permitsPromotions: { _, _ in true },
                 activateAudioSession: { _ in }
             )
         }

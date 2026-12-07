@@ -54,6 +54,7 @@ final class PlaybackStore {
     private let playbackRefresh: PlaybackRefreshStore
     private let downloads: OfflineDownloadStore?
     private let localOnly: Bool
+    private let contentPolicy: @MainActor () -> ContentRatingGate.Policy
     private let permitsPromotions: @MainActor (PromoPlacement, AccountScope) -> Bool
     private let localProgress: OfflinePlaybackProgressStore
     private let progressWriterToken: UUID
@@ -123,6 +124,7 @@ final class PlaybackStore {
         downloads: OfflineDownloadStore? = nil,
         localOnly: Bool = false,
         localProgress: OfflinePlaybackProgressStore? = nil,
+        contentPolicy: @escaping @MainActor () -> ContentRatingGate.Policy = { ContentRatingGate.storedPolicy() },
         permitsPromotions: @escaping @MainActor (PromoPlacement, AccountScope) -> Bool = {
             PlaybackPreferences.allowsPromo($0, scope: $1)
         },
@@ -144,6 +146,7 @@ final class PlaybackStore {
         self.playbackRefresh = playbackRefresh
         self.downloads = downloads
         self.localOnly = localOnly
+        self.contentPolicy = contentPolicy
         self.permitsPromotions = permitsPromotions
         let progress = localProgress ?? .shared
         self.localProgress = progress
@@ -318,7 +321,7 @@ final class PlaybackStore {
     ) async -> Bool {
         guard presentationIsActive, !isInPictureInPicture, permitsPromotions(placement, accountScope),
               let provider = session.mediaProvider as? any PromoProviding,
-              let id = target.id.flatMap(UUID.init(uuidString:)), startTicks == 0 else { return true }
+              let id = target.id.flatMap(UUID.init(jellyfinItemID:)), startTicks == 0 else { return true }
         #if !os(watchOS)
             guard !SharePlayCoordinator.shared.isSharing else { return true }
         #endif
@@ -339,10 +342,10 @@ final class PlaybackStore {
                 guard selection.version == 1, selection.items.count == 1, let clipID = selection.items.first,
                       clipID != id, let selectionID = selection.selectionId else { return nil }
                 try Task.checkCancellation()
-                let clip = try await mediaProvider.item(id: clipID.uuidString)
-                guard clip.id.flatMap(UUID.init(uuidString:)) == clipID,
+                let clip = try await mediaProvider.item(id: clipID.jellyfinItemID)
+                guard clip.id.flatMap(UUID.init(jellyfinItemID:)) == clipID,
                       [.movie, .video, .trailer].contains(clip.type),
-                      ContentRatingGate.admitsStored(clip) else { return nil }
+                      self.contentPolicy().admits(clip) else { return nil }
                 return (clipID, selectionID)
             }
             guard let (clipID, selectionID) = selection,
@@ -756,7 +759,7 @@ final class PlaybackStore {
     }
 
     func playNextUp() async {
-        guard session.isActive, let nextUpItem, ContentRatingGate.admitsStored(nextUpItem) else { return }
+        guard session.isActive, let nextUpItem, contentPolicy().admits(nextUpItem) else { return }
         teardown(reportStopped: true)
         item = nextUpItem
         playbackIntent = PlaybackRequest(item: nextUpItem)
@@ -770,7 +773,7 @@ final class PlaybackStore {
         var canTuneAdjacentChannel: Bool {
             session.isActive && presentationIsActive && !usesPlaylistOrder && state == .ready
                 && hasStartedPlayback && playbackIsLive && item.type == .liveChannel
-                && item.id != nil && ContentRatingGate.admitsStored(item)
+                && item.id != nil && contentPolicy().admits(item)
         }
 
         func tuneAdjacentChannel(_ direction: TVPageDirection) {
@@ -792,13 +795,13 @@ final class PlaybackStore {
                           canTuneAdjacentChannel, item.id == currentID,
                           let next = TVLiveChannelNavigation.adjacentChannel(
                               to: currentID, direction: direction, in: channels, provider: provider.providerKind,
-                              policy: ContentRatingGate.storedPolicy()
+                              policy: contentPolicy()
                           )
                     else { return }
                     let refreshed = try await session.references.currentItem(next)
                     guard !Task.isCancelled, preparationGeneration == generation, canTuneAdjacentChannel,
                           item.id == currentID, refreshed.id == next.id,
-                          refreshed.type == .liveChannel, ContentRatingGate.admitsStored(refreshed)
+                          refreshed.type == .liveChannel, contentPolicy().admits(refreshed)
                     else { return }
 
                     // Release the outgoing live playback session before asking a
@@ -910,7 +913,7 @@ final class PlaybackStore {
             guard session.isActive, generation == preparationGeneration else { return }
             playingDownload = downloads?.record(for: item, serverID: session.server.id, userID: session.user.id, mediaSourceID: streamSelection.mediaSourceID)
             let localURL = downloads?.localFileURL(for: item, serverID: session.server.id, userID: session.user.id, mediaSourceID: streamSelection.mediaSourceID)
-            guard ContentRatingGate.admitsStored(item) else {
+            guard contentPolicy().admits(item) else {
                 throw GusError.server(String(localized: "This item is restricted.", comment: "Restricted playback"))
             }
             if localURL == nil, localOnly || downloads?.record(for: item, serverID: session.server.id, userID: session.user.id, mediaSourceID: streamSelection.mediaSourceID)?.status.isComplete == true {
@@ -950,7 +953,7 @@ final class PlaybackStore {
                 }
                 try Task.checkCancellation()
                 guard ownerIsCurrent() else { return }
-                guard let currentID = current.id, ContentRatingGate.admitsStored(current) else { throw GusError.notFound }
+                guard let currentID = current.id, contentPolicy().admits(current) else { throw GusError.notFound }
                 let source = current.mediaSources.first(where: { $0.id == requestedSelection.mediaSourceID }) ?? current.mediaSources.first
                 let tracks = PlaybackTrackMemory.shared.resolve(
                     request: requestedIntent,
@@ -1369,12 +1372,14 @@ final class PlaybackStore {
             var next = prefetched
             if next == nil, needsLookup {
                 next = try? await PlaybackDeadline.run(for: .seconds(3)) {
-                    try await Self.orderedEpisodeSuccessor(after: completed, provider: self.session.mediaProvider)
+                    try await Self.orderedEpisodeSuccessor(
+                        after: completed, provider: self.session.mediaProvider, admits: self.contentPolicy().admits
+                    )
                 }
             }
             guard !Task.isCancelled, session.isActive, preparationGeneration == generation else { return }
             nextEpisodeTask = nil
-            guard PlaybackPreferences.autoPlaysNextEpisode, let next, ContentRatingGate.admitsStored(next) else {
+            guard PlaybackPreferences.autoPlaysNextEpisode, let next, contentPolicy().admits(next) else {
                 if retainingPlayer {
                     teardown(reportStopped: true)
                 }
@@ -1640,7 +1645,9 @@ final class PlaybackStore {
             guard let self else { return }
             do {
                 let result = try await PlaybackDeadline.run(for: .seconds(8)) {
-                    try await Self.orderedEpisodeSuccessor(after: playing, provider: self.session.mediaProvider)
+                    try await Self.orderedEpisodeSuccessor(
+                        after: playing, provider: self.session.mediaProvider, admits: self.contentPolicy().admits
+                    )
                 }
                 guard !Task.isCancelled, session.isActive, generation == preparationGeneration else { return }
                 nextUpItem = result
@@ -1699,13 +1706,13 @@ final class PlaybackStore {
         guard duration.isFinite, duration > 0 else { return }
         if duration - time <= 60 || time / duration >= 0.92 {
             isNextUpPromptVisible = true
-            if !usesPlaylistOrder, let next = nextUpItem, ContentRatingGate.admitsStored(next) {
+            if !usesPlaylistOrder, let next = nextUpItem, contentPolicy().admits(next) {
                 let generation = preparationGeneration
                 nowPlaying.setNextTrackCommand { [weak self] in
                     Task { @MainActor in
                         guard let self, self.session.isActive, self.preparationGeneration == generation,
                               self.isNextUpPromptVisible, !self.usesPlaylistOrder, self.nextUpItem?.id == next.id,
-                              ContentRatingGate.admitsStored(next) else { return }
+                              self.contentPolicy().admits(next) else { return }
                         await self.playNextUp()
                     }
                 }
