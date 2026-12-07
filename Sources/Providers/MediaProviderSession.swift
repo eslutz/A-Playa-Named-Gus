@@ -170,8 +170,30 @@ struct PromoSelection: Decodable, Sendable {
     let items: [UUID]
 }
 
+extension PromoSelection {
+    private enum CodingKeys: String, CodingKey {
+        case version, selectionId, items
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        version = try fields.decode(Int.self, forKey: .version)
+        selectionId = try fields.decodeIfPresent(String.self, forKey: .selectionId).map { rawID in
+            guard let id = UUID(jellyfinItemID: rawID) else {
+                throw DecodingError.dataCorruptedError(forKey: .selectionId, in: fields, debugDescription: "Invalid selection GUID")
+            }
+            return id
+        }
+        let clipIDs = try fields.decode([String].self, forKey: .items)
+        items = clipIDs.compactMap(UUID.init(jellyfinItemID:))
+        guard items.count == clipIDs.count else {
+            throw DecodingError.dataCorruptedError(forKey: .items, in: fields, debugDescription: "Invalid clip GUID")
+        }
+    }
+}
+
 extension UUID {
-    /// Jellyfin item DTOs use 32 hex digits while Projectionist uses dashed GUIDs.
+    /// Accept the compact Jellyfin JSON format and standard dashed GUIDs.
     init?(jellyfinItemID: String) {
         if jellyfinItemID.utf8.count == 32 {
             let bytes = Array(jellyfinItemID.utf8)

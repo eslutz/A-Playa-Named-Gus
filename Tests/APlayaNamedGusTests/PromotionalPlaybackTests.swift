@@ -36,6 +36,21 @@ struct PromotionalPlaybackTests {
         #expect(UUID(jellyfinItemID: String(repeating: "G", count: 32)) == nil)
     }
 
+    @Test func decodesCompactProjectionistSelection() throws {
+        let json = """
+        {"version":1,"selectionId":"a78d373621cf46dda3a7c12d5d923b99","items":["B1E87334BFC64873B19CA3056461587A"]}
+        """
+        let selection = try JSONDecoder().decode(PromoSelection.self, from: Data(json.utf8))
+        #expect(selection.version == 1)
+        #expect(selection.selectionId?.jellyfinItemID == "a78d373621cf46dda3a7c12d5d923b99")
+        #expect(selection.items.map(\.jellyfinItemID) == ["b1e87334bfc64873b19ca3056461587a"])
+        let empty = try JSONDecoder().decode(
+            PromoSelection.self, from: Data(#"{"version":1,"selectionId":null,"items":[]}"#.utf8)
+        )
+        #expect(empty.selectionId == nil)
+        #expect(empty.items.isEmpty)
+    }
+
     @Test func authorizationIsScopedToTheJellyfinOrigin() throws {
         let base = try #require(URL(string: "https://jellyfin.example.invalid/base"))
         let clip = try #require(URL(string: "https://jellyfin.example.invalid/base/video.m3u8?foo=1&api_key=old"))
