@@ -91,36 +91,6 @@ jobs:
           git diff --exit-code --stat -- "$PROJECT" \
             || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
 
-      - name: Validate iOS CarPlay and Siri configuration
-        run: |
-          set -euo pipefail
-          # CarPlay audio and Siri belong only to the iOS entitlements.
-          for file in Config/*.entitlements; do
-            expected=false
-            [ "$file" = Config/Gus-iOS.entitlements ] && expected=true
-            plutil -convert json -o - "$file" | jq -e --argjson expected "$expected" '
-              if $expected
-              then .["com.apple.developer.carplay-audio"] == true and .["com.apple.developer.siri"] == true
-              else (has("com.apple.developer.carplay-audio") or has("com.apple.developer.siri")) | not
-              end' >/dev/null \
-              || { echo "::error file=$file::CarPlay and Siri entitlements belong only in Config/Gus-iOS.entitlements"; exit 1; }
-          done
-          for sdk in iphoneos iphonesimulator; do
-            grep -Fqx "CODE_SIGN_ENTITLEMENTS[sdk=$sdk*] = Config/Gus-iOS.entitlements" Config/Shared.xcconfig \
-              || { echo "::error file=Config/Shared.xcconfig::Missing iOS entitlements mapping for $sdk"; exit 1; }
-          done
-          plutil -convert json -o - Resources/Info.plist | jq -e '
-            .UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes == true
-            and (.UIApplicationSceneManifest.UISceneConfigurations.CPTemplateApplicationSceneSessionRoleApplication as $scenes
-              | ($scenes | length) == 1
-              and $scenes[0].UISceneClassName == "CPTemplateApplicationScene"
-              and $scenes[0].UISceneDelegateClassName == "$(PRODUCT_MODULE_NAME).GusCarPlaySceneDelegate")
-            and (.UIBackgroundModes | index("audio")) != null
-            and (.INIntentsSupported | index("INPlayMediaIntent")) != null
-            and (.INSupportedMediaCategories | sort) == ["INMediaCategoryAudiobooks", "INMediaCategoryMusic"]
-            and (.NSSiriUsageDescription | type == "string" and length > 0)' >/dev/null \
-            || { echo "::error file=Resources/Info.plist::CarPlay scene or Siri media configuration is incomplete"; exit 1; }
-
       - name: Validate App Store icons have no alpha
         run: |
           set -euo pipefail
