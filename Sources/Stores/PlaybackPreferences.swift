@@ -4,6 +4,15 @@ import Foundation
 /// `PlaybackStore` when a session starts or ends.
 enum PlaybackPreferences {
     static let autoPlayNextEpisodeKey = "autoPlayNextEpisode"
+    static func promoKey(_ placement: PromoPlacement, scope: AccountScope) -> String {
+        let identity = (try? JSONEncoder().encode([scope.serverID, scope.userID])) ?? Data()
+        let kind = placement == .movieStart ? "movie" : "episode"
+        return "playbackPromos.\(identity.base64EncodedString()).\(kind)"
+    }
+
+    static func allowsPromo(_ placement: PromoPlacement, scope: AccountScope, defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: promoKey(placement, scope: scope))
+    }
 
     /// Defaults on — matching the system video players' continue-watching behavior.
     static var autoPlaysNextEpisode: Bool {

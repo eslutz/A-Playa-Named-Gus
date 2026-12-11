@@ -21,6 +21,7 @@ struct SettingsView: View {
         @AppStorage("dev.ericslutz.gus.showLibrarySiriTip") private var showLibrarySiriTip = true
     #endif
     @State private var rememberPlaybackTracks = false
+    @State private var promoAvailability = PromoPlaybackAvailability()
     @State private var showingTVAccentEditor = false
     @State private var reauthenticationServer: ServerConnection?
     @State private var switchErrorMessage: String?
@@ -78,6 +79,9 @@ struct SettingsView: View {
                     qualityPicker
                 }
                 Toggle("Auto-Play Next Episode", isOn: $autoPlayNextEpisode)
+                    .gusSwitchTint()
+                PromoPlaybackToggles(session: session, availability: promoAvailability)
+                    .id(session.lease)
                     .gusSwitchTint()
                 #if os(iOS)
                     if siriAuthorization == .notDetermined {
@@ -257,6 +261,10 @@ struct SettingsView: View {
                 LabeledContent("Device", value: DeviceIdentity.deviceName)
             }
         }
+        .task(id: promoAvailability.checkID(for: session)) {
+            await promoAvailability.check(in: session)
+        }
+        .onDisappear { promoAvailability.reset() }
         .task(id: session.references.scope) {
             rememberPlaybackTracks = PlaybackTrackMemory.shared.isEnabled(scope: session.references.scope)
         }

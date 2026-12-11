@@ -152,6 +152,73 @@ protocol LiveTVGuideProviding: AnyObject {
     func scheduleLiveTVProgram(_ program: LiveTVGuideProgram, beforeSend: @MainActor () throws -> Void) async throws
 }
 
+enum PromoPlacement: String, Codable, Sendable {
+    case movieStart, episodeStart, episodeAutoplay
+
+    init?(itemType: MediaItemType?, isAutomaticEpisode: Bool) {
+        switch itemType {
+        case .movie: self = .movieStart
+        case .episode: self = isAutomaticEpisode ? .episodeAutoplay : .episodeStart
+        default: return nil
+        }
+    }
+}
+
+struct PromoSelection: Decodable, Sendable {
+    let version: Int
+    let selectionId: UUID?
+    let items: [UUID]
+}
+
+extension PromoSelection {
+    private enum CodingKeys: String, CodingKey {
+        case version, selectionId, items
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        version = try fields.decode(Int.self, forKey: .version)
+        selectionId = try fields.decodeIfPresent(String.self, forKey: .selectionId).map { rawID in
+            guard let id = UUID(jellyfinItemID: rawID) else {
+                throw DecodingError.dataCorruptedError(forKey: .selectionId, in: fields, debugDescription: "Invalid selection GUID")
+            }
+            return id
+        }
+        let clipIDs = try fields.decode([String].self, forKey: .items)
+        items = clipIDs.compactMap(UUID.init(jellyfinItemID:))
+        guard items.count == clipIDs.count else {
+            throw DecodingError.dataCorruptedError(forKey: .items, in: fields, debugDescription: "Invalid clip GUID")
+        }
+    }
+}
+
+extension UUID {
+    /// Accept the compact Jellyfin JSON format and standard dashed GUIDs.
+    init?(jellyfinItemID: String) {
+        if jellyfinItemID.utf8.count == 32 {
+            let bytes = Array(jellyfinItemID.utf8)
+            let dashed = [
+                bytes[0 ..< 8], bytes[8 ..< 12], bytes[12 ..< 16], bytes[16 ..< 20], bytes[20 ..< 32],
+            ].map { String(decoding: $0, as: UTF8.self) }.joined(separator: "-")
+            self.init(uuidString: dashed)
+        } else {
+            self.init(uuidString: jellyfinItemID)
+        }
+    }
+
+    var jellyfinItemID: String {
+        uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+}
+
+@MainActor
+protocol PromoProviding: AnyObject, Sendable {
+    func isPromoSelectionAvailable() async -> Bool
+    func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection
+    func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution
+    func promoStarted(itemID: UUID, selectionID: UUID) async throws
+}
+
 @MainActor
 protocol MediaProviderSession: AnyObject, Sendable {
     var providerKind: MediaProviderKind { get }

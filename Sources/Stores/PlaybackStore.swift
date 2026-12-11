@@ -45,7 +45,7 @@ final class PlaybackStore {
     private(set) var naturalCompletionRevision = 0
     var usesPlaylistOrder = false
     var positionTicks: Int {
-        currentPositionTicks()
+        isPresentingPromotion ? 0 : currentPositionTicks()
     }
 
     private(set) var item: MediaItem
@@ -54,6 +54,8 @@ final class PlaybackStore {
     private let playbackRefresh: PlaybackRefreshStore
     private let downloads: OfflineDownloadStore?
     private let localOnly: Bool
+    private let contentPolicy: @MainActor () -> ContentRatingGate.Policy
+    private let permitsPromotions: @MainActor (PromoPlacement, AccountScope) -> Bool
     private let localProgress: OfflinePlaybackProgressStore
     private let progressWriterToken: UUID
     private let loadMediaSelectionGroup: @MainActor (AVPlayerItem, AVMediaCharacteristic) async throws -> AVMediaSelectionGroup?
@@ -76,6 +78,25 @@ final class PlaybackStore {
     private var segmentTask: Task<Void, Never>?
     private var segmentObserver: Any?
     private var isSkippingSegment = false
+    private var promotionalPlayback: PromotionalPlayback?
+    private var promoTask: Task<Void, Never>?
+    private var isInPictureInPicture = false
+
+    var isPresentingPromotion: Bool {
+        promotionalPlayback != nil
+    }
+
+    var hasPrimaryPlayer: Bool {
+        reportContext != nil && !isPresentingPromotion
+    }
+
+    var skipActions: [PlaybackSkipAction] {
+        if let promotionalPlayback {
+            return promotionalPlayback.actions
+        }
+        return availableSkipSegment.map { [.segment($0)] } ?? []
+    }
+
     private var nextEpisodeTask: Task<Void, Never>?
     private var nextEpisodeLookupFinished = false
     private var playbackResource: PlaybackResource?
@@ -103,6 +124,10 @@ final class PlaybackStore {
         downloads: OfflineDownloadStore? = nil,
         localOnly: Bool = false,
         localProgress: OfflinePlaybackProgressStore? = nil,
+        contentPolicy: @escaping @MainActor () -> ContentRatingGate.Policy = { ContentRatingGate.storedPolicy() },
+        permitsPromotions: @escaping @MainActor (PromoPlacement, AccountScope) -> Bool = {
+            PlaybackPreferences.allowsPromo($0, scope: $1)
+        },
         activateAudioSession: @escaping @MainActor (Bool) async throws -> Void = { try await PlaybackAudioSession.activate(video: $0) },
         loadMediaSelectionGroup: @escaping @MainActor (AVPlayerItem, AVMediaCharacteristic) async throws -> AVMediaSelectionGroup? = { try await $0.asset.loadMediaSelectionGroup(for: $1) },
         initialSeek: @escaping @MainActor (AVPlayer, Int) async throws -> Void = { player, ticks in
@@ -121,6 +146,8 @@ final class PlaybackStore {
         self.playbackRefresh = playbackRefresh
         self.downloads = downloads
         self.localOnly = localOnly
+        self.contentPolicy = contentPolicy
+        self.permitsPromotions = permitsPromotions
         let progress = localProgress ?? .shared
         self.localProgress = progress
         progressWriterToken = progress.writerToken(for: AccountScope(serverID: session.server.id, userID: session.user.id))
@@ -142,11 +169,11 @@ final class PlaybackStore {
     }
 
     var audioOptions: [PlaybackStreamOption] {
-        PlaybackStreamCatalog.audioOptions(for: item)
+        isPresentingPromotion ? [] : PlaybackStreamCatalog.audioOptions(for: item)
     }
 
     var subtitleOptions: [PlaybackStreamOption] {
-        PlaybackStreamCatalog.subtitleOptions(for: item)
+        isPresentingPromotion ? [] : PlaybackStreamCatalog.subtitleOptions(for: item)
     }
 
     /// Selected source metadata does not establish actual display/audio output.
@@ -169,7 +196,7 @@ final class PlaybackStore {
     }
 
     var chapterTargets: [PlaybackChapter] {
-        guard state == .ready, player?.currentItem != nil else { return [] }
+        guard !isPresentingPromotion, state == .ready, player?.currentItem != nil else { return [] }
         return PlaybackChapter.seekTargets(for: item)
     }
 
@@ -214,6 +241,7 @@ final class PlaybackStore {
     func setPresentationActive(_ active: Bool) {
         presentationIsActive = active
         if !active {
+            endPromotions()
             #if os(tvOS)
                 liveChannelTask?.cancel()
                 liveChannelTask = nil
@@ -227,8 +255,18 @@ final class PlaybackStore {
         await prepare(startTimeTicks: startTimeTicks, startsPlaying: startsPlaying, replacingCurrentItem: false)
     }
 
-    private func prepare(startTimeTicks: Int? = nil, startsPlaying: Bool = true, replacingCurrentItem: Bool) async {
-        guard session.isActive, player == nil || replacingCurrentItem else { return }
+    private func prepare(
+        startTimeTicks: Int? = nil, startsPlaying: Bool = true, replacingCurrentItem: Bool,
+        isAutomaticEpisode: Bool = false, allowsPromotions: Bool = true
+    ) async {
+        guard session.isActive, state != .loading || replacingCurrentItem,
+              !isPresentingPromotion, player == nil || replacingCurrentItem else { return }
+        let isRetry: Bool
+        if case .failed = state {
+            isRetry = true
+        } else {
+            isRetry = retryPositionTicks != nil
+        }
         didReportStopped = false
         didFinishPlayback = false
         let sourceID = streamSelection.mediaSourceID
@@ -243,7 +281,146 @@ final class PlaybackStore {
         let explicitTicks = startTimeTicks ?? playbackIntent.requestedStartTicks
         let initialTicks = retryPositionTicks ?? explicitTicks.map { max(0, $0) }
             ?? PlaybackActionPosition.ticks(for: positionItem, localTicks: localTicks ?? (hasLocalFile || sourceID != nil ? 0 : nil))
-        await loadPlayback(startTimeTicks: initialTicks, replacingCurrentItem: replacingCurrentItem, resumeRate: startsPlaying ? 1 : 0)
+        await loadPlayback(
+            startTimeTicks: initialTicks,
+            replacingCurrentItem: replacingCurrentItem,
+            resumeRate: startsPlaying ? 1 : 0,
+            allowsPromotions: allowsPromotions && startsPlaying && !isRetry,
+            isAutomaticEpisode: isAutomaticEpisode,
+            refreshResumePosition: !isRetry && explicitTicks == nil && sourceID == nil
+        )
+    }
+
+    func setPictureInPictureActive(_ active: Bool) {
+        isInPictureInPicture = active
+        if active {
+            endPromotions()
+        }
+    }
+
+    func skip(_ action: PlaybackSkipAction) async {
+        switch action {
+        case let .segment(segment):
+            await skip(segment)
+        case let .clip(attemptID):
+            guard promotionalPlayback?.attemptID == attemptID else { return }
+            promotionalPlayback?.skipClip()
+        case let .promotions(attemptID):
+            guard promotionalPlayback?.attemptID == attemptID else { return }
+            endPromotions()
+        }
+    }
+
+    func endPromotions() {
+        promotionalPlayback?.retire()
+        promoTask?.cancel()
+    }
+
+    private func playPromo(
+        for target: MediaItem, placement: PromoPlacement, startTicks: Int, generation: Int
+    ) async -> Bool {
+        guard presentationIsActive, !isInPictureInPicture, permitsPromotions(placement, accountScope),
+              let provider = session.mediaProvider as? any PromoProviding,
+              let id = target.id.flatMap(UUID.init(jellyfinItemID:)), startTicks == 0 else { return true }
+        #if !os(watchOS)
+            guard !SharePlayCoordinator.shared.isSharing else { return true }
+        #endif
+
+        let promotion = PromotionalPlayback()
+        promotionalPlayback = promotion
+        let mediaProvider = session.mediaProvider
+        let fromBeginning = playbackIntent.start == .fromBeginning
+        let bitrate = playbackBitrate
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let startupDeadline = ContinuousClock.now + .seconds(10)
+            let selection: (UUID, UUID)? = try? await PlaybackDeadline.run(for: .seconds(5)) {
+                let selection = try await provider.selectPromo(
+                    for: id, placement: placement, attemptID: promotion.attemptID,
+                    startPositionTicks: startTicks, fromBeginning: fromBeginning
+                )
+                guard selection.version == 1, selection.items.count == 1, let clipID = selection.items.first,
+                      clipID != id, let selectionID = selection.selectionId else { return nil }
+                try Task.checkCancellation()
+                let clip = try await mediaProvider.item(id: clipID.jellyfinItemID)
+                guard clip.id.flatMap(UUID.init(jellyfinItemID:)) == clipID,
+                      [.movie, .video, .trailer].contains(clip.type),
+                      self.contentPolicy().admits(clip) else { return nil }
+                return (clipID, selectionID)
+            }
+            guard let (clipID, selectionID) = selection,
+                  ownsPromo(promotion, generation: generation) else { return }
+            let clipDeadline = min(startupDeadline, ContinuousClock.now + .seconds(5))
+            let ownerIsCurrent: @MainActor @Sendable () -> Bool = { [weak self] in
+                self?.ownsPromo(promotion, generation: generation) == true
+            }
+            guard let resolution = try? await PlaybackDeadline.run(
+                for: ContinuousClock.now.duration(to: clipDeadline), cancelOperation: false,
+                onDiscard: { (late: PlaybackSourceResolution) in
+                    if let resource = late.resource {
+                        await Self.release(resource, provider: mediaProvider)
+                    }
+                },
+                operation: {
+                    try await PlaybackResolutionBudget.withValue(deadline: clipDeadline, ownerIsCurrent: ownerIsCurrent) {
+                        try await provider.resolvePromo(for: clipID, maxStreamingBitrate: bitrate)
+                    }
+                }
+            ) else { return }
+            defer {
+                if let resource = resolution.resource {
+                    Task { await Self.release(resource, provider: mediaProvider) }
+                }
+            }
+            guard !resolution.isLive, ownsPromo(promotion, generation: generation),
+                  ContinuousClock.now < clipDeadline else { return }
+
+            let clipPlayer = player ?? AVPlayer()
+            #if os(iOS) || os(tvOS) || os(macOS)
+                clipPlayer.allowsExternalPlayback = false
+            #endif
+            await promotion.play(
+                AVPlayerItem(url: resolution.url), on: clipPlayer,
+                startupTime: ContinuousClock.now.duration(to: clipDeadline),
+                onAttached: {
+                    player = clipPlayer
+                    state = .ready
+                },
+                onStarted: {
+                    Task {
+                        _ = try? await PlaybackDeadline.run(for: .seconds(2)) {
+                            try await provider.promoStarted(itemID: clipID, selectionID: selectionID)
+                        }
+                    }
+                }
+            )
+        }
+        promoTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if promotionalPlayback === promotion {
+            state = .loading
+            promotionalPlayback = nil
+            promoTask = nil
+        }
+        return promotion.resumeFeature
+    }
+
+    private func ownsPromo(_ playback: PromotionalPlayback, generation: Int) -> Bool {
+        !Task.isCancelled && session.isActive && presentationIsActive && !isInPictureInPicture
+            && preparationGeneration == generation && promotionalPlayback === playback
+    }
+
+    private var playbackBitrate: Int {
+        let requested = playbackIntent.maxStreamingBitrate ?? PlaybackQuality.stored.maxStreamingBitrate
+        #if os(watchOS)
+            return min(requested, 3_000_000)
+        #else
+            return requested
+        #endif
     }
 
     func selectAudioStream(index: Int?) async {
@@ -277,7 +454,7 @@ final class PlaybackStore {
     }
 
     private func selectTrack(_ choice: PlaybackTrackMenuSelection, kind: MediaStreamKind) async {
-        guard !Task.isCancelled, session.isActive, state != .loading else { return }
+        guard !isPresentingPromotion, !Task.isCancelled, session.isActive, state != .loading else { return }
         // Choosing the committed option again still cancels a pending change of this kind.
         trackSelectionRequests[kind] = nil
         let currentChoice = kind == .audio ? audioMenuSelection : subtitleMenuSelection
@@ -344,6 +521,7 @@ final class PlaybackStore {
     /// AVKit owns native track selection; retain the matching server index for
     /// progress reporting and the playback-details panel without restarting playback.
     func recordNativeTrackSelection(option: AVMediaSelectionOption?, group: AVMediaSelectionGroup, remember: Bool = true) {
+        guard !isPresentingPromotion else { return }
         let kind: MediaStreamKind = group.options.first?.hasMediaCharacteristic(.audible) == true ? .audio : .subtitle
         guard trackSelectionRequests[kind] == nil else { return }
         if option == nil, kind == .subtitle {
@@ -479,7 +657,7 @@ final class PlaybackStore {
     }
 
     var mediaSourceOptions: [SourceOption] {
-        guard !isLocalPlayback, !playbackIsLive else { return [] }
+        guard !isPresentingPromotion, !isLocalPlayback, !playbackIsLive else { return [] }
         return item.mediaSources.enumerated().compactMap { offset, source in
             guard let id = source.id else { return nil }
             return SourceOption(id: id, title: source.name ?? String(localized: "Version \(offset + 1)"), runTimeTicks: source.runTimeTicks)
@@ -561,7 +739,7 @@ final class PlaybackStore {
     }
 
     private func seek(to ticks: Int) async -> Bool {
-        guard session.isActive, let player, let item = player.currentItem else { return false }
+        guard !isPresentingPromotion, session.isActive, let player, let item = player.currentItem else { return false }
         let generation = preparationGeneration
         let finished = await player.seek(
             to: CMTime(value: Int64(ticks), timescale: Int32(PlaybackTime.ticksPerSecond)),
@@ -574,28 +752,28 @@ final class PlaybackStore {
     }
 
     func selectViewingMode(_ mode: Stereo3DViewingMode) async {
-        guard session.isActive, !isLocalPlayback, viewingMode != mode else { return }
+        guard !isPresentingPromotion, session.isActive, !isLocalPlayback, viewingMode != mode else { return }
         viewingMode = mode
         playbackIntent.presentation = mode
         await rebuildCurrentItemPreservingPosition()
     }
 
     func playNextUp() async {
-        guard session.isActive, let nextUpItem, ContentRatingGate.admitsStored(nextUpItem) else { return }
+        guard session.isActive, let nextUpItem, contentPolicy().admits(nextUpItem) else { return }
         teardown(reportStopped: true)
         item = nextUpItem
         playbackIntent = PlaybackRequest(item: nextUpItem)
         self.nextUpItem = nil
         isNextUpPromptVisible = false
         streamSelection = .none
-        await prepare()
+        await prepare(replacingCurrentItem: false)
     }
 
     #if os(tvOS)
         var canTuneAdjacentChannel: Bool {
             session.isActive && presentationIsActive && !usesPlaylistOrder && state == .ready
                 && hasStartedPlayback && playbackIsLive && item.type == .liveChannel
-                && item.id != nil && ContentRatingGate.admitsStored(item)
+                && item.id != nil && contentPolicy().admits(item)
         }
 
         func tuneAdjacentChannel(_ direction: TVPageDirection) {
@@ -617,13 +795,13 @@ final class PlaybackStore {
                           canTuneAdjacentChannel, item.id == currentID,
                           let next = TVLiveChannelNavigation.adjacentChannel(
                               to: currentID, direction: direction, in: channels, provider: provider.providerKind,
-                              policy: ContentRatingGate.storedPolicy()
+                              policy: contentPolicy()
                           )
                     else { return }
                     let refreshed = try await session.references.currentItem(next)
                     guard !Task.isCancelled, preparationGeneration == generation, canTuneAdjacentChannel,
                           item.id == currentID, refreshed.id == next.id,
-                          refreshed.type == .liveChannel, ContentRatingGate.admitsStored(refreshed)
+                          refreshed.type == .liveChannel, contentPolicy().admits(refreshed)
                     else { return }
 
                     // Release the outgoing live playback session before asking a
@@ -654,7 +832,10 @@ final class PlaybackStore {
     #endif
 
     /// Explicit playlist order bypasses the server's normal next-episode choice.
-    func playPlaylistItem(_ next: MediaItem, startTimeTicks: Int?, request: PlaybackRequest? = nil, startsPlaying: Bool = true) async {
+    func playPlaylistItem(
+        _ next: MediaItem, startTimeTicks: Int?, request: PlaybackRequest? = nil,
+        startsPlaying: Bool = true, allowsPromotions: Bool = true
+    ) async {
         teardown(reportStopped: true)
         item = next
         playbackIntent = request ?? PlaybackRequest(item: next)
@@ -662,7 +843,10 @@ final class PlaybackStore {
         playbackIntent.startPositionTicks = startTimeTicks
         streamSelection = playbackIntent.streamSelection
         usesPlaylistOrder = true
-        await prepare(startTimeTicks: startTimeTicks, startsPlaying: startsPlaying)
+        await prepare(
+            startTimeTicks: startTimeTicks, startsPlaying: startsPlaying,
+            replacingCurrentItem: false, allowsPromotions: allowsPromotions
+        )
     }
 
     private func rebuildCurrentItemPreservingPosition() async {
@@ -683,7 +867,10 @@ final class PlaybackStore {
         await loadPlayback(startTimeTicks: ticks, replacingCurrentItem: true, resumeRate: rate)
     }
 
-    private func loadPlayback(startTimeTicks: Int?, replacingCurrentItem: Bool, resumeRate: Float = 1) async {
+    private func loadPlayback(
+        startTimeTicks: Int?, replacingCurrentItem: Bool, resumeRate: Float = 1,
+        allowsPromotions: Bool = false, isAutomaticEpisode: Bool = false, refreshResumePosition: Bool = false
+    ) async {
         preparationGeneration += 1
         clearPlaybackSegments()
         trackSelectionRequests.removeAll()
@@ -717,6 +904,8 @@ final class PlaybackStore {
         }
 
         var effectiveStartTicks = startTimeTicks
+        var effectiveRate = resumeRate
+        var reusePlayer = replacingCurrentItem
         var hasServerSegmentTimeline = false
         do {
             try await activateAudioSession(true)
@@ -724,7 +913,7 @@ final class PlaybackStore {
             guard session.isActive, generation == preparationGeneration else { return }
             playingDownload = downloads?.record(for: item, serverID: session.server.id, userID: session.user.id, mediaSourceID: streamSelection.mediaSourceID)
             let localURL = downloads?.localFileURL(for: item, serverID: session.server.id, userID: session.user.id, mediaSourceID: streamSelection.mediaSourceID)
-            guard ContentRatingGate.admitsStored(item) else {
+            guard contentPolicy().admits(item) else {
                 throw GusError.server(String(localized: "This item is restricted.", comment: "Restricted playback"))
             }
             if localURL == nil, localOnly || downloads?.record(for: item, serverID: session.server.id, userID: session.user.id, mediaSourceID: streamSelection.mediaSourceID)?.status.isComplete == true {
@@ -758,70 +947,88 @@ final class PlaybackStore {
                 let activeSession = session
                 let ownerIsCurrent: @MainActor @Sendable () -> Bool = { [weak self] in self?.preparationGeneration == generation && activeSession.isActive }
                 let requestedScope = accountScope
-                let resolutionDeadline = ContinuousClock.now + .seconds(30)
-                let resolved = try await PlaybackDeadline.run(for: .seconds(30), cancelOperation: false, onDiscard: { (result: ResolvedPlayback) in
-                    if let resource = result.resolution.resource {
-                        await PlaybackStore.release(resource, provider: provider)
+                let primaryDeadline = ContinuousClock.now + .seconds(30)
+                let current = try await PlaybackDeadline.run(for: .seconds(30)) {
+                    try await activeSession.references.currentItem(requestedItem)
+                }
+                try Task.checkCancellation()
+                guard ownerIsCurrent() else { return }
+                guard let currentID = current.id, contentPolicy().admits(current) else { throw GusError.notFound }
+                let source = current.mediaSources.first(where: { $0.id == requestedSelection.mediaSourceID }) ?? current.mediaSources.first
+                let tracks = PlaybackTrackMemory.shared.resolve(
+                    request: requestedIntent,
+                    item: current,
+                    source: source,
+                    baseSelection: source.map { requestedIntent.selection(in: $0) } ?? requestedSelection,
+                    scope: requestedScope
+                )
+                let selection = tracks.selection
+                let ticks = if refreshResumePosition, current.userData != nil {
+                    PlaybackActionPosition.ticks(for: current, localTicks: nil)
+                } else {
+                    MediaPlaybackIdentity.resumeTicks(requested: startTimeTicks, originalID: originalID, current: current)
+                }
+                let promoStart = ContinuousClock.now
+                if allowsPromotions, let placement = PromoPlacement(itemType: current.type, isAutomaticEpisode: isAutomaticEpisode) {
+                    if await !playPromo(for: current, placement: placement, startTicks: ticks ?? 0, generation: generation) {
+                        effectiveRate = 0
+                    }
+                    try Task.checkCancellation()
+                    guard ownerIsCurrent() else { return }
+                    reusePlayer = player != nil
+                }
+                let negotiationPresentation = Media3DDetector.presentation(
+                    for: current, mediaSourceID: selection.mediaSourceID, viewingMode: requestedMode
+                )
+                let bitrate = playbackBitrate
+                let resolutionDeadline = primaryDeadline + promoStart.duration(to: .now)
+                let remaining = ContinuousClock.now.duration(to: resolutionDeadline)
+                guard remaining > .zero else { throw PlaybackDeadline.Timeout() }
+                let resolved = try await PlaybackDeadline.run(for: remaining, cancelOperation: false, onDiscard: { (result: PlaybackSourceResolution) in
+                    if let resource = result.resource {
+                        await Self.release(resource, provider: provider)
                     }
                 }) {
                     try await PlaybackResolutionBudget.withValue(deadline: resolutionDeadline, ownerIsCurrent: ownerIsCurrent) {
-                        let current = try await activeSession.references.currentItem(requestedItem)
                         try PlaybackResolutionBudget.check()
-                        guard ContinuousClock.now < resolutionDeadline else { throw PlaybackDeadline.Timeout() }
-                        try Task.checkCancellation()
-                        guard activeSession.isActive else { throw CancellationError() }
-                        guard let currentID = current.id, ContentRatingGate.admitsStored(current) else { throw GusError.notFound }
-                        let source = current.mediaSources.first(where: { $0.id == requestedSelection.mediaSourceID }) ?? current.mediaSources.first
-                        let tracks = PlaybackTrackMemory.shared.resolve(
-                            request: requestedIntent,
-                            item: current,
-                            source: source,
-                            baseSelection: source.map { requestedIntent.selection(in: $0) } ?? requestedSelection,
-                            scope: requestedScope
-                        )
-                        let selection = tracks.selection
-                        let ticks = MediaPlaybackIdentity.resumeTicks(requested: startTimeTicks, originalID: originalID, current: current)
-                        let requestedPresentation = Media3DDetector.presentation(for: current, mediaSourceID: selection.mediaSourceID, viewingMode: requestedMode)
-                        let remote = try await provider.resolvePlayback(
+                        return try await provider.resolvePlayback(
                             for: currentID,
-                            maxStreamingBitrate: requestedIntent.maxStreamingBitrate ?? PlaybackQuality.stored.maxStreamingBitrate,
+                            maxStreamingBitrate: bitrate,
                             streamSelection: selection,
                             startTimeTicks: ticks,
-                            stereoLayout: requestedPresentation.resolutionStereoLayout
+                            stereoLayout: negotiationPresentation.resolutionStereoLayout
                         )
-                        return ResolvedPlayback(item: current, resolution: remote, selection: selection, startTicks: ticks, unavailableTrack: tracks.hasUnavailableSelection)
                     }
                 }
                 guard generation == preparationGeneration, session.isActive, !Task.isCancelled else {
-                    if let resource = resolved.resolution.resource {
+                    if let resource = resolved.resource {
                         await Self.release(resource, provider: provider)
                     }
                     return
                 }
-                let remoteResolution = resolved.resolution
-                effectiveStartTicks = resolved.startTicks
-                item = MediaPlaybackIdentity.presentationItem(for: resolved.item, resolution: remoteResolution, requestedSourceID: resolved.selection.mediaSourceID)
-                itemID = resolved.item.id ?? itemID
-                let negotiatedID = remoteResolution.mediaSourceID ?? remoteResolution.mediaSource?.id
-                hasServerSegmentTimeline = MediaPlaybackIdentity.ownsItemTimeline(in: resolved.item, sourceID: negotiatedID)
-                    && (remoteResolution.mediaSource?.id ?? negotiatedID) == negotiatedID
-                streamSelection = resolved.selection
-                trackSelectionNotice = resolved.unavailableTrack ? String(localized: "A selected track is unavailable in this version. Using the player defaults.") : nil
-                if let source = remoteResolution.mediaSource {
+                effectiveStartTicks = ticks
+                item = MediaPlaybackIdentity.presentationItem(for: current, resolution: resolved, requestedSourceID: selection.mediaSourceID)
+                itemID = current.id ?? itemID
+                let negotiatedID = resolved.mediaSourceID ?? resolved.mediaSource?.id
+                hasServerSegmentTimeline = MediaPlaybackIdentity.ownsItemTimeline(in: current, sourceID: negotiatedID)
+                    && (resolved.mediaSource?.id ?? negotiatedID) == negotiatedID
+                streamSelection = selection
+                trackSelectionNotice = tracks.hasUnavailableSelection ? String(localized: "A selected track is unavailable in this version. Using the player defaults.") : nil
+                if let source = resolved.mediaSource {
                     streamSelection.audioStreamIndex = streamSelection.audioStreamIndex ?? source.defaultAudioStreamIndex
                     streamSelection.subtitleStreamIndex = streamSelection.subtitleStreamIndex ?? source.defaultSubtitleStreamIndex
                 }
-                playbackResource = remoteResolution.resource
-                playbackIsLive = remoteResolution.isLive || item.type == .liveChannel
+                playbackResource = resolved.resource
+                playbackIsLive = resolved.isLive || item.type == .liveChannel
                 // Keep the canonical primary source when interpreting item-level
                 // metadata; the presentation item above puts the chosen source first.
-                let requestedPresentation = Media3DDetector.presentation(for: resolved.item, mediaSourceID: resolved.selection.mediaSourceID, resolvedSource: remoteResolution.mediaSource, viewingMode: viewingMode)
-                resolution = remoteResolution
-                playbackURL = remoteResolution.url
-                stereoPresentation = effectiveStereoPresentation(requested: requestedPresentation, resolution: remoteResolution)
+                let requestedPresentation = Media3DDetector.presentation(for: current, mediaSourceID: selection.mediaSourceID, resolvedSource: resolved.mediaSource, viewingMode: viewingMode)
+                resolution = resolved
+                playbackURL = resolved.url
+                stereoPresentation = effectiveStereoPresentation(requested: requestedPresentation, resolution: resolved)
                 stereoFallbackNotice = fallbackNotice(
                     requested: requestedPresentation,
-                    resolution: remoteResolution
+                    resolution: resolved
                 )
             }
             try Task.checkCancellation()
@@ -835,7 +1042,7 @@ final class PlaybackStore {
                 playerItem.externalMetadata = item.externalPlayerMetadata
             #endif
             let player: AVPlayer
-            if let existing = self.player, replacingCurrentItem {
+            if let existing = self.player, reusePlayer {
                 existing.replaceCurrentItem(with: playerItem)
                 player = existing
             } else {
@@ -941,7 +1148,7 @@ final class PlaybackStore {
                 usingLocalFile: localURL != nil
             ))
             retryPositionTicks = nil
-            player.rate = presentationIsActive ? resumeRate : 0
+            player.rate = presentationIsActive ? effectiveRate : 0
             if usesPlaylistOrder {
                 nextUpItem = nil
             } else if isLocalPlayback {
@@ -961,14 +1168,6 @@ final class PlaybackStore {
         }
     }
 
-    private struct ResolvedPlayback: Sendable {
-        let item: MediaItem
-        let resolution: PlaybackSourceResolution
-        let selection: PlaybackStreamSelection
-        let startTicks: Int?
-        let unavailableTrack: Bool
-    }
-
     func teardown() {
         teardown(reportStopped: true)
     }
@@ -977,6 +1176,9 @@ final class PlaybackStore {
         // Automatic next-episode preparation is independent of the view's task.
         // Invalidate its pending results even when its caller was not canceled.
         preparationGeneration += 1
+        endPromotions()
+        promoTask = nil
+        promotionalPlayback = nil
         clearPlaybackSegments()
         trackSelectionRequests.removeAll()
         #if os(tvOS)
@@ -1170,12 +1372,14 @@ final class PlaybackStore {
             var next = prefetched
             if next == nil, needsLookup {
                 next = try? await PlaybackDeadline.run(for: .seconds(3)) {
-                    try await Self.orderedEpisodeSuccessor(after: completed, provider: self.session.mediaProvider)
+                    try await Self.orderedEpisodeSuccessor(
+                        after: completed, provider: self.session.mediaProvider, admits: self.contentPolicy().admits
+                    )
                 }
             }
             guard !Task.isCancelled, session.isActive, preparationGeneration == generation else { return }
             nextEpisodeTask = nil
-            guard PlaybackPreferences.autoPlaysNextEpisode, let next, ContentRatingGate.admitsStored(next) else {
+            guard PlaybackPreferences.autoPlaysNextEpisode, let next, contentPolicy().admits(next) else {
                 if retainingPlayer {
                     teardown(reportStopped: true)
                 }
@@ -1185,7 +1389,7 @@ final class PlaybackStore {
             item = next
             playbackIntent = PlaybackRequest(item: next)
             streamSelection = .none
-            await prepare(replacingCurrentItem: retainingPlayer)
+            await prepare(replacingCurrentItem: retainingPlayer, isAutomaticEpisode: true)
         }
     }
 
@@ -1388,7 +1592,7 @@ final class PlaybackStore {
     }
 
     func recordFirstRenderReadiness(for nativeItem: AVPlayerItem) {
-        guard session.isActive, player?.currentItem === nativeItem, !didObserveFirstRender else { return }
+        guard session.isActive, hasPrimaryPlayer, player?.currentItem === nativeItem, !didObserveFirstRender else { return }
         didObserveFirstRender = true
         let elapsed = startupRequestedAt.duration(to: .now)
         DiagnosticsHub.shared.record(.playbackFirstRender(elapsedMilliseconds: Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)))
@@ -1441,7 +1645,9 @@ final class PlaybackStore {
             guard let self else { return }
             do {
                 let result = try await PlaybackDeadline.run(for: .seconds(8)) {
-                    try await Self.orderedEpisodeSuccessor(after: playing, provider: self.session.mediaProvider)
+                    try await Self.orderedEpisodeSuccessor(
+                        after: playing, provider: self.session.mediaProvider, admits: self.contentPolicy().admits
+                    )
                 }
                 guard !Task.isCancelled, session.isActive, generation == preparationGeneration else { return }
                 nextUpItem = result
@@ -1500,13 +1706,13 @@ final class PlaybackStore {
         guard duration.isFinite, duration > 0 else { return }
         if duration - time <= 60 || time / duration >= 0.92 {
             isNextUpPromptVisible = true
-            if !usesPlaylistOrder, let next = nextUpItem, ContentRatingGate.admitsStored(next) {
+            if !usesPlaylistOrder, let next = nextUpItem, contentPolicy().admits(next) {
                 let generation = preparationGeneration
                 nowPlaying.setNextTrackCommand { [weak self] in
                     Task { @MainActor in
                         guard let self, self.session.isActive, self.preparationGeneration == generation,
                               self.isNextUpPromptVisible, !self.usesPlaylistOrder, self.nextUpItem?.id == next.id,
-                              ContentRatingGate.admitsStored(next) else { return }
+                              self.contentPolicy().admits(next) else { return }
                         await self.playNextUp()
                     }
                 }

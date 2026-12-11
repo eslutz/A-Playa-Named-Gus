@@ -1,8 +1,9 @@
 import Foundation
+import Get
 import JellyfinAPI
 
 @MainActor
-final class JellyfinMediaProviderSession: MediaProviderSession {
+final class JellyfinMediaProviderSession: MediaProviderSession, PromoProviding {
     let providerKind: MediaProviderKind = .jellyfin
     let capabilities = ProviderCapabilities()
 
@@ -251,7 +252,11 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             startTimeTicks: startTimeTicks,
             stereoLayout: stereoLayout
         )
-        return PlaybackSourceResolution(
+        return playbackSource(resolution)
+    }
+
+    private func playbackSource(_ resolution: StreamURLBuilder.Resolution) -> PlaybackSourceResolution {
+        PlaybackSourceResolution(
             url: resolution.url,
             playSessionID: resolution.playSessionID,
             mediaSourceID: resolution.mediaSourceID,
@@ -262,6 +267,71 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             resource: resolution.resource,
             isLive: resolution.mediaSource?.liveStreamID != nil
         )
+    }
+
+    private static let promoSelectionPath = "/Plugins/Projectionist/Promos/Select"
+
+    func isPromoSelectionAvailable() async -> Bool {
+        let route = Request<Void>(path: Self.promoSelectionPath, method: .head)
+        guard let url = client.url(with: route, queryAPIKey: false) else { return false }
+        return (try? await PlaybackDeadline.run(for: .seconds(5)) {
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.httpMethod = route.method.rawValue
+            let (_, response) = try await URLSession.shared.data(for: request)
+            return Self.advertisesPromoSelection(response, at: url)
+        }) ?? false
+    }
+
+    static func advertisesPromoSelection(_ response: URLResponse, at url: URL) -> Bool {
+        // The registered POST-only route advertises its method on HEAD. This
+        // checks the endpoint without selecting a clip or requiring admin access.
+        guard let response = response as? HTTPURLResponse, response.url == url,
+              response.statusCode == 405, let allowed = response.value(forHTTPHeaderField: "Allow")
+        else { return false }
+        return allowed.split(separator: ",").contains {
+            $0.trimmingCharacters(in: .whitespaces).uppercased() == "POST"
+        }
+    }
+
+    func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution {
+        let resolution = try await streamBuilder.resolvePlayback(
+            for: itemID.jellyfinItemID,
+            maxStreamingBitrate: maxStreamingBitrate,
+            startTimeTicks: 0,
+            promotionalClip: true
+        )
+        return playbackSource(resolution)
+    }
+
+    func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection {
+        struct Body: Encodable {
+            let itemId: UUID
+            let placement: PromoPlacement
+            let attemptId: UUID
+            let startPositionTicks: Int
+            let fromBeginning: Bool
+        }
+
+        let request = Request<PromoSelection>(
+            path: Self.promoSelectionPath, method: .post,
+            body: Body(
+                itemId: itemID, placement: placement, attemptId: attemptID,
+                startPositionTicks: startPositionTicks, fromBeginning: fromBeginning
+            )
+        )
+        return try await client.send(request).value
+    }
+
+    func promoStarted(itemID: UUID, selectionID: UUID) async throws {
+        struct Body: Encodable {
+            let selectionId: UUID
+            let itemId: UUID
+        }
+
+        try await client.send(Request<Void>(
+            path: "/Plugins/Projectionist/Promos/Started", method: .post,
+            body: Body(selectionId: selectionID, itemId: itemID)
+        ))
     }
 
     func playbackSegments(for itemID: String) async throws -> [PlaybackSegment] {

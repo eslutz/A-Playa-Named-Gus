@@ -924,6 +924,7 @@
     },
     "Character": {
     },
+    "Check Again": {},
     "Check the range. The minimum must be no greater than the maximum.": {
     },
     "Choose a library, playlist, collection, album, series, season, artist, or folder.": {
@@ -4726,6 +4727,7 @@
         }
       }
     },
+    "Checking for Projectionist Promos…": {},
     "Checking Jellyfin…": {
       "extractionState": "manual",
       "localizations": {
@@ -9320,6 +9322,9 @@
       "comment": "Book and audiobook detail presentation",
       "extractionState": "manual"
     },
+    "Projectionist Promos is required for promotional playback. Make sure the plugin is installed and reachable on your Jellyfin server.": {},
+    "Promos Before Movies": {},
+    "Promos Before and Between Episodes": {},
     "Public Profiles": {
       "comment": "Sign-in section title for public Jellyfin user profiles",
       "extractionState": "manual",
@@ -11889,11 +11894,17 @@
     "Skip": {
       "comment": "Next Up and video playlist interface."
     },
+    "Skip Clip": {
+      "comment": "Skip the current promotional clip"
+    },
     "Skip Credits": {
       "comment": "Action during a video's end credits"
     },
     "Skip Intro": {
       "comment": "Action during a video intro"
+    },
+    "Skip Promotions": {
+      "comment": "Continue directly to the movie or episode"
     },
     "Some Content Could Not Be Refreshed": {
       "comment": "Next Up and video playlist interface.",
