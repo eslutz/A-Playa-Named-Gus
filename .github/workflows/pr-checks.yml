@@ -21,6 +21,10 @@ concurrency:
 jobs:
   static-checks:
     name: PR Checks
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -33,17 +37,35 @@ jobs:
             !/Design/
           sparse-checkout-cone-mode: false
 
+      - name: Scan Swift for security issues with Semgrep
+        id: semgrep
+        run: |
+          mkdir -p "$RUNNER_TEMP/semgrep"
+          status=0
+          docker run --rm --volume "$PWD:/workspace:ro" --volume "$RUNNER_TEMP/semgrep:/results" \
+            --workdir /workspace semgrep/semgrep:1.188.0 \
+            semgrep scan --config p/swift --disable-version-check --metrics off --error \
+            --sarif-output=/results/semgrep.sarif Sources || status=$?
+          if [ -s "$RUNNER_TEMP/semgrep/semgrep.sarif" ]; then
+            echo "sarif=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+
+      - name: Upload Semgrep results to code scanning
+        if: ${{ !cancelled() && steps.semgrep.outputs.sarif == 'true' }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/semgrep/semgrep.sarif
+          category: semgrep
+
       - name: Lint Swift for formatting and code quality
         run: |
           docker run --rm --volume "$PWD:/workspace:ro" --workdir /workspace \
             ghcr.io/realm/swiftlint:latest lint --strict --no-cache
 
   macos-tests:
-    name: Gus PR Unit Tests and CodeQL
+    name: Gus PR Unit Tests
     needs: static-checks
-    permissions:
-      contents: read
-      security-events: write
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -71,12 +93,6 @@ jobs:
           git diff --exit-code --stat -- "$PROJECT" \
             || { echo "::error::Run SWIFT_DETERMINISTIC_HASHING=1 xcodegen generate and commit the project changes"; exit 1; }
 
-      - name: Initialize CodeQL for Swift
-        uses: github/codeql-action/init@v4
-        with:
-          languages: swift
-          build-mode: manual
-
       - name: Run Gus PR unit test plan
         run: |
           set -euo pipefail
@@ -98,11 +114,6 @@ jobs:
             -resultBundlePath "$evidence/macos-unit.xcresult" \
             COMPILATION_CACHE_ENABLE_CACHING=NO SWIFT_ENABLE_COMPILE_CACHE=NO \
             SWIFT_USE_INTEGRATED_DRIVER=NO test 2>&1 | tee "$evidence/macos-unit.log"
-
-      - name: Analyze Swift with CodeQL
-        uses: github/codeql-action/analyze@v4
-        with:
-          category: /language:swift
 
       - name: Verify recorded diagnostics and app architectures
         run: |
