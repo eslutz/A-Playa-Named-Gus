@@ -162,13 +162,15 @@ final class JellyfinMediaProviderSession: MediaProviderSession, PromoProviding {
         var offset = 0
         var rows = [MediaItem]()
         var more = true
+        var advertisedTotal: Int?
         while more && rows.count < start + limit {
             try Task.checkCancellation()
             let page = try await fetch(offset, max(100, limit))
             guard promoOptions.library == root else { throw CancellationError() }
+            advertisedTotal = try MediaPageLoader.validatedTotal(for: page, startIndex: offset, previousTotal: advertisedTotal)
             offset += page.items.count
             rows += try await visible(page.items)
-            more = !page.items.isEmpty && offset < (page.totalRecordCount ?? Int.max)
+            more = !page.items.isEmpty && offset < (advertisedTotal ?? Int.max)
         }
         return MediaItemPage(items: Array(rows.dropFirst(start).prefix(limit)), totalRecordCount: more ? nil : rows.count)
     }

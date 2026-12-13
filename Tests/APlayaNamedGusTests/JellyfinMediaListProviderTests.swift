@@ -56,6 +56,24 @@ struct JellyfinMediaListProviderTests {
         #expect(fixture.state.requests.last?.url?.path.hasSuffix("/Move/1") == true)
     }
 
+    @Test("Filtering preserves the advertised total when an incomplete page omits it")
+    func incompleteFilteredCollection() async throws {
+        let members = #"{"Items":[{"Id":"a","Type":"Movie"}],"TotalRecordCount":2}"#
+        let promos = #"{"Items":[],"TotalRecordCount":0}"#
+        let fixture = try NativeListFixture(jsonResponses: [(members, 200), (promos, 200), (#"{"Items":[]}"#, 200)])
+        let key = "test.promos." + UUID().uuidString
+        defer {
+            fixture.finish()
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        fixture.provider.promoKey = key
+        fixture.provider.promoOptions = PromoOptions(library: "promos", trailers: false)
+        await #expect(throws: GusError.self) {
+            _ = try await fixture.provider.collectionMembers(id: itemID, startIndex: 0, limit: 2)
+        }
+        #expect(fixture.state.requests.count == 3)
+    }
+
     @Test("Collections paginate visible members across hidden promotional rows")
     func filteredCollectionMembers() async throws {
         let members = #"{"Items":[{"Id":"clip","Type":"Movie"},{"Id":"a","Type":"Movie"},{"Id":"b","Type":"Movie"}],"TotalRecordCount":3}"#
