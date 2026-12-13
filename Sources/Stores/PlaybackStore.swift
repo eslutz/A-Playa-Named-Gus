@@ -252,6 +252,7 @@ final class PlaybackStore {
     }
 
     func prepare(startTimeTicks: Int? = nil, startsPlaying: Bool = true) async {
+        guard state != .loading else { return }
         await prepare(startTimeTicks: startTimeTicks, startsPlaying: startsPlaying, replacingCurrentItem: false)
     }
 
@@ -259,7 +260,7 @@ final class PlaybackStore {
         startTimeTicks: Int? = nil, startsPlaying: Bool = true, replacingCurrentItem: Bool,
         isAutomaticEpisode: Bool = false, allowsPromotions: Bool = true
     ) async {
-        guard session.isActive, state != .loading || replacingCurrentItem,
+        guard session.isActive,
               !isPresentingPromotion, player == nil || replacingCurrentItem else { return }
         let isRetry: Bool
         if case .failed = state {
@@ -818,7 +819,7 @@ final class PlaybackStore {
                     state = .loading
                     await session.playbackReports.flush()
                     guard !Task.isCancelled, preparationGeneration == tuneGeneration, session.isActive else { return }
-                    await prepare(startTimeTicks: 0, startsPlaying: startsPlaying && presentationIsActive)
+                    await prepare(startTimeTicks: 0, startsPlaying: startsPlaying && presentationIsActive, replacingCurrentItem: false)
                 } catch {
                     let failure = GusError(from: error)
                     guard let self, !Task.isCancelled, !failure.isCancellation,

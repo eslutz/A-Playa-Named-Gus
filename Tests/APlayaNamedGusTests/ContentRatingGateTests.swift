@@ -4,6 +4,13 @@ import Testing
 
 @Suite("Content rating gate")
 struct ContentRatingGateTests {
+    private func isolatedDefaults(_ name: String) throws -> UserDefaults {
+        let defaults = try #require(UserDefaults(suiteName: name))
+        // Host launch arguments otherwise override even a fresh suite's simulated age decisions.
+        defaults.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
+        return defaults
+    }
+
     @Test("rating strings map to ranks across movie and TV systems")
     func ratingRanks() {
         #expect(ContentRatingGate.rank(for: "G") == 0)
@@ -125,7 +132,7 @@ extension ContentRatingGateTests {
     @Test("Only a new system response relaxes the device ceiling")
     func sharedCeilingAndManualPreferences() throws {
         let name = "gus-age-tests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
+        let defaults = try isolatedDefaults(name)
         defer { defaults.removePersistentDomain(forName: name) }
         let rated = MediaItem(officialRating: "TV-MA", type: .series)
         let unrated = MediaItem(officialRating: "Unknown", type: .movie)
@@ -163,7 +170,7 @@ extension ContentRatingGateTests {
         @MainActor @Test("CarPlay and Siri require an established age decision before a foreground window opens")
         func externalMediaAgePolicy() async throws {
             let name = "gus-external-age-\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: name))
+            let defaults = try isolatedDefaults(name)
             defer { defaults.removePersistentDomain(forName: name) }
             let scope = AccountScope(serverID: "example", userID: "user")
             let access = AgeRangeAccess(scope: scope, defaults: defaults)
@@ -185,7 +192,7 @@ extension ContentRatingGateTests {
         @MainActor @Test("A declined optional offer stays dismissed for that Jellyfin account")
         func optionalOfferAndSwitching() async throws {
             let name = "gus-age-tests-\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: name))
+            let defaults = try isolatedDefaults(name)
             defer { defaults.removePersistentDomain(forName: name) }
             let first = AccountScope(serverID: "a", userID: "one")
             let second = AccountScope(serverID: "a", userID: "two")
@@ -215,7 +222,7 @@ extension ContentRatingGateTests {
         @MainActor @Test("Required sharing guards direct access until Apple supplies a range")
         func requiredCheckAndOfflinePolicy() async throws {
             let name = "gus-age-tests-\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: name))
+            let defaults = try isolatedDefaults(name)
             defer { defaults.removePersistentDomain(forName: name) }
             let scope = AccountScope(serverID: "a", userID: "one")
             let item = MediaItem(officialRating: "G", type: .movie)

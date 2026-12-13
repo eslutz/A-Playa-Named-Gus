@@ -177,6 +177,12 @@ jobs:
       - name: Select stable Xcode on Apple Silicon
         run: bash Scripts/select-ci-xcode.sh
 
+      # Stale devices for missing runtimes trigger Xcode discovery warnings even
+      # when the explicit test destination uses another platform.
+      - name: Remove unavailable simulators on the ephemeral runner
+        if: runner.environment == 'github-hosted'
+        run: xcrun simctl delete unavailable
+
       - name: Select an available simulator
         env:
           RUNTIME: ${{ matrix.runtime }}

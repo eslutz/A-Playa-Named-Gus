@@ -7,12 +7,12 @@ import Testing
 @MainActor
 @Suite("TV video presentation lifecycle", .serialized)
 struct TVPlaybackLifecycleTests {
-    private func fixture(playbackURL: URL? = nil) throws -> (store: PlaybackStore, provider: FakeMediaProviderSession) {
+    private func fixture(playbackURL: URL? = nil, live: Bool = false) throws -> (store: PlaybackStore, provider: FakeMediaProviderSession) {
         let url = try playbackURL ?? RepositoryTestFixtures.url(for: "Tests/Fixtures/OfflinePlaylist.mov")
         let source = MediaSource(id: "fixture-source", mediaStreams: [
             MediaStreamInfo(codec: "subrip", index: 7, language: "eng", title: "External Captions", type: .subtitle, isExternal: true),
         ])
-        let item = MediaItem(id: "fixture", mediaSources: [source], type: .movie)
+        let item = MediaItem(id: "fixture", mediaSources: [source], type: live ? .liveChannel : .movie)
         let provider = FakeMediaProviderSession(capabilities: ProviderCapabilities())
         provider.itemHandler = { _ in item }
         provider.playbackHandler = {
@@ -25,11 +25,39 @@ struct TVPlaybackLifecycleTests {
             mediaProvider: provider
         )
         let store = PlaybackStore(request: PlaybackRequest(item: item), session: session, playbackRefresh: PlaybackRefreshStore())
-        store.usesPlaylistOrder = true
+        store.usesPlaylistOrder = !live
         return (store, provider)
     }
 
     #if os(tvOS)
+        @Test("Tuning a channel prepares the replacement after flushing playback reports")
+        func tuneFromLoading() async throws {
+            let (store, provider) = try fixture(live: true)
+            defer { store.teardown() }
+            let first = store.item
+            let next = MediaItem(id: "second", officialRating: "TV-G", type: .liveChannel)
+            provider.liveTVChannelsHandler = { _, _ in MediaItemPage(items: [first, next], totalRecordCount: 2) }
+            provider.itemHandler = { id in id == next.id ? next : first }
+            await store.prepare()
+            for _ in 0 ..< 250 {
+                if store.canTuneAdjacentChannel {
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            try #require(store.canTuneAdjacentChannel)
+            store.tuneAdjacentChannel(.up)
+            for _ in 0 ..< 250 {
+                if store.item.id == next.id, store.state == .ready {
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(store.item.id == next.id)
+            #expect(store.state == .ready)
+            #expect(store.player != nil)
+        }
+
         @Test("Channel buttons follow the eligible lineup in either direction")
         func adjacentLiveChannelNavigation() {
             let first = MediaItem(id: "first", officialRating: "TV-G", type: .liveChannel)
