@@ -488,7 +488,7 @@ private struct PublicUserProfileRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(profile.displayName)
                     .font(.headline)
-                if profile.user.hasPassword == false {
+                if profile.user.legacyPasswordFlag == false {
                     Text("No password required")
                         .font(.caption)
                         .foregroundStyle(.secondary)

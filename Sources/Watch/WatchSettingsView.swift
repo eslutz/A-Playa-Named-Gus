@@ -56,6 +56,8 @@ struct WatchSettingsView: View {
             }
 
             Section {
+                PromoPlaybackToggles(session: session)
+                    .id(session.lease)
                 Toggle("Remember Episode Tracks for This Account", isOn: $rememberPlaybackTracks)
                     .onChange(of: rememberPlaybackTracks) { _, enabled in
                         PlaybackTrackMemory.shared.setEnabled(enabled, scope: session.references.scope)
@@ -80,6 +82,7 @@ struct WatchSettingsView: View {
                 LabeledContent("Version", value: DeviceIdentity.appVersion)
             }
         }
+
         .navigationTitle("Settings")
         .task {
             rememberPlaybackTracks = PlaybackTrackMemory.shared.isEnabled(scope: session.references.scope)

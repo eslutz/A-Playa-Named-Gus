@@ -79,6 +79,9 @@ struct SettingsView: View {
                 }
                 Toggle("Auto-Play Next Episode", isOn: $autoPlayNextEpisode)
                     .gusSwitchTint()
+                PromoPlaybackToggles(session: session)
+                    .id(session.lease)
+                    .gusSwitchTint()
                 #if os(iOS)
                     if siriAuthorization == .notDetermined {
                         Button("Enable Siri Playback") {
@@ -257,6 +260,7 @@ struct SettingsView: View {
                 LabeledContent("Device", value: DeviceIdentity.deviceName)
             }
         }
+
         .task(id: session.references.scope) {
             rememberPlaybackTracks = PlaybackTrackMemory.shared.isEnabled(scope: session.references.scope)
         }

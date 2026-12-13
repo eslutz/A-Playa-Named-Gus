@@ -13,11 +13,11 @@ struct JellyfinMediaListProviderTests {
 
     @Test("Only a verified owner with no shares and no open access can automate a private list")
     func privateListOwnerProof() async throws {
-        let privateFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"Shares":[],"OpenAccess":false}"#, 200)])
+        let privateFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"ItemIds":[],"Shares":[],"OpenAccess":false}"#, 200)])
         defer { privateFixture.finish() }
         #expect(try await privateFixture.provider.ownsPrivatePlaylist(id: listID))
         #expect(privateFixture.state.requests.map { $0.url?.lastPathComponent } == ["Users", ServerMediaListID.string(listID)])
-        let publicFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"Shares":[],"OpenAccess":true}"#, 200)])
+        let publicFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"ItemIds":[],"Shares":[],"OpenAccess":true}"#, 200)])
         defer { publicFixture.finish() }
         #expect(try await !publicFixture.provider.ownsPrivatePlaylist(id: listID))
         let editorFixture = try NativeListFixture(statusCode: 403)
@@ -40,12 +40,65 @@ struct JellyfinMediaListProviderTests {
         #expect(fixture.state.requests.count == 1)
     }
 
+    @Test("Playlist moves account for hidden promotional rows")
+    func filteredPlaylistMove() async throws {
+        let members = #"{"Items":[{"Id":"clip","Type":"Movie"},{"Id":"a","Type":"Movie"},{"Id":"b","Type":"Movie"}],"TotalRecordCount":3}"#
+        let promos = #"{"Items":[{"Id":"clip","Type":"Movie"}],"TotalRecordCount":1}"#
+        let fixture = try NativeListFixture(jsonResponses: [(members, 200), (promos, 200), ("", 204)])
+        let key = "test.promos." + UUID().uuidString
+        defer {
+            fixture.finish()
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        fixture.provider.promoKey = key
+        fixture.provider.promoOptions = PromoOptions(library: "promos", trailers: false)
+        try await fixture.provider.moveMediaListEntry(id: listID, entryID: entryID, to: 0)
+        #expect(fixture.state.requests.last?.url?.path.hasSuffix("/Move/1") == true)
+    }
+
+    @Test("Filtering preserves the advertised total when an incomplete page omits it")
+    func incompleteFilteredCollection() async throws {
+        let members = #"{"Items":[{"Id":"a","Type":"Movie"}],"TotalRecordCount":2}"#
+        let promos = #"{"Items":[],"TotalRecordCount":0}"#
+        let fixture = try NativeListFixture(jsonResponses: [(members, 200), (promos, 200), (#"{"Items":[]}"#, 200)])
+        let key = "test.promos." + UUID().uuidString
+        defer {
+            fixture.finish()
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        fixture.provider.promoKey = key
+        fixture.provider.promoOptions = PromoOptions(library: "promos", trailers: false)
+        await #expect(throws: GusError.self) {
+            _ = try await fixture.provider.collectionMembers(id: itemID, startIndex: 0, limit: 2)
+        }
+        #expect(fixture.state.requests.count == 3)
+    }
+
+    @Test("Collections paginate visible members across hidden promotional rows")
+    func filteredCollectionMembers() async throws {
+        let members = #"{"Items":[{"Id":"clip","Type":"Movie"},{"Id":"a","Type":"Movie"},{"Id":"b","Type":"Movie"}],"TotalRecordCount":3}"#
+        let promos = #"{"Items":[{"Id":"clip","Type":"Movie"}],"TotalRecordCount":1}"#
+        let fixture = try NativeListFixture(jsonResponses: [(members, 200), (promos, 200), (members, 200)])
+        let key = "test.promos." + UUID().uuidString
+        defer {
+            fixture.finish()
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        fixture.provider.promoKey = key
+        fixture.provider.promoOptions = PromoOptions(library: "promos", trailers: false)
+        let first = try await fixture.provider.collectionMembers(id: itemID, startIndex: 0, limit: 1)
+        let second = try await fixture.provider.collectionMembers(id: itemID, startIndex: 1, limit: 1)
+        #expect(first.items.compactMap(\.id) == ["a"])
+        #expect(second.items.compactMap(\.id) == ["b"])
+        #expect(first.totalRecordCount == 2 && second.totalRecordCount == 2)
+    }
+
     @Test("A newer person kind and an offset-less timestamp preserve collection members and ratings")
     func compatibleMemberMetadata() async throws {
         let fixture = try NativeListFixture(jsonResponses: [(#"""
         {"Items":[
           {"Id":"one","Name":"Feature","Type":"Movie","OfficialRating":"R","PremiereDate":"2025-08-03T18:24:59.1234567",
-           "People":[{"Name":"Reader","Type":"Narrator","Role":"Narration"}],"UserData":{"PlayedPercentage":30}},
+           "People":[{"Name":"Reader","Type":"Narrator","Role":"Narration"}],"UserData":{"Key":"one","PlayedPercentage":30}},
           {"Id":"two","Type":"Series","PremiereDate":"2025-08-03T14:24:59.1234567-04:00"}
         ],"TotalRecordCount":2}
         """#, 200)])

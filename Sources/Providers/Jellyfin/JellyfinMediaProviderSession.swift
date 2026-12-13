@@ -1,8 +1,9 @@
 import Foundation
+import Get
 import JellyfinAPI
 
 @MainActor
-final class JellyfinMediaProviderSession: MediaProviderSession {
+final class JellyfinMediaProviderSession: MediaProviderSession, PromoProviding {
     let providerKind: MediaProviderKind = .jellyfin
     let capabilities = ProviderCapabilities()
 
@@ -21,6 +22,12 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
     }
 
     func userViews() async throws -> [MediaItem] {
+        let views = try await promoLibraries()
+        guard let root = promoOptions.library else { return views }
+        return views.filter { $0.id != root }
+    }
+
+    func promoLibraries() async throws -> [MediaItem] {
         let parameters = Paths.GetUserViewsParameters(userID: userID)
         let response = try await NetworkRetryPolicy.idempotent.run {
             try await client.send(Paths.getUserViews(parameters: parameters).withResponse(JellyfinLibraryViews.self))
@@ -44,10 +51,19 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             enableTotalRecordCount: true,
             enableImages: true
         )
-        let response = try await NetworkRetryPolicy.idempotent.run {
-            try await client.browse(Paths.getResumeItems(parameters: parameters))
+        return try await visiblePage(start: startIndex, limit: limit) { offset, size in
+            var page = parameters
+            page.startIndex = offset
+            page.limit = size
+            let request = Paths.getResumeItems(parameters: page)
+            let response = try await NetworkRetryPolicy.idempotent.run {
+                try await client.browse(request)
+            }
+            return MediaItemPage(
+                items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []),
+                totalRecordCount: response.value.totalRecordCount
+            )
         }
-        return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []), totalRecordCount: response.value.totalRecordCount)
     }
 
     func nextUpItemsPage(startIndex: Int, limit: Int) async throws -> MediaItemPage {
@@ -70,10 +86,19 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             enableTotalRecordCount: true,
             enableResumable: true
         )
-        let response = try await NetworkRetryPolicy.idempotent.run {
-            try await client.browse(Paths.getNextUp(parameters: parameters))
+        return try await visiblePage(start: startIndex, limit: limit) { offset, size in
+            var page = parameters
+            page.startIndex = offset
+            page.limit = size
+            let request = Paths.getNextUp(parameters: page)
+            let response = try await NetworkRetryPolicy.idempotent.run {
+                try await client.browse(request)
+            }
+            return MediaItemPage(
+                items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []),
+                totalRecordCount: response.value.totalRecordCount
+            )
         }
-        return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []), totalRecordCount: response.value.totalRecordCount)
     }
 
     func latestMedia(in library: MediaItem, limit: Int) async throws -> [MediaItem] {
@@ -89,7 +114,7 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
         let response = try await NetworkRetryPolicy.idempotent.run {
             try await client.browse(Paths.getLatestMedia(parameters: parameters))
         }
-        return JellyfinMediaItemMapper.mediaItems(from: response.value)
+        return try await visible(JellyfinMediaItemMapper.mediaItems(from: response.value))
     }
 
     func items(query: MediaItemQuery) async throws -> MediaItemPage {
@@ -116,13 +141,38 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             enableTotalRecordCount: true,
             enableImages: true
         )
-        let response = try await NetworkRetryPolicy.idempotent.run {
-            try await client.browse(Paths.getItems(parameters: parameters))
+        return try await visiblePage(start: query.startIndex, limit: query.limit) { offset, size in
+            var page = parameters
+            page.startIndex = offset
+            page.limit = size
+            let request = Paths.getItems(parameters: page)
+            let response = try await NetworkRetryPolicy.idempotent.run {
+                try await client.browse(request)
+            }
+            return MediaItemPage(
+                items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []),
+                totalRecordCount: response.value.totalRecordCount
+            )
         }
-        return MediaItemPage(
-            items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []),
-            totalRecordCount: response.value.totalRecordCount
-        )
+    }
+
+    /// Callers paginate by visible rows. A filtered server offset would duplicate or skip items.
+    private func visiblePage(start: Int, limit: Int, fetch: (Int, Int) async throws -> MediaItemPage) async throws -> MediaItemPage {
+        guard let root = promoOptions.library, limit > 0 else { return try await fetch(start, limit) }
+        var offset = 0
+        var rows = [MediaItem]()
+        var more = true
+        var advertisedTotal: Int?
+        while more && rows.count < start + limit {
+            try Task.checkCancellation()
+            let page = try await fetch(offset, max(100, limit))
+            guard promoOptions.library == root else { throw CancellationError() }
+            advertisedTotal = try MediaPageLoader.validatedTotal(for: page, startIndex: offset, previousTotal: advertisedTotal)
+            offset += page.items.count
+            rows += try await visible(page.items)
+            more = !page.items.isEmpty && offset < (advertisedTotal ?? Int.max)
+        }
+        return MediaItemPage(items: Array(rows.dropFirst(start).prefix(limit)), totalRecordCount: more ? nil : rows.count)
     }
 
     /// A legacy name-only tag may match several similarly named entities.
@@ -170,14 +220,14 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
         let response = try await NetworkRetryPolicy.idempotent.run {
             try await client.browse(Paths.getSimilarItems(itemID: itemID, parameters: parameters))
         }
-        return JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? [])
+        return try await visible(JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []))
     }
 
     func specialFeatures(itemID: String) async throws -> [MediaItem] {
         let response = try await NetworkRetryPolicy.idempotent.run {
             try await client.browse(Paths.getSpecialFeatures(itemID: itemID, userID: userID))
         }
-        return JellyfinMediaItemMapper.mediaItems(from: response.value)
+        return try await visible(JellyfinMediaItemMapper.mediaItems(from: response.value))
     }
 
     func seasons(seriesID: String) async throws -> [MediaItem] {
@@ -190,7 +240,7 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
         let response = try await NetworkRetryPolicy.idempotent.run {
             try await client.browse(Paths.getSeasons(seriesID: seriesID, parameters: parameters))
         }
-        return JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? [])
+        return try await visible(JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []))
     }
 
     func episodesPage(seriesID: String, seasonID: String, startIndex: Int, limit: Int) async throws -> MediaItemPage {
@@ -204,13 +254,14 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             enableUserData: true,
             sortBy: .indexNumber
         )
-        let response = try await NetworkRetryPolicy.idempotent.run {
-            try await client.browse(Paths.getEpisodes(seriesID: seriesID, parameters: parameters))
+        return try await visiblePage(start: startIndex, limit: limit) { offset, size in
+            var options = parameters
+            options.startIndex = offset
+            options.limit = size
+            let request = Paths.getEpisodes(seriesID: seriesID, parameters: options)
+            let page = try await NetworkRetryPolicy.idempotent.run { try await client.browse(request) }.value
+            return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: page.items ?? []), totalRecordCount: page.totalRecordCount)
         }
-        return MediaItemPage(
-            items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []),
-            totalRecordCount: response.value.totalRecordCount
-        )
     }
 
     func primaryImageURL(for item: MediaItem, context: ImageURLBuilder.ImageContext) -> URL? {
@@ -251,7 +302,11 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             startTimeTicks: startTimeTicks,
             stereoLayout: stereoLayout
         )
-        return PlaybackSourceResolution(
+        return playbackSource(resolution)
+    }
+
+    private func playbackSource(_ resolution: StreamURLBuilder.Resolution) -> PlaybackSourceResolution {
+        PlaybackSourceResolution(
             url: resolution.url,
             playSessionID: resolution.playSessionID,
             mediaSourceID: resolution.mediaSourceID,
@@ -262,6 +317,158 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             resource: resolution.resource,
             isLive: resolution.mediaSource?.liveStreamID != nil
         )
+    }
+
+    var promoKey = ""
+    var promoOptions: PromoOptions {
+        get { PromoOptions.load(promoKey) }
+        set {
+            guard !promoKey.isEmpty, let data = try? JSONEncoder().encode(newValue) else { return }
+            UserDefaults.standard.set(data, forKey: promoKey)
+            cancelPromoRefresh()
+            membership = nil
+        }
+    }
+
+    private var membership: (root: String, ids: Set<String>, date: Date)?
+    private var catalog: (options: PromoOptions, clips: [PromoCandidate], date: Date)?
+    private var backgroundRefresh: Task<Void, Never>?
+
+    func warmPromos() {
+        guard backgroundRefresh == nil else { return }
+        backgroundRefresh = Task { [weak self] in
+            guard let self else { return }
+            defer { backgroundRefresh = nil }
+            _ = try? await refreshPromos()
+        }
+    }
+
+    func cancelPromoRefresh() {
+        backgroundRefresh?.cancel()
+        catalog = nil
+    }
+
+    private var placements = [UUID: PromoPlacement]()
+
+    private func libraryContents(_ root: String?, movies: Bool = false) async throws -> [BaseItemDto] {
+        var result = [BaseItemDto]()
+        while true {
+            try Task.checkCancellation()
+            var parameters = Paths.GetItemsParameters(userID: userID)
+            parameters.startIndex = result.count
+            parameters.limit = 200
+            parameters.parentID = root
+            parameters.isRecursive = true
+            parameters.fields = [.genres]
+            parameters.enableImages = false
+            parameters.enableUserData = false
+            if movies {
+                parameters.includeItemTypes = [.movie]
+                parameters.hasTrailer = true
+            }
+            let page = try await client.browse(Paths.getItems(parameters: parameters)).value
+            guard let items = page.items, !items.isEmpty else { break }
+            result += items
+            if result.count >= (page.totalRecordCount ?? Int.max) || (page.totalRecordCount == nil && items.count < 200) {
+                break
+            }
+        }
+        return result
+    }
+
+    private func visible(_ items: [MediaItem]) async throws -> [MediaItem] {
+        guard let root = promoOptions.library, !items.isEmpty else { return items }
+        if membership?.root != root || (membership?.date.timeIntervalSinceNow ?? -999) < -60 {
+            let contents: [BaseItemDto]
+            do {
+                contents = try await libraryContents(root)
+            } catch {
+                // Losing access to the designated library must not disable ordinary browsing.
+                let views = try await promoLibraries()
+                guard !views.contains(where: { $0.id == root }) else { throw error }
+                contents = []
+            }
+            guard promoOptions.library == root else { throw CancellationError() }
+            membership = (root, Set(contents.compactMap(\.id)).union([root]), Date())
+        }
+        let hidden = membership?.ids ?? []
+        return items.filter { !hidden.contains($0.id ?? "") && !hidden.contains($0.parentID ?? "") }
+    }
+
+    func refreshPromos() async throws -> Int {
+        let options = promoOptions
+        var clips = [PromoCandidate]()
+        if let root = options.library {
+            let views = try await promoLibraries()
+            let contents = views.contains { $0.id == root } ? try await libraryContents(root) : []
+            guard options == promoOptions else { throw CancellationError() }
+            membership = (root, Set(contents.compactMap(\.id)).union([root]), Date())
+            for dto in contents where dto.mediaType == .video && dto.isFolder != true {
+                clips.append(PromoCandidate(item: JellyfinMediaItemMapper.mediaItem(from: dto), movie: nil))
+            }
+        }
+        if options.trailers {
+            let movies = try await libraryContents(nil, movies: true)
+            for movie in movies {
+                try Task.checkCancellation()
+                guard let id = movie.id, membership?.ids.contains(id) != true else { continue }
+                let request = Paths.getLocalTrailers(itemID: id, userID: userID)
+                guard let trailers = try? await client.browse(request).value else { continue }
+                for trailer in trailers {
+                    var item = JellyfinMediaItemMapper.mediaItem(from: trailer)
+                    item.genres = movie.genres ?? []
+                    clips.append(PromoCandidate(item: item, movie: id))
+                }
+            }
+        }
+        try Task.checkCancellation()
+        guard options == promoOptions else { throw CancellationError() }
+        catalog = (options, clips, Date())
+        return Set(clips.filter { $0.allowed(options) }.compactMap { $0.item.id }).count
+    }
+
+    func isPromoSelectionAvailable() async -> Bool {
+        (try? await refreshPromos()) ?? 0 > 0
+    }
+
+    func resolvePromo(for itemID: UUID, maxStreamingBitrate: Int) async throws -> PlaybackSourceResolution {
+        let resolution = try await streamBuilder.resolvePlayback(
+            for: itemID.jellyfinItemID,
+            maxStreamingBitrate: maxStreamingBitrate,
+            startTimeTicks: 0,
+            promotionalClip: true
+        )
+        return playbackSource(resolution)
+    }
+
+    func selectPromo(for itemID: UUID, placement: PromoPlacement, attemptID: UUID, startPositionTicks: Int, fromBeginning: Bool) async throws -> PromoSelection {
+        let empty = PromoSelection(version: 1, selectionId: nil, items: [])
+        let options = promoOptions
+        guard startPositionTicks == 0, !promoKey.isEmpty else { return empty }
+        if let catalog, catalog.date.timeIntervalSinceNow < -900 {
+            warmPromos()
+        }
+        guard let catalog, catalog.options == options, catalog.date.timeIntervalSinceNow > -3600 else {
+            warmPromos()
+            return empty
+        }
+        let target = try await item(id: itemID.jellyfinItemID)
+        guard fromBeginning || (target.userData?.playbackPositionTicks ?? 0) == 0 else { return empty }
+        let history = UserDefaults.standard.dictionary(forKey: promoKey + ".history") as? [String: Double] ?? [:]
+        let ids = options.select(catalog.clips, target: target, placement: placement, history: history, now: Date().timeIntervalSince1970)
+        placements = [attemptID: placement]
+        return PromoSelection(version: 1, selectionId: attemptID, items: ids)
+    }
+
+    func promoStarted(itemID: UUID, selectionID: UUID) async throws {
+        let key = promoKey + ".history"
+        var history = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
+        let now = Date().timeIntervalSince1970
+        history[itemID.jellyfinItemID] = now
+        if let placement = placements[selectionID], placement != .movieStart {
+            history["episode"] = now
+        }
+        UserDefaults.standard.set(history.filter { now - $0.value < 604_800 }, forKey: key)
     }
 
     func playbackSegments(for itemID: String) async throws -> [PlaybackSegment] {
@@ -380,13 +587,14 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             limit: limit,
             isAddCurrentProgram: true
         )
-        let response = try await NetworkRetryPolicy.idempotent.run {
-            try await client.browse(Paths.getLiveTvChannels(parameters: parameters))
+        return try await visiblePage(start: startIndex, limit: limit) { offset, size in
+            var options = parameters
+            options.startIndex = offset
+            options.limit = size
+            let request = Paths.getLiveTvChannels(parameters: options)
+            let page = try await NetworkRetryPolicy.idempotent.run { try await client.browse(request) }.value
+            return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: page.items ?? []), totalRecordCount: page.totalRecordCount)
         }
-        return MediaItemPage(
-            items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []),
-            totalRecordCount: response.value.totalRecordCount
-        )
     }
 
     func liveTVRecordingsPage(startIndex: Int, limit: Int) async throws -> MediaItemPage {
@@ -397,10 +605,14 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             fields: Self.playbackMetadataFields,
             enableTotalRecordCount: true
         )
-        let response = try await NetworkRetryPolicy.idempotent.run {
-            try await client.browse(Paths.getRecordings(parameters: parameters))
+        return try await visiblePage(start: startIndex, limit: limit) { offset, size in
+            var options = parameters
+            options.startIndex = offset
+            options.limit = size
+            let request = Paths.getRecordings(parameters: options)
+            let page = try await NetworkRetryPolicy.idempotent.run { try await client.browse(request) }.value
+            return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: page.items ?? []), totalRecordCount: page.totalRecordCount)
         }
-        return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: response.value.items ?? []), totalRecordCount: response.value.totalRecordCount)
     }
 
     func liveTVTimers() async throws -> [LiveTVTimer] {
@@ -504,33 +716,34 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
         }
     }
 
+    private func visiblePlaylistMembers(id: UUID) async throws -> [(offset: Int, element: BaseItemDto)] {
+        var results: [BaseItemDto] = []
+        var startIndex = 0
+        while true {
+            try Task.checkCancellation()
+            let parameters = Paths.GetPlaylistItemsParameters(userID: userID, startIndex: startIndex, limit: Self.listPageSize, fields: Self.playbackMetadataFields, enableImages: true, enableUserData: true)
+            let page = try await NetworkRetryPolicy.idempotent.run {
+                try await client.browse(Paths.getPlaylistItems(playlistID: ServerMediaListID.string(id), parameters: parameters))
+            }.value
+            let items = page.items ?? []
+            results.append(contentsOf: items)
+            startIndex += items.count
+            if items.isEmpty || page.totalRecordCount.map({ startIndex >= $0 }) == true {
+                break
+            }
+            // A server may cap each response below our requested size. Continue
+            // until the advertised total or an empty page, rather than truncate.
+        }
+        let allowed = try await visible(JellyfinMediaItemMapper.mediaItems(from: results))
+        let ids = Set(allowed.compactMap(\.id))
+        return results.enumerated().filter { ids.contains($0.element.id ?? "") }
+    }
+
     func mediaList(id: UUID, kind: ServerMediaListKind) async throws -> ServerMediaList {
         do {
             let header = try await listHeader(id: id, kind: kind)
             let canEdit = await canEditPlaylist(id: id)
-            let members: [BaseItemDto]
-            if kind == .playlist {
-                var results: [BaseItemDto] = []
-                var startIndex = 0
-                while true {
-                    try Task.checkCancellation()
-                    let parameters = Paths.GetPlaylistItemsParameters(userID: userID, startIndex: startIndex, limit: Self.listPageSize, fields: Self.playbackMetadataFields, enableImages: true, enableUserData: true)
-                    let page = try await NetworkRetryPolicy.idempotent.run {
-                        try await client.browse(Paths.getPlaylistItems(playlistID: ServerMediaListID.string(id), parameters: parameters))
-                    }.value
-                    let items = page.items ?? []
-                    results.append(contentsOf: items)
-                    startIndex += items.count
-                    if items.isEmpty || page.totalRecordCount.map({ startIndex >= $0 }) == true {
-                        break
-                    }
-                    // A server may cap each response below our requested size. Continue
-                    // until the advertised total or an empty page, rather than truncate.
-                }
-                members = results
-            } else {
-                members = []
-            }
+            let members = kind == .playlist ? try await visiblePlaylistMembers(id: id).map(\.element) : []
             return try ServerMediaList(id: id, name: header.name ?? String(localized: "Untitled", comment: "Fallback item title"), kind: kind, entries: JellyfinMediaItemMapper.mediaListEntries(from: members, kind: kind), canEdit: canEdit, entriesLoaded: true, primaryImageTag: header.imageTags?["Primary"], overview: header.overview)
         } catch {
             throw mediaListError(error)
@@ -588,7 +801,7 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
                 let current = try await mediaList(id: id, kind: kind)
                 let existing = Set(current.entries.compactMap(\.item.id).map(normalizedMediaID))
                 guard existing.isDisjoint(with: itemIDs.map(normalizedMediaID)) else { throw repeatedPlaylistItemsError() }
-                _ = try await client.send(Paths.addItemToPlaylist(playlistID: ServerMediaListID.string(id), ids: itemIDs, userID: userID))
+                _ = try await client.send(Paths.addItemToPlaylist(playlistID: ServerMediaListID.string(id), parameters: .init(ids: itemIDs, userID: userID)))
             }
         } catch {
             throw mediaListError(error)
@@ -611,7 +824,15 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
     func moveMediaListEntry(id: UUID, entryID: UUID, to index: Int) async throws {
         do {
             guard index >= 0 else { throw GusError.server(String(localized: "The playlist position is invalid.", comment: "Invalid native playlist move position")) }
-            _ = try await client.send(Paths.moveItem(playlistID: ServerMediaListID.string(id), itemID: ServerMediaListID.string(entryID), newIndex: index))
+            var serverIndex = index
+            if promoOptions.library != nil {
+                let members = try await visiblePlaylistMembers(id: id)
+                guard members.indices.contains(index) else {
+                    throw GusError.server(String(localized: "The playlist position is invalid.", comment: "Invalid native playlist move position"))
+                }
+                serverIndex = members[index].offset
+            }
+            _ = try await client.send(Paths.moveItem(playlistID: ServerMediaListID.string(id), itemID: ServerMediaListID.string(entryID), newIndex: serverIndex))
         } catch {
             throw mediaListError(error)
         }
@@ -677,7 +898,7 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
             let shares = try await client.send(Paths.getPlaylistUsers(playlistID: nativeID)).value
             guard shares.isEmpty else { return false }
             let list = try await client.send(Paths.getPlaylist(playlistID: nativeID)).value
-            return list.isOpenAccess == false && list.shares?.isEmpty == true
+            return list.isOpenAccess == false && list.shares.isEmpty == true
         } catch {
             let failure = GusError(from: error)
             if failure == .forbidden || failure == .notFound {
@@ -853,11 +1074,17 @@ final class JellyfinMediaProviderSession: MediaProviderSession {
 
     private func collectionQuery(parentID: String?, startIndex: Int, limit: Int) async throws -> MediaItemPage {
         let parameters = Paths.GetItemsParameters(userID: userID, startIndex: startIndex, limit: limit, isRecursive: parentID == nil, parentID: parentID, fields: parentID == nil ? Self.metadataFields : Self.playbackMetadataFields, includeItemTypes: parentID == nil ? [.boxSet] : nil, sortBy: parentID == nil ? [.sortName] : nil, enableUserData: true, enableTotalRecordCount: true, enableImages: true)
-        let page = try await NetworkRetryPolicy.idempotent.run { try await client.browse(Paths.getItems(parameters: parameters)) }.value
-        guard page.items != nil || page.totalRecordCount == 0 else {
-            throw GusError.server(String(localized: "The server returned an incomplete collection. Try again."))
+        return try await visiblePage(start: startIndex, limit: limit) { offset, size in
+            var options = parameters
+            options.startIndex = offset
+            options.limit = size
+            let request = Paths.getItems(parameters: options)
+            let page = try await NetworkRetryPolicy.idempotent.run { try await client.browse(request) }.value
+            guard page.items != nil || page.totalRecordCount == 0 else {
+                throw GusError.server(String(localized: "The server returned an incomplete collection. Try again."))
+            }
+            return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: page.items ?? []), totalRecordCount: page.totalRecordCount)
         }
-        return MediaItemPage(items: JellyfinMediaItemMapper.mediaItems(from: page.items ?? []), totalRecordCount: page.totalRecordCount)
     }
 
     private func collectionHeader(_ id: String) async throws -> BaseItemDto {

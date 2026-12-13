@@ -104,7 +104,9 @@ final class VideoPlaylistPlaybackCoordinator {
 
     func retry(_ player: PlaybackStore) async {
         errorMessage = nil
-        await prepareCurrent(player, ticks: player.hasStartedPlayback ? player.positionTicks : requestedTicks)
+        await prepareCurrent(
+            player, ticks: player.hasStartedPlayback ? player.positionTicks : requestedTicks, allowsPromotions: false
+        )
     }
 
     func checkpoint(_ player: PlaybackStore, activity: Bool = false) {
@@ -121,7 +123,9 @@ final class VideoPlaylistPlaybackCoordinator {
         player.teardown()
     }
 
-    private func prepareCurrent(_ player: PlaybackStore, ticks: Int?, startsPlaying: Bool = true) async {
+    private func prepareCurrent(
+        _ player: PlaybackStore, ticks: Int?, startsPlaying: Bool = true, allowsPromotions: Bool = true
+    ) async {
         normalizeEntryIDs()
         guard active, !pending else { return }
         pending = true
@@ -160,7 +164,10 @@ final class VideoPlaylistPlaybackCoordinator {
             guard ContentRatingGate.admitsStored(item) else { throw GusError.server(String(localized: "This item is restricted.")) }
             let requested = requestedEntryID.map { serverLists.resolvedEntryID($0, inList: playlistID, scope: scope) }
             let request = requested == resolvedCurrent && entryRequest?.item.id == item.id ? entryRequest : nil
-            await player.playPlaylistItem(item, startTimeTicks: ticks, request: request, startsPlaying: startsPlaying)
+            await player.playPlaylistItem(
+                item, startTimeTicks: ticks, request: request, startsPlaying: startsPlaying,
+                allowsPromotions: allowsPromotions
+            )
             try Task.checkCancellation()
             guard active, player.hasStartedPlayback else { return }
             guard playlists.setCursor(id: stateID, entryID: resolvedCurrent, positionTicks: ticks, finished: false, scope: scope) else {

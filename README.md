@@ -10,6 +10,12 @@ code.
 The documentation home is the [GitHub wiki](https://github.com/eslutz/A-Playa-Named-Gus/wiki);
 this README stays intentionally short.
 
+## Requirements
+
+- A Jellyfin server for library access and playback.
+- **Discover** requires a connected Seerr 3 server. [Discover setup](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Discover)
+- **Promotional playback** uses local movie trailers or a dedicated Jellyfin library of any type. Select it in Playback settings to hide it in Gus on this device. Other Jellyfin clients remain unchanged. [Playback setup](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Getting-Started#jellyfin-promotional-playback)
+
 ## Quick Start
 
 Use Xcode 27.1 or newer: the availability-guarded Duo arrangement APIs require

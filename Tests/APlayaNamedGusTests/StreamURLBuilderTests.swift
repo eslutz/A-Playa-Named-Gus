@@ -19,7 +19,7 @@ struct StreamURLBuilderTests {
     )
 
     @Test("declares hardware-gated direct play and an HEVC-preferred fMP4 HLS transcode")
-    func avPlayerProfileLeansDirectPlayWithModernTranscode() {
+    func avPlayerProfileLeansDirectPlayWithModernTranscode() throws {
         let profile = StreamURLBuilder.avPlayerProfile(maxStreamingBitrate: 42_000_000, capabilities: fullCapabilities)
         let directPlay = profile.directPlayProfiles?.first
         let transcoding = profile.transcodingProfiles?.first
@@ -33,7 +33,9 @@ struct StreamURLBuilderTests {
         #expect(transcoding?.videoCodec == "hevc,h264")
         #expect(transcoding?.maxAudioChannels == "8")
         #expect(transcoding?.enableSubtitlesInManifest == true)
-        #expect(transcoding?.isBreakOnNonKeyFrames == true)
+        let payload = try JSONEncoder().encode(transcoding)
+        let fields = try JSONSerialization.jsonObject(with: payload) as? [String: Any]
+        #expect(fields?["BreakOnNonKeyFrames"] as? Bool == true)
         #expect(transcoding?.type == .video)
         #expect(transcoding?.context == .streaming)
     }
@@ -352,7 +354,7 @@ struct StreamURLBuilderTests {
         #expect(resolution.isTranscoding == transcoded)
         #expect(resolution.url.host == "jellyfin.example.com")
         #expect(resolution.url.path == (transcoded ? "/Audio/song-1/stream.mp3" : "/Audio/song-1/stream"))
-        #expect(URLComponents(url: resolution.url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "api_key" && $0.value == "token" } == true)
+        #expect(URLComponents(url: resolution.url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == (transcoded ? "api_key" : "ApiKey") && $0.value == "token" } == true)
         let request = try #require(fixture.recordedPlaybackInfoBodies.first)
         #expect(request.mediaSourceID == "audio-version")
         #expect(request.audioStreamIndex == 3)

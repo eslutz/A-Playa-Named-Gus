@@ -96,6 +96,19 @@ struct VideoPlayerView: View {
             .task(id: store?.item.id) {
                 attachSharePlayPlayer()
             }
+            .task(id: store?.hasPrimaryPlayer) {
+                attachSharePlayPlayer()
+            }
+            .onChange(of: sharePlay.isSharing) { _, isSharing in
+                if isSharing {
+                    store?.endPromotions()
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    store?.endPromotions()
+                }
+            }
         #if os(visionOS)
             .task(id: cinemaUpdateIdentity) {
                 guard let store else { return }
@@ -136,7 +149,7 @@ struct VideoPlayerView: View {
         }
         // Handoff: continue playback on another device. The continuing device resumes
         // from the server-side position kept fresh by progress reporting.
-        .userActivity(GusUserActivity.playback, isActive: item.id != nil) { activity in
+        .userActivity(GusUserActivity.playback, isActive: store?.hasPrimaryPlayer == true) { activity in
             GusUserActivity.configure(
                 activity,
                 item: store?.item ?? item,
@@ -244,7 +257,7 @@ struct VideoPlayerView: View {
         .background {
             IOSFullscreenPlayer(
                 store: store, player: store?.player, isReady: store?.state == .ready,
-                skipSegment: store?.availableSkipSegment,
+                skipActions: store?.skipActions ?? [],
                 needsRecovery: needsIOSRecovery, didFinish: store?.didFinishPlayback == true || playlist?.finished == true,
                 notice: iosPlaybackNotice, dismissNotice: dismissIOSPlaybackNotice,
                 close: closePlayback, teardown: endPlayback
@@ -253,6 +266,16 @@ struct VideoPlayerView: View {
             .accessibilityHidden(true)
         }
         #endif
+        .overlay(alignment: .bottomTrailing) {
+            if let store, store.state == .loading, store.isPresentingPromotion {
+                ForEach(store.skipActions) { action in
+                    Button(action.title) { Task { await store.skip(action) } }
+                        .accessibilityIdentifier(action.id)
+                }
+                .buttonStyle(.bordered)
+                .padding()
+            }
+        }
         #if os(iOS) || os(tvOS) || os(visionOS)
         .overlay(alignment: .topLeading) {
             if showsRecoveryClose {
@@ -352,7 +375,7 @@ struct VideoPlayerView: View {
     #endif
 
     private func attachSharePlayPlayer() {
-        guard let store else { return }
+        guard let store, store.hasPrimaryPlayer else { return }
         sharePlay.attachPlayer(store.player, request: store.request, session: session)
     }
 

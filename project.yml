@@ -145,6 +145,7 @@ targets:
       - path: Sources/Platform/NowPlayingArtworkFactory.swift
       - path: Sources/Platform/DownloadsAvailability.swift
       - path: Sources/SharedUI/LoadingStateView.swift
+      - path: Sources/SharedUI/PromoPlaybackToggles.swift
       - path: Sources/SharedUI/NativeArtworkScope.swift
       - path: Sources/SharedUI/IntelligenceSettingsSection.swift
       - path: Sources/SharedUI/IntelligencePromptHost.swift

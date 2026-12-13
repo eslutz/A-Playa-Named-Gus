@@ -44,9 +44,13 @@ struct WatchVideoPlayerView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if let store, let segment = store.availableSkipSegment {
-                Button(segment.title) { Task { await store.skip(segment) } }
-                    .accessibilityIdentifier(segment.accessibilityIdentifier)
+            if let store {
+                VStack(spacing: 4) {
+                    ForEach(store.skipActions) { action in
+                        Button(action.title) { Task { await store.skip(action) } }
+                            .accessibilityIdentifier(action.id)
+                    }
+                }
             }
         }
         .safeAreaInset(edge: .top) {

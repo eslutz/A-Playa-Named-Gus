@@ -7,6 +7,10 @@
     }
   ],
   "defaultOptions" : {
+    "commandLineArgumentEntries" : [
+      { "argument" : "--gus-skip-session-restore" },
+      { "argument" : "-dev.ericslutz.gus.awaitingRequiredAgeRange NO" }
+    ],
     "codeCoverage" : true
   },
   "testTargets" : [

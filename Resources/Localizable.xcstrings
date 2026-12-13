@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Unavailable Library": {},
+    "Allow Unrated Promotions": {},
+    "Avoid Repeats (hours)": {},
+    "Checking promotional sources…": {},
+    "Content Sources": {},
+    "Eligible videos: %lld": {},
+    "Episode Interval (minutes)": {},
+    "Include Local Movie Trailers": {},
+    "None": {},
+    "Prefer Matching Genres": {},
+    "Preferences": {},
+    "Promotional Library": {},
+    "Promotional Playback": {},
+    "Promotions Before Episodes": {},
+    "Promotions Before Movies": {},
+    "This entire library will be hidden from normal browsing in Gus on this device. Its videos may play before movies and episodes. Other Jellyfin apps are unaffected.": {},
+    "Unable to check promotional sources.": {},
+    "Use Library": {},
+    "Use as Promotional Library?": {},
+    "Use movie trailers stored beside movies or create a dedicated Jellyfin library of any type, add videos, scan it and choose it here. Gus hides the selected library on this device even when playback is off.": {},
     "Discard changes": {
       "comment": "Discard an unsaved media list edit."
     },
@@ -924,6 +944,7 @@
     },
     "Character": {
     },
+    "Check Again": {},
     "Check the range. The minimum must be no greater than the maximum.": {
     },
     "Choose a library, playlist, collection, album, series, season, artist, or folder.": {
@@ -9320,6 +9341,8 @@
       "comment": "Book and audiobook detail presentation",
       "extractionState": "manual"
     },
+    "Promos Before Movies": {},
+    "Promos Before and Between Episodes": {},
     "Public Profiles": {
       "comment": "Sign-in section title for public Jellyfin user profiles",
       "extractionState": "manual",
@@ -11889,11 +11912,17 @@
     "Skip": {
       "comment": "Next Up and video playlist interface."
     },
+    "Skip Clip": {
+      "comment": "Skip the current promotional clip"
+    },
     "Skip Credits": {
       "comment": "Action during a video's end credits"
     },
     "Skip Intro": {
       "comment": "Action during a video intro"
+    },
+    "Skip Promotions": {
+      "comment": "Continue directly to the movie or episode"
     },
     "Some Content Could Not Be Refreshed": {
       "comment": "Next Up and video playlist interface.",

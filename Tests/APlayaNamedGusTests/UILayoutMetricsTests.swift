@@ -286,18 +286,27 @@ struct UILayoutMetricsTests {
             .frame(width: CGFloat(width))
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : .leftToRight)
             .background(.white)
-            let image = try #require(ImageRenderer(content: row).cgImage)
-            let context = try #require(CGContext(
-                data: nil, width: width, height: image.height, bitsPerComponent: 8, bytesPerRow: width,
-                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
-            ))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: image.height))
+            // Draw synchronously into the test bitmap. Reading a deferred CGImage
+            // can time out on a hosted simulator before the first row renders.
+            var bitmap: CGContext?
+            ImageRenderer(content: row).render { size, draw in
+                #expect(size.width == CGFloat(width))
+                bitmap = CGContext(
+                    data: nil, width: width, height: Int(size.height), bitsPerComponent: 8, bytesPerRow: width,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+                )
+                if let bitmap {
+                    draw(bitmap)
+                }
+            }
+            let context = try #require(bitmap)
+            defer { withExtendedLifetime(context) {} }
             let pixels = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
             let perLine = min(count, (width + gap) / step)
             let lines = (count + perLine - 1) / perLine
-            #expect(image.height == lines * 44 + (lines - 1) * gap)
+            #expect(context.height == lines * 44 + (lines - 1) * gap)
             var measuredCount = 0
-            for y in stride(from: 22, to: image.height, by: step) {
+            for y in stride(from: 22, to: context.height, by: step) {
                 let occupied = (0 ..< width).filter { leadingOffset in
                     let x = rightToLeft ? width - 1 - leadingOffset : leadingOffset
                     return pixels[y * width + x] < 128
