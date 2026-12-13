@@ -177,12 +177,6 @@ jobs:
       - name: Select stable Xcode on Apple Silicon
         run: bash Scripts/select-ci-xcode.sh
 
-      # Stale devices for missing runtimes trigger Xcode discovery warnings even
-      # when the explicit test destination uses another platform.
-      - name: Remove unavailable simulators on the ephemeral runner
-        if: runner.environment == 'github-hosted'
-        run: xcrun simctl delete unavailable
-
       - name: Select an available simulator
         env:
           RUNTIME: ${{ matrix.runtime }}
@@ -205,6 +199,24 @@ jobs:
               raise SystemExit("No available simulator for " + os.environ["RUNTIME"])
           print("SIMULATOR_ID=" + max(candidates)[2])
           ' >> "$GITHUB_ENV"
+
+      # simctl can report devices as available even when Xcode cannot load
+      # their runtime. Keep the selected runtime intact on this disposable VM.
+      - name: Isolate the selected simulator runtime on GitHub-hosted runners
+        if: runner.environment == 'github-hosted'
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices --json | python3 -c '
+          import json, os, subprocess, sys
+          devices = json.load(sys.stdin)["devices"]
+          selected = os.environ["SIMULATOR_ID"]
+          keep, = [runtime for runtime, group in devices.items()
+                   if any(device["udid"] == selected for device in group)]
+          others = [device["udid"] for runtime, group in devices.items()
+                    if runtime != keep for device in group if device["state"] == "Shutdown"]
+          if others:
+              subprocess.run(["xcrun", "simctl", "delete", *others], check=True)
+          '
 
       - name: Run simulator unit tests
         env:
