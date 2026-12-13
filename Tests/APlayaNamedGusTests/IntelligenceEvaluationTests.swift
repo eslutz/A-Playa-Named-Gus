@@ -19,6 +19,9 @@ struct IntelligenceEvaluationTests {
     }
 
     @Test func namedContributorRequiresTheRequestedJob() {
+        #expect(GusIntelligenceModel.namedContributor("Which books did Lee Park write?") == GusSearchIntent(mediaTypes: [.book], credits: [.init(name: "Lee Park", role: "author")]))
+        #expect(GusIntelligenceModel.namedContributor("Play something narrated by Jamie Lee") == GusSearchIntent(mediaTypes: [.audioBook], credits: [.init(name: "Jamie Lee", role: "narrator")]))
+        #expect(GusIntelligenceModel.namedContributor("Find something narrated by Jamie Lee after 2020") == nil)
         #expect(GusIntelligenceModel.namedContributor("Audiobooks narrated by A. Rivera") == GusSearchIntent(mediaTypes: [.audioBook], credits: [.init(name: "A. Rivera", role: "narrator")]))
         #expect(GusIntelligenceModel.namedContributor("Libros de Isabel García") == GusSearchIntent(mediaTypes: [.book], credits: [.init(name: "Isabel García", role: "author")]))
         #expect(GusIntelligenceModel.namedContributor("Books by M. Chan and J. Hall") == nil)
@@ -26,6 +29,9 @@ struct IntelligenceEvaluationTests {
     }
 
     @Test func namedTitleKeepsTheRequestedLibraryType() {
+        #expect(GusIntelligenceModel.namedTitle("Find the song Blue Hour") == GusSearchIntent(mediaTypes: [.audio], keywords: ["Blue Hour"]))
+        #expect(GusIntelligenceModel.namedTitle("Find the song Blue Hour by Summer Night") == nil)
+        #expect(GusIntelligenceModel.namedTitle("Find the song by Summer Night") == nil)
         #expect(GusIntelligenceModel.namedTitle("Find “Scary Movie”") == GusSearchIntent(keywords: ["Scary Movie"]))
         #expect(GusIntelligenceModel.namedTitle("Show me the movie called I, Robot") == GusSearchIntent(mediaTypes: [.movie], keywords: ["I, Robot"]))
         #expect(GusIntelligenceModel.namedTitle("“Something Scary With Robots”") == GusSearchIntent(keywords: ["Something Scary With Robots"]))

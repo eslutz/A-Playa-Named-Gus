@@ -342,7 +342,7 @@ final class PlaybackStore {
             guard let result, result.version == 1, let selectionID = result.selectionId else { return }
             var seen = Set<UUID>()
             for clipID in result.items.prefix(5) {
-                guard ownsPromo(promotion, generation: generation) else { return }
+                guard promotion.resumeFeature, ownsPromo(promotion, generation: generation) else { return }
                 guard clipID != id, seen.insert(clipID).inserted else { continue }
                 let startupDeadline = ContinuousClock.now + .seconds(5)
                 guard let clip = try? await PlaybackDeadline.run(for: .seconds(3), operation: {

@@ -283,6 +283,13 @@ struct GusIntelligenceModel {
     /// A named title already specifies both Jellyfin filters. Leave compound or ambiguous
     /// unquoted requests to the model so other constraints are preserved.
     static func namedTitle(_ prompt: String) -> GusSearchIntent? {
+        // An explicit track request can omit “called”. Reuse the same title and qualifier checks.
+        let directTrack = #/(?:find|show me|look up|search for)\s+the\s+(?:song|track)\s+(.+)/#.ignoresCase()
+        if let raw = prompt.wholeMatch(of: directTrack)?.output.1,
+           !["called", "titled", "named", "by", "from", "with"].contains(raw.split(separator: " ").first?.lowercased() ?? "")
+        {
+            return namedTitle("song titled " + raw)
+        }
         let quoted = #/(?:(?:find|show me|look up|search for)\s+)?(?:"([^"]+)"|“([^”]+)”)/#.ignoresCase()
         if let quotedTitle = prompt.wholeMatch(of: quoted)?.output,
            let literal = quotedTitle.1 ?? quotedTitle.2
@@ -322,6 +329,14 @@ struct GusIntelligenceModel {
     /// These forms explicitly bind a creator to a medium and a job. A compound query
     /// goes through the model so its remaining requirements are preserved.
     static func namedContributor(_ prompt: String) -> GusSearchIntent? {
+        let written = #/(?:which|what) (?:of (?:my|the) )?(audio)?books (?:did|has) (.+?) (?:write|written|author|authored)\??/#.ignoresCase()
+        if let request = prompt.wholeMatch(of: written)?.output {
+            return namedContributor((request.1 == nil ? "books by " : "audiobooks written by ") + request.2)
+        }
+        let narrated = #/(?:(?:i want to listen to|find|show me|play) )?(?:something|an audiobook) narrated by ([\p{L}][\p{L} .’\x27-]*?)(?:[.?!] (?:which|what) audiobooks (?:fit|match|are available))?[.?!]?/#.ignoresCase()
+        if let narrator = prompt.wholeMatch(of: narrated)?.output.1 {
+            return namedContributor("audiobooks narrated by " + narrator)
+        }
         let pattern = #/(books|audiobooks|albums|songs|libros|audiolibros) (by|written by|narrated by|de|escritos por|narrados por) ([\p{L}][\p{L}\p{M} .’'\-]*)/#.ignoresCase()
         guard let match = prompt.wholeMatch(of: pattern)?.output else { return nil }
         let name = String(match.3).trimmingCharacters(in: .whitespacesAndNewlines)

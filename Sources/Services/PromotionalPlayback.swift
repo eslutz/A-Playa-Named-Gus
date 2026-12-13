@@ -57,7 +57,7 @@ final class PromotionalPlayback {
     }
 
     private func preservePause() {
-        if played, player?.timeControlStatus == .paused {
+        if player?.timeControlStatus == .paused {
             resumeFeature = false
         }
     }
@@ -114,6 +114,9 @@ final class PromotionalPlayback {
             isShowingClip = false
         }
 
+        #if os(macOS)
+            NowPlayingController.pauseOwnerForPromotion()
+        #endif
         player.play()
         for await event in events {
             guard !Task.isCancelled, !isRetired, isShowingClip, player.currentItem === item else { return }
@@ -128,15 +131,21 @@ final class PromotionalPlayback {
                     timeout = Self.timeout(after: .seconds(5), continuation: continuation)
                 }
             case let .status(state):
-                if played {
-                    if state == .waitingToPlayAtSpecifiedRate {
-                        if timeout == nil {
-                            timeout = Self.timeout(after: .seconds(5), continuation: continuation)
-                        }
-                    } else {
-                        timeout?.cancel()
-                        timeout = nil
+                // A user pause is not a stall, even before the first rendered frame.
+                if state == .paused {
+                    timeout?.cancel()
+                    timeout = nil
+                } else if !played {
+                    if timeout == nil {
+                        timeout = Self.timeout(after: startupTime, continuation: continuation)
                     }
+                } else if state == .waitingToPlayAtSpecifiedRate {
+                    if timeout == nil {
+                        timeout = Self.timeout(after: .seconds(5), continuation: continuation)
+                    }
+                } else {
+                    timeout?.cancel()
+                    timeout = nil
                 }
             }
         }

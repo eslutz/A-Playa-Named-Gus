@@ -102,6 +102,11 @@ final class NowPlayingController {
     }
 
     #if os(macOS)
+        /// A promo has no Now Playing metadata or transport of its own.
+        static func pauseOwnerForPromotion() {
+            activeController?.player?.pause()
+        }
+
         private func claimMacPlayback() {
             guard Self.activeController !== self else { return }
             macActivation?()

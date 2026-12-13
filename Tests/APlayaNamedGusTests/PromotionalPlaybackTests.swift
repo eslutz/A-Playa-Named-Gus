@@ -143,6 +143,39 @@ struct PromotionalPlaybackTests {
         #expect(fixture.provider.playbackReports.allSatisfy { $0.context.itemID == fixture.feature.id })
     }
 
+    @Test func pauseBeforeFirstFrameSurvivesSkip() async throws {
+        let fixture = try Fixture()
+        defer { fixture.store.teardown() }
+        fixture.selectClip()
+        let preparation = Task { await fixture.store.prepare() }
+        try await wait { fixture.store.skipActions.count == 2 }
+        let player = try #require(fixture.store.player)
+        player.pause()
+        try await fixture.store.skip(#require(fixture.store.skipActions.last))
+        await preparation.value
+        #expect(player.rate == 0)
+        #expect(!fixture.store.isPresentingPromotion)
+    }
+
+    #if os(macOS)
+        @Test func promoPausesExistingMacOwner() async throws {
+            let fixture = try Fixture()
+            defer { fixture.store.teardown() }
+            let prior = NowPlayingController.makePlayer(item: AVPlayerItem(url: fixture.promoResolution.url))
+            let owner = NowPlayingController()
+            owner.start(player: prior, item: fixture.feature, artworkURL: nil)
+            defer { prior.pause(); owner.stop() }
+            prior.play()
+            #expect(prior.rate > 0)
+            fixture.selectClip()
+            let preparation = Task { await fixture.store.prepare() }
+            try await wait { fixture.store.skipActions.count == 2 }
+            #expect(prior.rate == 0)
+            fixture.store.endPromotions()
+            await preparation.value
+        }
+    #endif
+
     @Test func skippingFirstClipKeepsSequenceActive() async throws {
         let fixture = try Fixture()
         defer { fixture.store.teardown() }
