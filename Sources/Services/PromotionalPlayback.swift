@@ -67,6 +67,7 @@ final class PromotionalPlayback {
         onAttached: () -> Void, onStarted: @escaping @MainActor () -> Void
     ) async {
         guard !Task.isCancelled, !isRetired else { return }
+        played = false
         self.player = player
         player.replaceCurrentItem(with: item)
         isShowingClip = true

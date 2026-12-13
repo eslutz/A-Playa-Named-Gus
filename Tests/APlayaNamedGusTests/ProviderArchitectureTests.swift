@@ -99,7 +99,7 @@ struct ProviderArchitectureTests {
             ],
             taglines: ["Work happens."],
             type: .movie,
-            userData: UserItemDataDto(playbackPositionTicks: 42, playedPercentage: 37.5)
+            userData: UserItemDataDto(key: "fixture", playbackPositionTicks: 42, playedPercentage: 37.5)
         )
 
         let mapped = JellyfinMediaItemMapper.mediaItem(from: item)

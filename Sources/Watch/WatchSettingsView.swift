@@ -10,7 +10,6 @@ struct WatchSettingsView: View {
     @State private var connectionState: ConnectionState = .checking
     @AppStorage(MediaItem.seriesProgressKey) private var showSeriesProgress = false
     @State private var rememberPlaybackTracks = false
-    @State private var promoAvailability = PromoPlaybackAvailability()
 
     private enum ConnectionState {
         case checking
@@ -57,7 +56,7 @@ struct WatchSettingsView: View {
             }
 
             Section {
-                PromoPlaybackToggles(session: session, availability: promoAvailability)
+                PromoPlaybackToggles(session: session)
                     .id(session.lease)
                 Toggle("Remember Episode Tracks for This Account", isOn: $rememberPlaybackTracks)
                     .onChange(of: rememberPlaybackTracks) { _, enabled in
@@ -83,10 +82,7 @@ struct WatchSettingsView: View {
                 LabeledContent("Version", value: DeviceIdentity.appVersion)
             }
         }
-        .task(id: promoAvailability.checkID(for: session)) {
-            await promoAvailability.check(in: session)
-        }
-        .onDisappear { promoAvailability.reset() }
+
         .navigationTitle("Settings")
         .task {
             rememberPlaybackTracks = PlaybackTrackMemory.shared.isEnabled(scope: session.references.scope)

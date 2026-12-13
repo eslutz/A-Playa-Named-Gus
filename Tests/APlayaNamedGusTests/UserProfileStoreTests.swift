@@ -210,7 +210,7 @@ struct UserProfileStoreTests {
         let (store, state) = try fixture(responses, verificationPassword: "")
         await store.load()
         #expect(await store.save(name: rename ? "Updated" : "Eric", audioLanguage: "", subtitleLanguage: "", currentPassword: "", newPassword: "first") == .confirmed)
-        #expect(store.profile?.hasPassword == true)
+        #expect(store.requiresPassword == true)
         #expect(state.verificationRequests.map { $0.url?.path } == (rename ? ["/Users/AuthenticateByName", "/Sessions/Logout"] : []))
         let request = try #require(state.requests.last)
         #expect(request.url?.path == "/Users/Password")

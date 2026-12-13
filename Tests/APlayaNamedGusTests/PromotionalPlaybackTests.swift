@@ -51,26 +51,16 @@ struct PromotionalPlaybackTests {
         #expect(empty.items.isEmpty)
     }
 
-    @Test func availabilityRequiresTheProjectionistPostRoute() throws {
-        let url = try #require(URL(string: "https://jellyfin.example.invalid/base/Plugins/Projectionist/Promos/Select"))
-        let redirected = try #require(URL(string: "https://jellyfin.example.invalid/base/web/"))
-
-        func advertises(status: Int, allow: String? = nil, responseURL: URL? = nil) throws -> Bool {
-            let response = try #require(HTTPURLResponse(
-                url: responseURL ?? url, statusCode: status, httpVersion: nil,
-                headerFields: allow.map { ["Allow": $0] }
-            ))
-            return JellyfinMediaProviderSession.advertisesPromoSelection(response, at: url)
-        }
-
-        #expect(try advertises(status: 405, allow: "POST"))
-        #expect(try advertises(status: 405, allow: "GET, POST"))
-        #expect(try !advertises(status: 405, allow: "GET, PATCH"))
-        #expect(try !advertises(status: 405))
-        #expect(try !advertises(status: 405, allow: "POST", responseURL: redirected))
-        for status in [200, 401, 403, 404, 503] {
-            #expect(try !advertises(status: status, allow: "POST"))
-        }
+    @Test func nativePromoDefaultsAndEpisodeInterval() {
+        let options = PromoOptions()
+        #expect(options.library == nil)
+        #expect(options.trailers && !options.unrated)
+        #expect(options.movies == 2 && options.episodes == 1)
+        let target = MediaItem(providerKind: .jellyfin, id: UUID().jellyfinItemID)
+        let clip = MediaItem(providerKind: .jellyfin, id: UUID().jellyfinItemID, officialRating: "G")
+        let candidate = PromoCandidate(item: clip, movie: nil)
+        #expect(options.select([candidate], target: target, placement: .episodeAutoplay, history: ["episode": 99999], now: 100_000).isEmpty)
+        #expect(options.select([candidate, candidate], target: target, placement: .movieStart, history: [:], now: 100_000).count == 1)
     }
 
     @Test func authorizationIsScopedToTheJellyfinOrigin() throws {
@@ -151,6 +141,32 @@ struct PromotionalPlaybackTests {
         #expect(fixture.store.naturalCompletionRevision == 0)
         #expect(fixture.store.skipActions.isEmpty)
         #expect(fixture.provider.playbackReports.allSatisfy { $0.context.itemID == fixture.feature.id })
+    }
+
+    @Test func skippingFirstClipKeepsSequenceActive() async throws {
+        let fixture = try Fixture()
+        defer { fixture.store.teardown() }
+        fixture.selectClip()
+        let second = UUID()
+        fixture.provider.promoSelectionHandler = {
+            PromoSelection(version: 1, selectionId: fixture.selectionID, items: [fixture.clipID, second])
+        }
+        fixture.provider.itemHandler = { id in
+            if id == fixture.feature.id {
+                return fixture.feature
+            }
+            return MediaItem(id: id, officialRating: "G", type: .video)
+        }
+        let preparation = Task { await fixture.store.prepare() }
+        try await wait { fixture.store.skipActions.count == 2 }
+        let first = try #require(fixture.store.player?.currentItem)
+        try await fixture.store.skip(#require(fixture.store.skipActions.first))
+        try await wait { fixture.store.skipActions.count == 2 && fixture.store.player?.currentItem !== first }
+        #expect(!fixture.store.hasStartedPlayback)
+        try await fixture.store.skip(#require(fixture.store.skipActions.last))
+        await preparation.value
+        #expect(fixture.provider.playbackResolutionCallCount == 1)
+        try await wait { fixture.provider.releasedPlaybackResources.count == 2 }
     }
 
     @Test func latePromoAllocationIsReleasedAfterSkip() async throws {
@@ -275,7 +291,18 @@ struct PromotionalPlaybackTests {
                 server: ServerConnection(id: "isolated-promo-fixture", name: "Jellyfin Fixture", url: fixture.baseURL)
             )
             let provider = session.mediaProvider
-            let promos = try #require(provider as? any PromoProviding)
+            let promos = try #require(provider as? JellyfinMediaProviderSession)
+            promos.promoKey = "fixture." + UUID().uuidString
+            defer {
+                UserDefaults.standard.removeObject(forKey: promos.promoKey)
+                UserDefaults.standard.removeObject(forKey: promos.promoKey + ".history")
+            }
+            let originalViews = try await promos.promoLibraries()
+            #expect(originalViews.contains { $0.id == viewer.libraryID })
+            promos.promoOptions = PromoOptions(library: viewer.libraryID, trailers: false, cooldown: 0)
+            let views = try await promos.userViews()
+            #expect(!views.contains { $0.id == viewer.libraryID })
+            #expect(views.count == originalViews.count - 1)
             #expect(await promos.isPromoSelectionAvailable())
             let feature = try await PlaybackDeadline.run(for: .seconds(10)) {
                 try await provider.item(id: viewer.featureID)
@@ -283,6 +310,23 @@ struct PromotionalPlaybackTests {
             let before = try await PlaybackDeadline.run(for: .seconds(10)) {
                 try await provider.item(id: viewer.clipID).userData
             }
+            let featureID = try #require(UUID(jellyfinItemID: viewer.featureID))
+            let clipID = try #require(UUID(jellyfinItemID: viewer.clipID))
+            let clip = try await provider.item(id: viewer.clipID)
+            let query = MediaItemQuery(includeTypes: [.movie], startIndex: 0, limit: 100)
+            let movies = try await provider.items(query: query)
+            let ids = movies.items.compactMap { $0.id.flatMap(UUID.init(jellyfinItemID:)) }
+            #expect(ids.contains(featureID))
+            #expect(!ids.contains(clipID))
+            let clipName: String = try #require(clip.name)
+            let search = MediaItemQuery(searchTerm: clipName, startIndex: 0, limit: 100, isRecursive: true)
+            let matches = try await provider.items(query: search)
+            #expect(!matches.items.contains { $0.id.flatMap(UUID.init(jellyfinItemID:)) == clipID })
+            promos.promoOptions = PromoOptions(trailers: false)
+            let restored = try await provider.items(query: query)
+            #expect(restored.items.contains { $0.id.flatMap(UUID.init(jellyfinItemID:)) == clipID })
+            promos.promoOptions = PromoOptions(library: viewer.libraryID, trailers: false, cooldown: 0)
+            #expect(await promos.isPromoSelectionAvailable())
             let store = PlaybackStore(
                 request: PlaybackRequest(item: feature, maxStreamingBitrate: viewer.maxBitrate),
                 session: session, playbackRefresh: PlaybackRefreshStore(),
@@ -331,6 +375,7 @@ struct PromotionalPlaybackTests {
             let id: String
             let token: String
             let featureID: String
+            let libraryID: String
             let clipID: String
             let maxBitrate: Int?
             let expectsTranscoding: Bool

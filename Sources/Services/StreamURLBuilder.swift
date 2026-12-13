@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Get
 import JellyfinAPI
 import OSLog
 #if canImport(VideoToolbox)
@@ -286,7 +287,7 @@ struct StreamURLBuilder {
             if let id = resource.liveStreamID {
                 _ = try await client.send(Paths.closeLiveStream(liveStreamID: id))
             } else if resource.isTranscoding, let id = resource.playSessionID {
-                _ = try await client.send(Paths.stopEncodingProcess(deviceID: DeviceIdentity.deviceID, playSessionID: id))
+                _ = try await client.send(Request<Void>(path: "/Videos/ActiveEncodings", method: .delete, query: [("deviceId", DeviceIdentity.deviceID), ("playSessionId", id)]))
             }
         }
     }
@@ -312,7 +313,7 @@ struct StreamURLBuilder {
                 _ = try? await client.send(Paths.closeLiveStream(liveStreamID: id))
             }
             if ids.isEmpty, (response.mediaSources ?? []).contains(where: { $0.transcodingURL != nil }), let id = response.playSessionID {
-                _ = try? await client.send(Paths.stopEncodingProcess(deviceID: DeviceIdentity.deviceID, playSessionID: id))
+                _ = try? await client.send(Request<Void>(path: "/Videos/ActiveEncodings", method: .delete, query: [("deviceId", DeviceIdentity.deviceID), ("playSessionId", id)]))
             }
         }
     }

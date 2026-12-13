@@ -30,6 +30,11 @@ final class UserProfileStore {
     private let userID: String
     private let verificationSessionConfiguration: URLSessionConfiguration
     private(set) var profile: UserDto?
+    private var passwordWasSet = false
+    var requiresPassword: Bool? {
+        passwordWasSet ? true : profile?.legacyPasswordFlag
+    }
+
     private(set) var imageData: Data?
     private(set) var isLoading = false
     private(set) var isSaving = false
@@ -155,7 +160,7 @@ final class UserProfileStore {
             var current = try await client.send(Paths.getUserByID(userID: userID)).value
             guard isActive, !Task.isCancelled else { return cancelSave(afterTransmission: false) }
             guard current.id == userID, let username = current.name else { throw GusError.forbidden }
-            guard !currentPassword.isEmpty || current.hasPassword == false else {
+            guard !currentPassword.isEmpty || current.legacyPasswordFlag == false else {
                 throw GusError.server(String(localized: "Enter your current Jellyfin password to save profile changes."))
             }
             let preferencesChanged = (current.configuration?.audioLanguagePreference ?? "") != audio
@@ -227,7 +232,7 @@ final class UserProfileStore {
                 passwordSubmitted = true
                 try await client.send(Paths.updateUserPassword(userID: userID, .init(currentPw: currentPassword, newPw: newPassword)))
                 guard isActive, !Task.isCancelled else { return cancelSave(afterTransmission: true) }
-                profile?.hasPassword = true
+                passwordWasSet = true
             }
             saveOutcome = .confirmed
             return saveOutcome
@@ -304,5 +309,14 @@ final class UserProfileStore {
         currentUsernameAfterPartialSave = nil
         errorMessage = String(localized: "Jellyfin may have saved some changes. Reload the profile before trying again.")
         return nil
+    }
+}
+
+/// Older Jellyfin servers still send this optional hint. Missing values never authorize passwordless changes.
+extension UserDto {
+    var legacyPasswordFlag: Bool? {
+        struct LegacyFlags: Decodable { let HasPassword: Bool? }
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        return try? JSONDecoder().decode(LegacyFlags.self, from: data).HasPassword
     }
 }

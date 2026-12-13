@@ -92,7 +92,7 @@ struct UserProfileView: View {
             Section {
                 SecureField("Current Password", text: $currentPassword).textContentType(.password)
             } footer: {
-                if session.profile.profile?.hasPassword == false {
+                if session.profile.requiresPassword == false {
                     Text("Leave Current Password blank to save changes or set your first password.")
                 } else {
                     Text("Enter your current Jellyfin password to save profile changes.")
@@ -171,7 +171,7 @@ struct UserProfileView: View {
 
     private var canSave: Bool {
         hasDraftChanges && name.trimmedNilIfEmpty != nil
-            && (!currentPassword.isEmpty || session.profile.profile?.hasPassword == false)
+            && (!currentPassword.isEmpty || session.profile.requiresPassword == false)
             && newPassword == confirmation && !loadingPicture
             && !session.profile.isSaving && !session.profile.isLoading && !session.profile.needsSaveReadback
     }

@@ -209,6 +209,7 @@ final class SessionStore {
 
     /// Stops account-bound consumers before a replacement tree can install its state.
     func invalidate() {
+        (mediaProvider as? JellyfinMediaProviderSession)?.cancelPromoRefresh()
         guard isActive else { return }
         isActive = false
         if AppModel.shared.currentSession === self {
@@ -269,6 +270,12 @@ final class SessionStore {
         self.intelligencePreferences = GusIntelligencePreferences(scope: scope, defaults: historyDefaults)
         self.searchHistory = SearchHistoryStore(scope: scope, defaults: historyDefaults)
         let provider = mediaProvider ?? JellyfinMediaProviderSession(client: client, userID: user.id)
+        if let native = provider as? JellyfinMediaProviderSession {
+            native.promoKey = PlaybackPreferences.promoKey(.movieStart, scope: scope) + ".sources"
+            if [PromoPlacement.movieStart, .episodeStart].contains(where: { PlaybackPreferences.allowsPromo($0, scope: scope) }) {
+                native.warmPromos()
+            }
+        }
         self.mediaProvider = provider
         self.references = MediaReferenceResolver(provider: provider, scope: scope)
     }

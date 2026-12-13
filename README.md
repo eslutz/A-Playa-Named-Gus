@@ -14,7 +14,7 @@ this README stays intentionally short.
 
 - A Jellyfin server for library access and playback.
 - **Discover** requires a connected Seerr 3 server. [Discover setup](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Discover)
-- **Promotional playback** requires the Projectionist Promos plugin on your Jellyfin server. [Playback setup](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Getting-Started#jellyfin-promotional-playback)
+- **Promotional playback** uses local movie trailers or a dedicated Jellyfin library of any type. Select it in Playback settings to hide it in Gus on this device. Other Jellyfin clients remain unchanged. [Playback setup](https://github.com/eslutz/A-Playa-Named-Gus/wiki/Getting-Started#jellyfin-promotional-playback)
 
 ## Quick Start
 

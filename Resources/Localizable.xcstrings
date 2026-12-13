@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Unavailable Library": {},
+    "Allow Unrated Promotions": {},
+    "Avoid Repeats (hours)": {},
+    "Checking promotional sources…": {},
+    "Content Sources": {},
+    "Eligible videos: %lld": {},
+    "Episode Interval (minutes)": {},
+    "Include Local Movie Trailers": {},
+    "None": {},
+    "Prefer Matching Genres": {},
+    "Preferences": {},
+    "Promotional Library": {},
+    "Promotional Playback": {},
+    "Promotions Before Episodes": {},
+    "Promotions Before Movies": {},
+    "This entire library will be hidden from normal browsing in Gus on this device. Its videos may play before movies and episodes. Other Jellyfin apps are unaffected.": {},
+    "Unable to check promotional sources.": {},
+    "Use Library": {},
+    "Use as Promotional Library?": {},
+    "Use movie trailers stored beside movies or create a dedicated Jellyfin library of any type, add videos, scan it and choose it here. Gus hides the selected library on this device even when playback is off.": {},
     "Discard changes": {
       "comment": "Discard an unsaved media list edit."
     },
@@ -4727,7 +4747,6 @@
         }
       }
     },
-    "Checking for Projectionist Promos…": {},
     "Checking Jellyfin…": {
       "extractionState": "manual",
       "localizations": {
@@ -9322,7 +9341,6 @@
       "comment": "Book and audiobook detail presentation",
       "extractionState": "manual"
     },
-    "Projectionist Promos is required for promotional playback. Make sure the plugin is installed and reachable on your Jellyfin server.": {},
     "Promos Before Movies": {},
     "Promos Before and Between Episodes": {},
     "Public Profiles": {

@@ -74,3 +74,64 @@ enum PlaybackQuality: String, CaseIterable, Identifiable {
         UserDefaults.standard.string(forKey: defaultsKey).flatMap(PlaybackQuality.init) ?? .maximum
     }
 }
+
+struct PromoCandidate {
+    let item: MediaItem
+    let movie: String?
+
+    func allowed(_ options: PromoOptions) -> Bool {
+        guard ContentRatingGate.admitsStored(item) else { return false }
+        if ContentRatingGate.rank(for: item.officialRating) != nil {
+            return true
+        }
+        let policy = ContentRatingGate.storedPolicy()
+        return options.unrated && policy.limit == .off && !policy.hideUnrated
+    }
+}
+
+struct PromoOptions: Codable, Equatable {
+    var library: String?
+    var trailers = true
+    var unrated = false
+    var genres = true
+    var movies = 2
+    var episodes = 1
+    var interval = 45
+    var cooldown = 24
+
+    static func load(_ key: String) -> Self {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return Self() }
+        return (try? JSONDecoder().decode(Self.self, from: data)) ?? Self()
+    }
+
+    func select(
+        _ candidates: [PromoCandidate],
+        target: MediaItem,
+        placement: PromoPlacement,
+        history: [String: Double],
+        now: Double
+    ) -> [UUID] {
+        if placement != .movieStart, let last = history["episode"], now - last < Double(interval * 60) {
+            return []
+        }
+        let ceiling = ContentRatingGate.rank(for: target.officialRating)
+        let targetID = target.id.flatMap(UUID.init(jellyfinItemID:))
+        var seen = Set<UUID>()
+        var matching = [UUID]()
+        var others = [UUID]()
+        for candidate in candidates.shuffled() {
+            guard let id = candidate.item.id.flatMap(UUID.init(jellyfinItemID:)), id != targetID,
+                  candidate.movie.flatMap(UUID.init(jellyfinItemID:)) != targetID,
+                  candidate.allowed(self),
+                  (ContentRatingGate.rank(for: candidate.item.officialRating) ?? 0) <= (ceiling ?? 0),
+                  now - (history[id.jellyfinItemID] ?? 0) >= Double(cooldown * 3600),
+                  seen.insert(id).inserted else { continue }
+            if genres, !Set(target.genres).isDisjoint(with: candidate.item.genres) {
+                matching.append(id)
+            } else {
+                others.append(id)
+            }
+        }
+        return Array((matching + others).prefix(max(1, min(5, placement == .movieStart ? movies : episodes))))
+    }
+}

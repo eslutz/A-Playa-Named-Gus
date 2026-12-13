@@ -13,11 +13,11 @@ struct JellyfinMediaListProviderTests {
 
     @Test("Only a verified owner with no shares and no open access can automate a private list")
     func privateListOwnerProof() async throws {
-        let privateFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"Shares":[],"OpenAccess":false}"#, 200)])
+        let privateFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"ItemIds":[],"Shares":[],"OpenAccess":false}"#, 200)])
         defer { privateFixture.finish() }
         #expect(try await privateFixture.provider.ownsPrivatePlaylist(id: listID))
         #expect(privateFixture.state.requests.map { $0.url?.lastPathComponent } == ["Users", ServerMediaListID.string(listID)])
-        let publicFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"Shares":[],"OpenAccess":true}"#, 200)])
+        let publicFixture = try NativeListFixture(jsonResponses: [("[]", 200), (#"{"ItemIds":[],"Shares":[],"OpenAccess":true}"#, 200)])
         defer { publicFixture.finish() }
         #expect(try await !publicFixture.provider.ownsPrivatePlaylist(id: listID))
         let editorFixture = try NativeListFixture(statusCode: 403)
@@ -45,7 +45,7 @@ struct JellyfinMediaListProviderTests {
         let fixture = try NativeListFixture(jsonResponses: [(#"""
         {"Items":[
           {"Id":"one","Name":"Feature","Type":"Movie","OfficialRating":"R","PremiereDate":"2025-08-03T18:24:59.1234567",
-           "People":[{"Name":"Reader","Type":"Narrator","Role":"Narration"}],"UserData":{"PlayedPercentage":30}},
+           "People":[{"Name":"Reader","Type":"Narrator","Role":"Narration"}],"UserData":{"Key":"one","PlayedPercentage":30}},
           {"Id":"two","Type":"Series","PremiereDate":"2025-08-03T14:24:59.1234567-04:00"}
         ],"TotalRecordCount":2}
         """#, 200)])

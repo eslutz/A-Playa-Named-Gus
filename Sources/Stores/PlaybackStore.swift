@@ -333,67 +333,68 @@ final class PlaybackStore {
         let bitrate = playbackBitrate
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            let startupDeadline = ContinuousClock.now + .seconds(10)
-            let selection: (UUID, UUID)? = try? await PlaybackDeadline.run(for: .seconds(5)) {
-                let selection = try await provider.selectPromo(
+            let result: PromoSelection? = try? await PlaybackDeadline.run(for: .seconds(5)) {
+                try await provider.selectPromo(
                     for: id, placement: placement, attemptID: promotion.attemptID,
                     startPositionTicks: startTicks, fromBeginning: fromBeginning
                 )
-                guard selection.version == 1, selection.items.count == 1, let clipID = selection.items.first,
-                      clipID != id, let selectionID = selection.selectionId else { return nil }
-                try Task.checkCancellation()
-                let clip = try await mediaProvider.item(id: clipID.jellyfinItemID)
-                guard clip.id.flatMap(UUID.init(jellyfinItemID:)) == clipID,
-                      [.movie, .video, .trailer].contains(clip.type),
-                      self.contentPolicy().admits(clip) else { return nil }
-                return (clipID, selectionID)
             }
-            guard let (clipID, selectionID) = selection,
-                  ownsPromo(promotion, generation: generation) else { return }
-            let clipDeadline = min(startupDeadline, ContinuousClock.now + .seconds(5))
-            let ownerIsCurrent: @MainActor @Sendable () -> Bool = { [weak self] in
-                self?.ownsPromo(promotion, generation: generation) == true
-            }
-            guard let resolution = try? await PlaybackDeadline.run(
-                for: ContinuousClock.now.duration(to: clipDeadline), cancelOperation: false,
-                onDiscard: { (late: PlaybackSourceResolution) in
-                    if let resource = late.resource {
-                        await Self.release(resource, provider: mediaProvider)
-                    }
-                },
-                operation: {
-                    try await PlaybackResolutionBudget.withValue(deadline: clipDeadline, ownerIsCurrent: ownerIsCurrent) {
-                        try await provider.resolvePromo(for: clipID, maxStreamingBitrate: bitrate)
-                    }
+            guard let result, result.version == 1, let selectionID = result.selectionId else { return }
+            var seen = Set<UUID>()
+            for clipID in result.items.prefix(5) {
+                guard ownsPromo(promotion, generation: generation) else { return }
+                guard clipID != id, seen.insert(clipID).inserted else { continue }
+                let startupDeadline = ContinuousClock.now + .seconds(5)
+                guard let clip = try? await PlaybackDeadline.run(for: .seconds(3), operation: {
+                          try await mediaProvider.item(id: clipID.jellyfinItemID)
+                      }), clip.id.flatMap(UUID.init(jellyfinItemID:)) == clipID,
+                      [.movie, .video, .trailer, .episode].contains(clip.type),
+                      self.contentPolicy().admits(clip) else { continue }
+                let clipDeadline = min(startupDeadline, ContinuousClock.now + .seconds(5))
+                let ownerIsCurrent: @MainActor @Sendable () -> Bool = { [weak self] in
+                    self?.ownsPromo(promotion, generation: generation) == true
                 }
-            ) else { return }
-            defer {
-                if let resource = resolution.resource {
-                    Task { await Self.release(resource, provider: mediaProvider) }
-                }
-            }
-            guard !resolution.isLive, ownsPromo(promotion, generation: generation),
-                  ContinuousClock.now < clipDeadline else { return }
-
-            let clipPlayer = player ?? AVPlayer()
-            #if os(iOS) || os(tvOS) || os(macOS)
-                clipPlayer.allowsExternalPlayback = false
-            #endif
-            await promotion.play(
-                AVPlayerItem(url: resolution.url), on: clipPlayer,
-                startupTime: ContinuousClock.now.duration(to: clipDeadline),
-                onAttached: {
-                    player = clipPlayer
-                    state = .ready
-                },
-                onStarted: {
-                    Task {
-                        _ = try? await PlaybackDeadline.run(for: .seconds(2)) {
-                            try await provider.promoStarted(itemID: clipID, selectionID: selectionID)
+                guard let resolution = try? await PlaybackDeadline.run(
+                    for: ContinuousClock.now.duration(to: clipDeadline), cancelOperation: false,
+                    onDiscard: { (late: PlaybackSourceResolution) in
+                        if let resource = late.resource {
+                            await Self.release(resource, provider: mediaProvider)
+                        }
+                    },
+                    operation: {
+                        try await PlaybackResolutionBudget.withValue(deadline: clipDeadline, ownerIsCurrent: ownerIsCurrent) {
+                            try await provider.resolvePromo(for: clipID, maxStreamingBitrate: bitrate)
                         }
                     }
+                ) else { continue }
+                defer {
+                    if let resource = resolution.resource {
+                        Task { await Self.release(resource, provider: mediaProvider) }
+                    }
                 }
-            )
+                guard !resolution.isLive, ownsPromo(promotion, generation: generation),
+                      ContinuousClock.now < clipDeadline else { continue }
+
+                let clipPlayer = player ?? AVPlayer()
+                #if os(iOS) || os(tvOS) || os(macOS)
+                    clipPlayer.allowsExternalPlayback = false
+                #endif
+                await promotion.play(
+                    AVPlayerItem(url: resolution.url), on: clipPlayer,
+                    startupTime: ContinuousClock.now.duration(to: clipDeadline),
+                    onAttached: {
+                        player = clipPlayer
+                        state = .ready
+                    },
+                    onStarted: {
+                        Task {
+                            _ = try? await PlaybackDeadline.run(for: .seconds(2)) {
+                                try await provider.promoStarted(itemID: clipID, selectionID: selectionID)
+                            }
+                        }
+                    }
+                )
+            }
         }
         promoTask = task
         await withTaskCancellationHandler {

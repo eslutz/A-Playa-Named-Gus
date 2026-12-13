@@ -36,7 +36,7 @@ final class PerformanceMeasurementTests: XCTestCase {
                 productionYear: 1999,
                 runTimeTicks: 6420 * 10_000_000,
                 type: index % 3 == 0 ? .episode : .movie,
-                userData: UserItemDataDto(playbackPositionTicks: 42, playedPercentage: 37.5)
+                userData: UserItemDataDto(key: "fixture", playbackPositionTicks: 42, playedPercentage: 37.5)
             )
         }
     }

@@ -29,7 +29,7 @@ final class BrowseSnapshotCache {
     }
 
     static var restriction: String {
-        ContentRatingGate.storedPolicy().revision
+        ContentRatingGate.storedPolicy().revision + (UserDefaults.standard.string(forKey: "gus.promoBrowseRevision") ?? "")
     }
 
     private func file(_ key: String) -> URL {
