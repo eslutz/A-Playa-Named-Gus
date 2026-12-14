@@ -12,10 +12,10 @@ struct LiveTVView: View {
     @State private var playerItem: ItemRef?
     @State private var section: LiveTVSection
     @State private var guideDay: Date?
-    @State private var channelJump: LiveTVEnd?
-    @FocusState private var channelFocus: String?
-    @AccessibilityFocusState private var accessibleChannel: String?
     #if os(tvOS)
+        @State private var channelJump: LiveTVEnd?
+        @FocusState private var channelFocus: String?
+        @AccessibilityFocusState private var accessibleChannel: String?
         @FocusState private var sectionFocused: Bool
     #endif
     @State private var guideReset = 0
@@ -138,6 +138,7 @@ struct LiveTVView: View {
             case .scheduled: timerList(store).refreshable { await store.reload(.scheduled) }
             }
         }
+        #if os(tvOS)
         .toolbar {
             if section == .channels {
                 ToolbarItem(placement: .primaryAction) {
@@ -150,6 +151,7 @@ struct LiveTVView: View {
                 }
             }
         }
+        #endif
         .task(id: section) {
             if store.sectionState(section) == .idle {
                 await store.reload(section)
@@ -158,36 +160,46 @@ struct LiveTVView: View {
     }
 
     private func channelList(_ store: LiveTVStore) -> some View {
-        let ids = store.channels.compactMap(\.id)
-        return ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(store.channels) { channel in
-                    if let id = channel.id {
-                        channelButton(channel)
-                            .padding(.vertical, ContentSpacing.caption)
-                            .focused($channelFocus, equals: id)
-                            .accessibilityFocused($accessibleChannel, equals: id)
-                            .accessibilityIdentifier("LiveTV.channel." + id)
-                            .modifier(LiveTVRowNavigation(first: ids.first == id, last: ids.last == id, jump: $channelJump, isFocused: channelFocus == id))
-                            .id(id)
+        #if os(tvOS)
+            let ids = store.channels.compactMap(\.id)
+            return ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(store.channels) { channel in
+                        if let id = channel.id {
+                            channelButton(channel)
+                                .padding(.vertical, ContentSpacing.caption)
+                                .focused($channelFocus, equals: id)
+                                .accessibilityFocused($accessibleChannel, equals: id)
+                                .accessibilityIdentifier("LiveTV.channel." + id)
+                                .modifier(LiveTVRowNavigation(first: ids.first == id, last: ids.last == id, jump: $channelJump, isFocused: channelFocus == id))
+                                .id(id)
+                        }
                     }
                 }
+                .scrollTargetLayout()
+                .padding(.horizontal)
             }
-            .scrollTargetLayout()
-            .padding(.horizontal)
-        }
-        .modifier(LiveTVChannelWrapping(ids: ids, jump: $channelJump, enabled: playerItem == nil && store.sectionState(.channels) == .loaded) { end in
-            let target = end == .first ? ids.first : ids.last
-            #if os(tvOS) || os(macOS)
+            .modifier(LiveTVChannelWrapping(ids: ids, jump: $channelJump, enabled: playerItem == nil && store.sectionState(.channels) == .loaded) { end in
+                let target = end == .first ? ids.first : ids.last
                 channelFocus = target
-            #endif
-            accessibleChannel = target
-        })
-        #if os(tvOS)
-        .onExitCommand { sectionFocused = true }
+                accessibleChannel = target
+            })
+            .onExitCommand { sectionFocused = true }
+            .accessibilityIdentifier("LiveTV.channels")
+            .visionReadingWidth()
+        #else
+            List(store.channels) { channel in
+                channelButton(channel)
+                    .accessibilityIdentifier("LiveTV.channel." + (channel.id ?? ""))
+                #if os(visionOS)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                #endif
+            }
+            .listStyle(.plain)
+            .accessibilityIdentifier("LiveTV.channels")
+            .visionReadingWidth()
+            .refreshable { await store.reload(.channels) }
         #endif
-        .accessibilityIdentifier("LiveTV.channels")
-        .visionReadingWidth()
     }
 
     private func channelButton(_ channel: MediaItem) -> some View {

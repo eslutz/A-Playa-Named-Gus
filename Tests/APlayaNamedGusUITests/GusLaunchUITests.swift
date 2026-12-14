@@ -557,7 +557,7 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertTrue(status.waitForNonExistence(timeout: 10))
         }
 
-        func testLiveTVChannelAndGuideWrapping() async throws {
+        func testLiveTVChannelAndGuideStopAtEdges() async throws {
             continueAfterFailure = false
             let app = try await launchLiveTVFixture(route: "libraries")
             defer { app.terminate() }
@@ -585,12 +585,21 @@ final class GusLaunchUITests: XCTestCase {
                 let upper = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.25))
                 let lower = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.8))
                 upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0.1)
-                XCTAssertTrue(final.wait(for: \.isHittable, toEqual: true, timeout: 5))
-                if timeline {
-                    XCTAssertEqual(final.frame.minX, x, accuracy: 2)
-                }
-                lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.1)
                 XCTAssertTrue(initial.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                XCTAssertFalse(final.isHittable)
+                if timeline {
+                    XCTAssertEqual(initial.frame.minX, x, accuracy: 2)
+                }
+                for _ in 0 ..< 20 {
+                    if final.isHittable {
+                        break
+                    }
+                    viewport.swipeUp()
+                }
+                XCTAssertTrue(final.isHittable)
+                lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.1)
+                XCTAssertTrue(final.isHittable)
+                XCTAssertFalse(initial.isHittable)
             }
 
             checkEnds(
@@ -598,7 +607,7 @@ final class GusLaunchUITests: XCTestCase {
                 first: "LiveTV.channel.46010000000000000000000000000001",
                 last: "LiveTV.channel.46030000000000000000000000000050"
             )
-            XCTAssertTrue(app.buttons["LiveTV.channels.refresh"].isHittable)
+            XCTAssertFalse(app.buttons["LiveTV.channels.refresh"].exists)
             app.buttons["Guide"].firstMatch.tap()
             let layout = app.segmentedControls["LiveTV.guide.layout"]
             if UIDevice.current.userInterfaceIdiom == .phone {
