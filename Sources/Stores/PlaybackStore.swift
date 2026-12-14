@@ -1373,7 +1373,7 @@ final class PlaybackStore {
             guard let self else { return }
             var next = prefetched
             if next == nil, needsLookup {
-                next = try? await PlaybackDeadline.run(for: .seconds(3)) {
+                next = try? await PlaybackDeadline.run(for: .seconds(12)) {
                     try await Self.orderedEpisodeSuccessor(
                         after: completed, provider: self.session.mediaProvider, admits: self.contentPolicy().admits
                     )
@@ -1646,7 +1646,7 @@ final class PlaybackStore {
         nextEpisodeTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let result = try await PlaybackDeadline.run(for: .seconds(8)) {
+                let result = try await PlaybackDeadline.run(for: .seconds(20)) {
                     try await Self.orderedEpisodeSuccessor(
                         after: playing, provider: self.session.mediaProvider, admits: self.contentPolicy().admits
                     )
@@ -1669,6 +1669,25 @@ final class PlaybackStore {
         admits: (MediaItem) -> Bool = { ContentRatingGate.admitsStored($0) }
     ) async throws -> MediaItem? {
         guard episode.type == .episode, let itemID = episode.id, let seriesID = episode.seriesID else { return nil }
+        func episodes(in seasonID: String) async throws -> [MediaItem] {
+            try await MediaPageLoader.collect { offset, size in
+                try await provider.episodesPage(seriesID: seriesID, seasonID: seasonID, startIndex: offset, limit: size)
+            }
+        }
+
+        // Episodes already carry their season ID. A same-season transition can
+        // resolve with one request, even while the current episode is transcoding.
+        var currentSeasonEpisodes: [MediaItem]?
+        if let seasonID = episode.parentID, let seasonNumber = episode.parentIndexNumber, seasonNumber > 0 {
+            let items = try await episodes(in: seasonID)
+            currentSeasonEpisodes = items
+            if let index = items.firstIndex(where: { $0.id == itemID }),
+               let candidate = items.suffix(from: index + 1).first(where: { $0.type == .episode && $0.id != nil && $0.id != itemID })
+            {
+                return admits(candidate) ? candidate : nil
+            }
+        }
+
         let seasons = try await provider.seasons(seriesID: seriesID)
         guard let currentSeason = seasons.firstIndex(where: { $0.id != nil && $0.id == episode.parentID })
             ?? episode.parentIndexNumber.flatMap({ number in seasons.firstIndex(where: { $0.indexNumber == number }) })
@@ -1685,15 +1704,18 @@ final class PlaybackStore {
                 }
             }
             guard let seasonID = season.id else { continue }
-            let episodes = try await MediaPageLoader.collect { offset, size in
-                try await provider.episodesPage(seriesID: seriesID, seasonID: seasonID, startIndex: offset, limit: size)
+            let seasonEpisodes: [MediaItem]
+            if seasonID == episode.parentID, let currentSeasonEpisodes {
+                seasonEpisodes = currentSeasonEpisodes
+            } else {
+                seasonEpisodes = try await episodes(in: seasonID)
             }
             let candidates: ArraySlice<MediaItem>
             if index == currentSeason {
-                guard let current = episodes.firstIndex(where: { $0.id == itemID }) else { return nil }
-                candidates = episodes.suffix(from: current + 1)
+                guard let current = seasonEpisodes.firstIndex(where: { $0.id == itemID }) else { return nil }
+                candidates = seasonEpisodes.suffix(from: current + 1)
             } else {
-                candidates = episodes[...]
+                candidates = seasonEpisodes[...]
             }
             if let candidate = candidates.first(where: { $0.type == .episode && $0.id != nil && $0.id != itemID }) {
                 return admits(candidate) ? candidate : nil

@@ -129,6 +129,20 @@ struct PlaybackStoreTests {
         #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: special, provider: provider, admits: { _ in true }) == nil)
     }
 
+    @Test("Same-season autoplay avoids fetching the series season list")
+    func sameSeasonSuccessor() async throws {
+        let provider = FakeMediaProviderSession(capabilities: .init())
+        let first = MediaItem(id: "first", indexNumber: 1, parentID: "season", parentIndexNumber: 1, seriesID: "series", type: .episode)
+        let second = MediaItem(id: "second", indexNumber: 2, parentID: "season", parentIndexNumber: 1, seriesID: "series", type: .episode)
+        provider.seasonsHandler = { throw URLError(.timedOut) }
+        provider.episodesHandler = { season in
+            #expect(season == "season")
+            return MediaItemPage(items: [first, second], totalRecordCount: 2)
+        }
+        #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: first, provider: provider, admits: { _ in true })?.id == second.id)
+        #expect(try await PlaybackStore.orderedEpisodeSuccessor(after: first, provider: provider, admits: { $0.id != second.id }) == nil)
+    }
+
     @Test("Live seeks are unavailable without a DVR window and clamp to its nearest playable point")
     func liveSeekWindows() {
         #expect(NowPlayingController.clampedLiveSeek(10, to: []) == nil)

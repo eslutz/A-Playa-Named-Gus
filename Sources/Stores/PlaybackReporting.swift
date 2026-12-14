@@ -219,7 +219,8 @@ final class PlaybackReportQueue {
         let completion: @MainActor (_ reportSucceeded: Bool) async -> Void
     }
 
-    private let timeout: Duration
+    private let progressTimeout: Duration
+    private let boundaryTimeout: Duration
     private var jobs: [Job] = []
     private var openSessions: Set<UUID> = []
     // The bounded reporting queue can time out before its transport returns.
@@ -235,8 +236,9 @@ final class PlaybackReportQueue {
     private(set) var failedCount = 0
     private(set) var timedOutCount = 0
 
-    init(timeout: Duration = .seconds(5)) {
-        self.timeout = timeout
+    init(timeout: Duration = .seconds(5), boundaryTimeout: Duration = .seconds(20)) {
+        progressTimeout = timeout
+        self.boundaryTimeout = boundaryTimeout
     }
 
     func enqueue(_ kind: Kind, sessionID: UUID, readingItemID: String? = nil, onFailure: @escaping @MainActor (Error) -> Void = { _ in }, completion: @escaping @MainActor (_ reportSucceeded: Bool) async -> Void = { _ in }, operation: @escaping @MainActor () async throws -> Void) {
@@ -257,7 +259,10 @@ final class PlaybackReportQueue {
                 let job = jobs.removeFirst()
                 var outcome = 0
                 do {
-                    try await PlaybackDeadline.run(for: timeout) { try await self.perform(job) }
+                    // A delayed start or stop can lose the server's watch history.
+                    // Give these writes time to finish without retrying an ambiguous POST.
+                    let budget = job.kind == .progress ? progressTimeout : boundaryTimeout
+                    try await PlaybackDeadline.run(for: budget) { try await self.perform(job) }
                     succeededCount += 1
                 } catch {
                     if error is PlaybackDeadline.Timeout {
