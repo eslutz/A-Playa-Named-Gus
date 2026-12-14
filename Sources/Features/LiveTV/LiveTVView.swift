@@ -12,6 +12,12 @@ struct LiveTVView: View {
     @State private var playerItem: ItemRef?
     @State private var section: LiveTVSection
     @State private var guideDay: Date?
+    @State private var channelJump: LiveTVEnd?
+    @FocusState private var channelFocus: String?
+    @AccessibilityFocusState private var accessibleChannel: String?
+    #if os(tvOS)
+        @FocusState private var sectionFocused: Bool
+    #endif
     @State private var guideReset = 0
 
     init(initialSection: LiveTVSection = .channels) {
@@ -96,6 +102,9 @@ struct LiveTVView: View {
                     }
                     #if !os(visionOS)
                         sectionPicker.pickerStyle(.segmented).padding()
+                        #if os(tvOS)
+                            .focused($sectionFocused)
+                        #endif
                     #endif
 
                     if section == .guide {
@@ -125,11 +134,22 @@ struct LiveTVView: View {
             switch section {
             case .channels: channelList(store)
             case .guide: EmptyView()
-            case .recordings: recordingList(store)
-            case .scheduled: timerList(store)
+            case .recordings: recordingList(store).refreshable { await store.reload(.recordings) }
+            case .scheduled: timerList(store).refreshable { await store.reload(.scheduled) }
             }
         }
-        .refreshable { await store.reload(section) }
+        .toolbar {
+            if section == .channels {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Refresh", systemImage: "arrow.clockwise") {
+                        Task { await store.reload(.channels) }
+                    }
+                    .labelStyle(.iconOnly)
+                    .disabled(store.sectionState(.channels) == .loading)
+                    .accessibilityIdentifier("LiveTV.channels.refresh")
+                }
+            }
+        }
         .task(id: section) {
             if store.sectionState(section) == .idle {
                 await store.reload(section)
@@ -138,58 +158,89 @@ struct LiveTVView: View {
     }
 
     private func channelList(_ store: LiveTVStore) -> some View {
-        List(store.channels, id: \.id) { channel in
-            Button {
-                playerItem = ItemRef(item: channel)
-            } label: {
-                HStack(spacing: 14) {
-                    Text(channel.channelNumber ?? "")
-                        .font(.subheadline.monospacedDigit().weight(.semibold))
-                        .frame(minWidth: 36, alignment: .trailing)
-                        .accessibilityHidden(true)
-
-                    AsyncPoster(
-                        url: session.mediaProvider.primaryImageURL(for: channel, maxWidth: 120),
-                        contentMode: .fit,
-                        placeholderSymbol: "tv",
-                        fallbackURLs: session.mediaProvider.artworkURLs(for: channel, request: .init(role: .square, maxWidth: 120))
-                    )
-                    #if os(visionOS)
-                    .frame(width: 48, height: 40)
-                    #else
-                    .frame(width: 56, height: 56)
-                    #endif
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(channel.displayTitle)
-                            .font(.headline)
-                        if let program = channel.currentProgramName {
-                            Text(program)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+        let ids = store.channels.compactMap(\.id)
+        return ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(store.channels) { channel in
+                    if let id = channel.id {
+                        channelButton(channel)
+                            .padding(.vertical, ContentSpacing.caption)
+                            .focused($channelFocus, equals: id)
+                            .accessibilityFocused($accessibleChannel, equals: id)
+                            .accessibilityIdentifier("LiveTV.channel." + id)
+                            .modifier(LiveTVRowNavigation(first: ids.first == id, last: ids.last == id, jump: $channelJump, isFocused: channelFocus == id))
+                            .id(id)
                     }
                 }
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal)
+        }
+        .modifier(LiveTVChannelWrapping(ids: ids, jump: $channelJump, enabled: playerItem == nil && store.sectionState(.channels) == .loaded) { end in
+            let target = end == .first ? ids.first : ids.last
+            #if os(tvOS) || os(macOS)
+                channelFocus = target
+            #endif
+            accessibleChannel = target
+        })
+        #if os(tvOS)
+        .onExitCommand { sectionFocused = true }
+        #endif
+        .accessibilityIdentifier("LiveTV.channels")
+        .visionReadingWidth()
+    }
+
+    private func channelButton(_ channel: MediaItem) -> some View {
+        Button {
+            playerItem = ItemRef(item: channel)
+        } label: {
+            HStack(spacing: 14) {
+                Text(channel.channelNumber ?? "")
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .frame(minWidth: 36, alignment: .trailing)
+                    .accessibilityHidden(true)
+
+                AsyncPoster(
+                    url: session.mediaProvider.primaryImageURL(for: channel, maxWidth: 120),
+                    contentMode: .fit,
+                    placeholderSymbol: "tv",
+                    fallbackURLs: session.mediaProvider.artworkURLs(for: channel, request: .init(role: .square, maxWidth: 120))
+                )
                 #if os(visionOS)
+                .frame(width: 48, height: 40)
+                #else
+                .frame(width: 56, height: 56)
+                #endif
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(channel.displayTitle)
+                        .font(.headline)
+                    if let program = channel.currentProgramName {
+                        Text(program)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            #if os(visionOS)
                 .padding(.horizontal, ContentSpacing.group)
                 .padding(.vertical, ContentSpacing.caption)
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                 .contentShape(.rect)
                 .visionHoverEffect(.rect(cornerRadius: 12))
-                #endif
-            }
-            .buttonStyle(.plain)
-            #if !os(visionOS)
-                .accessibilityElement(children: .ignore)
             #endif
-                .accessibilityLabel(channel.mediaAccessibility.label)
-                .accessibilityValue(channel.mediaAccessibility.value)
-            #if os(visionOS)
-                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-            #endif
-            #if os(iOS)
+        }
+        .buttonStyle(.plain)
+        #if !os(visionOS)
+            .accessibilityElement(children: .ignore)
+        #endif
+            .accessibilityLabel(channel.mediaAccessibility.label)
+            .accessibilityValue(channel.mediaAccessibility.value)
+        #if os(iOS)
             .contextMenu {
                 VideoPlaybackSetupButton(item: channel) { choices in
                     guard session.isActive, ContentRatingGate.admitsStored(channel) else { return }
@@ -197,10 +248,7 @@ struct LiveTVView: View {
                     playerItem = ItemRef(item: channel, serverID: session.server.id, userID: session.user.id, playbackRequest: request)
                 }
             }
-            #endif
-        }
-        .listStyle(.plain)
-        .visionReadingWidth()
+        #endif
     }
 
     @ViewBuilder

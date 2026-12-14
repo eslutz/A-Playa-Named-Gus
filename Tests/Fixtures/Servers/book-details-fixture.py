@@ -479,9 +479,19 @@ class LiveTVHandler(Handler):
     media = None
     movie_playback_gate = None
 
+    @classmethod
+    def expand_lineup(cls):
+        extra = [
+            {"Id": f"4603{number:028d}", "Type": "TvChannel", "Name": f"Fixture Channel {number}",
+             "ChannelNumber": str(number + 12), "OfficialRating": "TV-MA" if number == 25 else "TV-G"}
+            for number in range(3, 51)
+        ]
+        cls.channels = cls.channels + extra
+        cls.items = cls.items + extra
+
     def programs(self):
         half_hour = -(self.clock.minute % 30)
-        return [
+        programs = [
             {"Id": f"4602000000000000000000000000000{index + 1}", "Type": "Program", "Name": name,
              "ChannelId": self.channels[channel]["Id"], "ChannelName": self.channels[channel]["Name"],
              "OfficialRating": "TV-G", "StartDate": (self.clock + timedelta(minutes=start)).isoformat(),
@@ -491,13 +501,28 @@ class LiveTVHandler(Handler):
                 ("Fixture Crossing", 1, half_hour - 4, half_hour + 1), ("Fixture Five Minute", 1, 71, 76),
             ])
         ]
+        # The final channel deliberately has no listings. Channel 24 has
+        # overlapping airings and channel 25 exercises rating restrictions.
+        for number, channel in enumerate(self.channels[2:-1], 3):
+            intervals = [(-60, 60), (75, 180)]
+            if number == 24:
+                intervals.append((30, 65))
+            for index, (start, end) in enumerate(intervals):
+                programs.append({
+                    "Id": f"4604{number:026d}{index:02d}", "Type": "Program",
+                    "Name": f"Fixture {number} airing {index}", "ChannelId": channel["Id"],
+                    "ChannelName": channel["Name"], "OfficialRating": channel["OfficialRating"],
+                    "StartDate": (self.clock + timedelta(minutes=start)).isoformat(),
+                    "EndDate": (self.clock + timedelta(minutes=end)).isoformat(),
+                })
+        return programs
 
     def do_GET(self):
         url = urlsplit(self.path)
         path = url.path
         query = {key.lower(): values[0] for key, values in parse_qs(url.query).items()}
         if path == "/health":
-            return self.respond({"fixture": "gus-live-tv"})
+            return self.respond({"fixture": "gus-live-tv", "channels": len(self.channels)})
         if path == "/MediaSegments/" + self.movie["Id"]:
             segments = [{"Type": "Intro", "StartTicks": 0, "EndTicks": 200000000},
                         {"Type": "Outro", "StartTicks": 200000000, "EndTicks": self.movie["RunTimeTicks"]}]
@@ -510,7 +535,7 @@ class LiveTVHandler(Handler):
         if path == "/UserViews" or path.endswith("/Views"):
             return self.respond({"Items": [self.library], "TotalRecordCount": 1})
         if path == "/LiveTv/Channels":
-            channels = [{**self.channels[0], "CurrentProgram": self.programs()[0]}, self.channels[1]]
+            channels = [{**self.channels[0], "CurrentProgram": self.programs()[0]}, *self.channels[1:]]
             return self.respond({"Items": channels, "TotalRecordCount": len(channels)})
         if path == "/LiveTv/Recordings":
             return self.respond({"Items": [self.recording], "TotalRecordCount": 1})
@@ -524,7 +549,8 @@ class LiveTVHandler(Handler):
                 programs = [p for p in programs if datetime.fromisoformat(p["StartDate"]) < end]
             programs.sort(key=lambda program: program["StartDate"], reverse=query.get("sortorder") == "Descending")
             offset = int(query.get("startindex", 0))
-            return self.respond({"Items": programs[offset:offset + 1], "TotalRecordCount": len(programs)})
+            size = int(query.get("limit", 200)) if len(self.channels) > 2 else 1
+            return self.respond({"Items": programs[offset:offset + size], "TotalRecordCount": len(programs)})
         if path.startswith("/LiveTv/Programs/"):
             return self.respond(next((p for p in self.programs() if p["Id"] == path.rsplit("/", 1)[1]), {}))
         if path == "/LiveTv/Timers/Defaults":
@@ -605,6 +631,7 @@ if __name__ == "__main__":
     parser.add_argument("--genres", action="store_true", help="Serve Jellyfin genre search on port 5061")
     parser.add_argument("--navigation", action="store_true", help="Serve profile and season navigation cases on port 5062")
     parser.add_argument("--live-tv", action="store_true", help="Serve Live TV guide and DVR cases on port 5064")
+    parser.add_argument("--long-lineup", action="store_true", help="Expand --live-tv to 50 channels for wrapping tests")
     parser.add_argument("--live-media", type=Path, help="Directory with a synthetic live.m3u8 and MPEG-TS segments")
     args = parser.parse_args()
     port, handler = (5059, AdminHandler) if args.series_editor else (5058, Handler)
@@ -617,4 +644,6 @@ if __name__ == "__main__":
     if args.live_tv:
         port, handler = 5064, LiveTVHandler
         handler.media = args.live_media
+        if args.long_lineup:
+            handler.expand_lineup()
     ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()

@@ -200,6 +200,16 @@ ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=640x360:rate=30' 
 python3 Tests/Fixtures/Servers/book-details-fixture.py --live-tv --live-media "$GUS_LIVE_MEDIA"
 ```
 
+Add `--long-lineup` to the Live TV fixture command for
+`testLiveTVChannelAndGuideWrapping` and `testTVLiveChannelWrapAndBack`.
+The last channel is Fixture Channel 50. The Guide ends at 49 because 50 has
+no listings. Run ten wraps in both directions, including after scrolling the
+timeline sideways. Verify time alignment, refresh at a middle channel, a
+reversed pull, momentum stopping at each edge, VoiceOver actions, large text,
+and Reduce Motion. Check wheel and trackpad bursts on Mac, remote paging and
+Back on Apple TV, and direct and indirect scrolling on Vision Pro. Restart
+without the flag for the original two-channel playback and DVR tests.
+
 For the Discover-to-Jellyfin handoff tests in `GusSeerrUITests`, run the Seerr
 fixture and the navigation Jellyfin fixture together. These tests enable the
 matching movie and season through Seerr's fixture reset endpoint. They verify

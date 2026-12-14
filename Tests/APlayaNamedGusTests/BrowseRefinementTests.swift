@@ -6,6 +6,53 @@ import Testing
 @MainActor
 @Suite("Browse refinement contracts")
 struct BrowseRefinementTests {
+    @Test("only a fresh outward pull at a scrollable Live TV boundary wraps")
+    func liveTVPull() {
+        var pull = LiveTVPull()
+        for count in 0 ... 1 {
+            pull.begin(y: 0, limit: 500, count: count)
+            pull.move(y: -80, limit: 500, horizontal: 0)
+            #expect(pull.release() == nil)
+        }
+        pull.begin(y: 0, limit: 500, count: 50)
+        pull.move(y: -44, limit: 500, horizontal: 0)
+        #expect(pull.release() == .last)
+        #expect(pull.release() == nil)
+        pull.begin(y: 500, limit: 500, count: 50)
+        pull.move(y: 550, limit: 500, horizontal: 2)
+        #expect(pull.release() == .first)
+        for (origin, limit, finalY, x) in [(20, 500, -80, 0), (0, 0, -80, 0), (0, 500, -43, 0), (0, 500, -50, 80)] {
+            pull.begin(y: CGFloat(origin), limit: CGFloat(limit), count: 50)
+            pull.move(y: CGFloat(finalY), limit: CGFloat(limit), horizontal: CGFloat(x))
+            #expect(pull.release() == nil)
+        }
+        pull.begin(y: 0, limit: 500, count: 50)
+        pull.move(y: -60, limit: 500, horizontal: 0)
+        pull.move(y: -50, limit: 500, horizontal: 0)
+        #expect(pull.release() == nil)
+    }
+
+    @Test("Guide focus follows the same time or nearest gap boundary")
+    func liveTVWrapFocus() {
+        let date = Date(timeIntervalSinceReferenceDate: 1000)
+        func airing(_ id: String, _ start: TimeInterval, _ end: TimeInterval) -> LiveTVGuideProgram {
+            LiveTVGuideProgram(
+                id: id,
+                channelID: "one",
+                channelName: nil,
+                name: id,
+                rating: nil,
+                start: date.addingTimeInterval(start),
+                end: date.addingTimeInterval(end),
+                timerID: nil
+            )
+        }
+        let programs = [airing("previous", -10, 0), airing("next", 0, 10), airing("later", 20, 50)]
+        #expect(LiveTVGuideProgram.nearest(to: date, in: programs)?.id == "next")
+        #expect(LiveTVGuideProgram.nearest(to: date.addingTimeInterval(18), in: programs)?.id == "later")
+        #expect(LiveTVGuideProgram.nearest(to: date, in: []) == nil)
+    }
+
     @Test("complete collections advance raw offsets across overlapping server pages")
     func completeCollection() async throws {
         var offsets: [Int] = []
