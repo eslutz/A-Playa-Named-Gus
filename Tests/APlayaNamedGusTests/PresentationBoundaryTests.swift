@@ -28,6 +28,8 @@ struct PresentationBoundaryTests {
             "UIKit", "AppKit", "UIViewRepresentable", "NSViewRepresentable", "UIView", "UIWindow", "NSView", "NSApp",
             "UISearchController",
         ],
+        // Unphased mouse wheels have no SwiftUI drag or elastic offset.
+        "Platform/LiveTVWheel.swift": ["AppKit", "NSViewRepresentable", "NSView"],
         // MediaPlayer artwork accepts a platform image.
         "Platform/NowPlayingArtworkFactory.swift": ["AppKit", "UIKit", "NSImage", "UIImage"],
         // PDFKit owns PDF navigation, selection and gestures.

@@ -854,6 +854,42 @@ final class GusAuthenticatedUITests: XCTestCase {
     #endif
 
     #if os(tvOS)
+        func testTVLiveChannelWrapAndBack() async throws {
+            let url = try XCTUnwrap(URL(string: "http://127.0.0.1:5064/health"))
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let health = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  health["channels"] as? Int == 50 else { throw XCTSkip("Use --live-tv --long-lineup.") }
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5064"
+            app.launchEnvironment["GUS_DEMO_USERNAME"] = "live-viewer"
+            app.launchArguments += ["--gus-skip-session-restore", "--gus-demo-server", "--gus-disable-cloud-sync", "--gus-route", "libraries"]
+            app.launch()
+            defer { app.terminate() }
+            try focusTV(app, label: "Live TV")
+            XCUIRemote.shared.press(.select)
+
+            func checkEnds(first: String, last: String) throws {
+                try focusTV(app, identifier: first)
+                XCUIRemote.shared.press(.up)
+                XCTAssertTrue(app.buttons[last].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                XCUIRemote.shared.press(.down)
+                XCTAssertTrue(app.buttons[first].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                XCUIRemote.shared.press(.menu)
+            }
+            try checkEnds(
+                first: "LiveTV.channel.46010000000000000000000000000001",
+                last: "LiveTV.channel.46030000000000000000000000000050"
+            )
+            try focusTV(app, label: "Guide")
+            XCUIRemote.shared.press(.select)
+            try checkEnds(
+                first: "LiveTV.guide.airing.46020000000000000000000000000001",
+                last: "LiveTV.guide.airing.46040000000000000000000000004900"
+            )
+            XCTAssertTrue(app.buttons["LiveTV.guide.date"].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        }
+
         func testTVLiveGuideAiringFocus() throws {
             continueAfterFailure = false
             let app = XCUIApplication()

@@ -10,18 +10,28 @@ struct LiveTVGuideView: View {
     @Binding var reset: Int
     let play: (ItemRef) -> Void
 
+    @State private var jump: LiveTVEnd?
+    @FocusState private var focusedProgram: String?
+    @AccessibilityFocusState private var accessibleProgram: String?
+    @State private var focusTime: Date?
     @State private var now = Date.now
     @State private var selection: LiveTVGuideProgram?
     @State private var playbackAfterDismissal: ItemRef?
     #if os(visionOS)
         @State private var viewport: GuideViewport?
     #endif
-    #if os(tvOS)
-        @State private var isGuideVisible = false
+    private var wrappingEnabled: Bool {
+        guard scenePhase == .active, selection == nil, store.session.isActive, guideState == .loaded else { return false }
+        #if os(tvOS)
+            return isGuideVisible
+        #else
+            return true
+        #endif
+    }
 
-        private var canPage: Bool {
-            isGuideVisible && scenePhase == .active && selection == nil && store.session.isActive
-        }
+    #if os(tvOS)
+        @FocusState private var dateFocused: Bool
+        @State private var isGuideVisible = false
     #endif
 
     private var allowsScheduleList: Bool {
@@ -123,11 +133,11 @@ struct LiveTVGuideView: View {
                 if let window = store.guide.window, window.day == selectedDay {
                     Group {
                         if let layout, !(allowsScheduleList && prefersScheduleList) {
-                            LiveTVGuideGrid(rows: rows, window: window, now: now, layout: layout, provider: store.session.mediaProvider) { program, channel in
-                                airingButton(program, channel, layout: layout)
+                            LiveTVGuideGrid(rows: rows, wrapping: wrapping(rows, timeline: true), window: window, now: now, layout: layout, provider: store.session.mediaProvider) { program, channel in
+                                airingButton(program, channel, layout: layout, rows: rows)
                             }
                             #if os(tvOS)
-                            .modifier(TVGuideSwiftUIPaging(isEnabled: canPage, preservesHorizontalPosition: true))
+                            .onExitCommand { dateFocused = true }
                             #endif
                         } else {
                             scheduleList(rows)
@@ -160,6 +170,8 @@ struct LiveTVGuideView: View {
         .onDisappear { isGuideVisible = false }
         #endif
         .task(id: LoadID(day: selectedDay, reset: reset)) {
+            focusTime = nil
+            jump = nil
             let date = selectedDay
             if store.guide.window?.day != date || store.guide.state == .idle || reset != 0 {
                 await load(day: date)
@@ -238,6 +250,7 @@ struct LiveTVGuideView: View {
             } label: {
                 Label(selectedDay.formatted(.dateTime.weekday(.abbreviated).month().day()), systemImage: "calendar")
             }
+            .focused($dateFocused)
             .accessibilityLabel("Guide Date")
             .accessibilityValue(selectedDay.formatted(date: .complete, time: .omitted))
             .accessibilityIdentifier("LiveTV.guide.date")
@@ -322,34 +335,41 @@ struct LiveTVGuideView: View {
         _ = await(guide, channels, timers, permission, coverage)
     }
 
-    private func scheduleList(_ rows: [LiveTVGuideRow]) -> some View {
-        Group {
-            #if os(tvOS)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: ContentSpacing.group) {
-                        ForEach(rows) { row in scheduleSection(row) }
-                    }
-                    .padding(.horizontal)
-                }
-                .focusSection()
-                .modifier(TVGuideSwiftUIPaging(isEnabled: canPage))
-            #else
-                nativeScheduleList(rows)
+    private func wrapping(_ rows: [LiveTVGuideRow], timeline: Bool) -> LiveTVChannelWrapping {
+        LiveTVChannelWrapping(ids: rows.map(\.id), jump: $jump, timeline: timeline, enabled: wrappingEnabled) { end in
+            guard let row = end == .first ? rows.first : rows.last else { return }
+            let target = timeline ? LiveTVGuideProgram.nearest(to: focusTime ?? now, in: row.programs)
+                : (end == .first ? row.programs.first : row.programs.last)
+            #if os(tvOS) || os(macOS)
+                focusedProgram = target?.id
             #endif
+            accessibleProgram = target?.id
         }
-        .refreshable { await refresh() }
-        .accessibilityIdentifier("LiveTV.guide.list")
     }
 
-    private func nativeScheduleList(_ rows: [LiveTVGuideRow]) -> some View {
-        List(rows) { row in scheduleSection(row) }
-            .listStyle(.plain)
+    private func scheduleList(_ rows: [LiveTVGuideRow]) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: ContentSpacing.group, pinnedViews: [.sectionHeaders]) {
+                ForEach(rows) { row in
+                    scheduleSection(row, rows: rows).id(row.id)
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal)
+        }
+        .modifier(wrapping(rows, timeline: false))
+        #if os(tvOS)
+            .focusSection()
+            .onExitCommand { dateFocused = true }
+        #endif
+            .accessibilityIdentifier("LiveTV.guide.list")
     }
 
-    private func scheduleSection(_ row: LiveTVGuideRow) -> some View {
+    private func scheduleSection(_ row: LiveTVGuideRow, rows: [LiveTVGuideRow]) -> some View {
         Section {
             ForEach(row.programs) { program in
-                airingButton(program, row.channel.displayTitle, layout: nil)
+                airingButton(program, row.channel.displayTitle, layout: nil, rows: rows)
+                    .padding(.vertical, ContentSpacing.caption)
             }
         } header: {
             LiveTVGuideChannelLabel(
@@ -357,10 +377,12 @@ struct LiveTVGuideView: View {
                 artwork: store.session.mediaProvider.artworkURLs(for: row.channel, request: .init(role: .square, maxWidth: 160)),
                 compact: false
             )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.background)
         }
     }
 
-    private func airingButton(_ program: LiveTVGuideProgram, _ channel: String, layout: LiveTVGuideGridLayout?) -> some View {
+    private func airingButton(_ program: LiveTVGuideProgram, _ channel: String, layout: LiveTVGuideGridLayout?, rows: [LiveTVGuideRow]) -> some View {
         let inGrid = layout != nil
         let compact = layout == .compact
         let scheduled = store.hasScheduled(program)
@@ -408,6 +430,18 @@ struct LiveTVGuideView: View {
         .accessibilityLabel(Text(program.name))
         .accessibilityValue(accessibilityValue(program, channel: channel, scheduled: scheduled, live: live))
         .accessibilityIdentifier("LiveTV.guide.airing." + program.id)
+        .focused($focusedProgram, equals: program.id)
+        .accessibilityFocused($accessibleProgram, equals: program.id)
+        .onChange(of: focusedProgram == program.id || accessibleProgram == program.id) { _, focused in
+            if focused, jump == nil {
+                focusTime = max(program.start, store.guide.window?.start ?? program.start)
+            }
+        }
+        .modifier(LiveTVRowNavigation(
+            first: inGrid ? rows.first?.id == program.channelID : rows.first?.programs.first?.id == program.id,
+            last: inGrid ? rows.last?.id == program.channelID : rows.last?.programs.last?.id == program.id,
+            jump: $jump, isFocused: focusedProgram == program.id
+        ))
     }
 
     private func accessibilityValue(_ program: LiveTVGuideProgram, channel: String, scheduled: Bool, live: Bool) -> Text {
@@ -465,6 +499,7 @@ private struct GuideScrollPosition: Equatable {
 
 private struct LiveTVGuideGrid<AiringButton: View>: View {
     let rows: [LiveTVGuideRow]
+    let wrapping: LiveTVChannelWrapping
     let window: LiveTVGuideWindow
     let now: Date
     let layout: LiveTVGuideGridLayout
@@ -534,6 +569,7 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
                                 }
                             }
                         }
+                        .id(row.id)
                     }
                 } header: {
                     HStack(spacing: 0) {
@@ -546,7 +582,9 @@ private struct LiveTVGuideGrid<AiringButton: View>: View {
                     .accessibilityHidden(true)
                 }
             }
+            .scrollTargetLayout()
         }
+        .modifier(wrapping)
         .onScrollGeometryChange(for: GuideScrollPosition.self) { geometry in
             GuideScrollPosition(offset: max(0, geometry.contentOffset.x + geometry.contentInsets.leading), viewportWidth: geometry.visibleRect.width)
         } action: { _, position in

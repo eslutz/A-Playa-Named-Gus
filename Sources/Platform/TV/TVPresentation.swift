@@ -425,12 +425,12 @@ private struct ArtworkProgressModifier: ViewModifier {
         let isEnabled: Bool
         var preservesHorizontalPosition = false
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @State private var position = ScrollPosition()
+        @Binding var position: ScrollPosition
+        @Binding var jump: LiveTVEnd?
         @State private var geometry: ScrollGeometry?
 
         func body(content: Content) -> some View {
             content
-                .scrollPosition($position)
                 .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
                     self.geometry = geometry
                 }
@@ -444,7 +444,15 @@ private struct ArtworkProgressModifier: ViewModifier {
             let y = geometry.contentOffset.y + insets.top
             let lastPage = max(0, geometry.contentSize.height - viewport)
             let target = min(max(y + CGFloat(direction) * viewport, 0), lastPage)
-            guard target != y else { return }
+            guard lastPage > 2, jump == nil else { return }
+            if direction < 0, y <= 1 {
+                jump = .last
+                return
+            }
+            if direction > 0, y >= lastPage - 1 {
+                jump = .first
+                return
+            }
             withAnimation(reduceMotion ? nil : .default) {
                 if preservesHorizontalPosition {
                     position.scrollTo(x: max(0, geometry.contentOffset.x + insets.leading), y: target)

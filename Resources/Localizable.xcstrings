@@ -24,6 +24,12 @@
     "Discard changes": {
       "comment": "Discard an unsaved media list edit."
     },
+    "Jump to First Channel": {
+      "comment": "Accessibility action to reach the beginning of the Live TV lineup."
+    },
+    "Jump to Last Channel": {
+      "comment": "Accessibility action to reach the end of the Live TV lineup."
+    },
     "Jump to Now": {
       "comment": "Return the Live TV Guide to the current time.",
       "localizations": {

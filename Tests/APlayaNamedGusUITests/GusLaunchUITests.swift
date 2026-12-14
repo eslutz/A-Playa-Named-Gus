@@ -557,6 +557,62 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertTrue(status.waitForNonExistence(timeout: 10))
         }
 
+        func testLiveTVChannelAndGuideWrapping() async throws {
+            continueAfterFailure = false
+            let app = try await launchLiveTVFixture(route: "libraries")
+            defer { app.terminate() }
+            let (data, _) = try await URLSession.shared.data(from: XCTUnwrap(URL(string: "http://127.0.0.1:5064/health")))
+            let health = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard health?["channels"] as? Int == 50 else { throw XCTSkip("Use --long-lineup with --live-tv.") }
+            let library = app.buttons["Live TV"].firstMatch
+            XCTAssertTrue(library.waitForExistence(timeout: 15))
+            library.tap()
+
+            func checkEnds(_ surface: String, first: String, last: String) {
+                let viewport = app.descendants(matching: .any).matching(identifier: surface).firstMatch
+                XCTAssertTrue(viewport.waitForExistence(timeout: 10))
+                let initial = app.buttons[first].firstMatch
+                let final = app.buttons[last].firstMatch
+                XCTAssertTrue(initial.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                let timeline = surface == "LiveTV.guide.grid"
+                if timeline, UIDevice.current.userInterfaceIdiom == .phone {
+                    let originalX = initial.frame.minX
+                    let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+                    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -70, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+                    XCTAssertLessThan(initial.frame.minX, originalX - 10)
+                }
+                let x = initial.frame.minX
+                let upper = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.25))
+                let lower = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.8))
+                upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0.1)
+                XCTAssertTrue(final.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                if timeline {
+                    XCTAssertEqual(final.frame.minX, x, accuracy: 2)
+                }
+                lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.1)
+                XCTAssertTrue(initial.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            }
+
+            checkEnds(
+                "LiveTV.channels",
+                first: "LiveTV.channel.46010000000000000000000000000001",
+                last: "LiveTV.channel.46030000000000000000000000000050"
+            )
+            XCTAssertTrue(app.buttons["LiveTV.channels.refresh"].isHittable)
+            app.buttons["Guide"].firstMatch.tap()
+            let layout = app.segmentedControls["LiveTV.guide.layout"]
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                XCTAssertTrue(layout.waitForExistence(timeout: 10))
+                layout.buttons.element(boundBy: 0).tap()
+            }
+            let first = "LiveTV.guide.airing.46020000000000000000000000000001"
+            checkEnds("LiveTV.guide.grid", first: first, last: "LiveTV.guide.airing.46040000000000000000000000004900")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                layout.buttons.element(boundBy: 1).tap()
+                checkEnds("LiveTV.guide.list", first: first, last: "LiveTV.guide.airing.46040000000000000000000000004901")
+            }
+        }
+
         func testLiveTVGuideToolbarAndLayoutControls() async throws {
             guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Tests the compact Guide toolbar.") }
             continueAfterFailure = false
