@@ -119,15 +119,23 @@ enum DownloadedLibrary {
         }
     }
 
+    static func matchingRecords(
+        _ records: [OfflineDownloadRecord], filter: DownloadedLibraryFilter, search: String,
+        admits: (MediaItem) -> Bool
+    ) -> [OfflineDownloadRecord] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return records.filter { record in
+            filter.includes(record.item) && record.isAdmitted(by: admits) &&
+                (query.isEmpty || searchText(record.item).localizedStandardContains(query))
+        }
+    }
+
     static func sections(
         records: [OfflineDownloadRecord], filter: DownloadedLibraryFilter, search: String,
         admits: (MediaItem) -> Bool = { ContentRatingGate.admitsStored($0) }
     ) -> [DownloadedLibrarySection] {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let visible = records.filter { record in
-            record.status.isComplete && filter.includes(record.item) && record.isAdmitted(by: admits) &&
-                (query.isEmpty || searchText(record.item).localizedStandardContains(query))
-        }
+        let completed = records.filter { $0.status.isComplete }
+        let visible = matchingRecords(completed, filter: filter, search: search, admits: admits)
         var sections: [DownloadedLibrarySection] = []
         let other = visible.filter { $0.item.type != .episode }.sorted { precedes($0.item, $1.item) }
         if !other.isEmpty {

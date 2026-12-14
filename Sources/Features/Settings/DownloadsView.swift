@@ -164,7 +164,7 @@ struct DownloadsView: View {
     }
 }
 
-private struct DownloadProgressRow: View {
+struct DownloadProgressRow: View {
     let record: OfflineDownloadRecord
     let selecting: Bool
     let activity: DownloadActivity?
@@ -300,7 +300,7 @@ private enum DownloadActivityDisplay {
     }
 }
 
-private struct DownloadPausedRow: View {
+struct DownloadPausedRow: View {
     let record: OfflineDownloadRecord
     let selecting: Bool
     let activity: DownloadActivity?
