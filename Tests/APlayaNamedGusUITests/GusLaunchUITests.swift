@@ -557,6 +557,29 @@ final class GusLaunchUITests: XCTestCase {
             XCTAssertTrue(status.waitForNonExistence(timeout: 10))
         }
 
+        func testLiveTVPullRefreshUpdatesChannelsAndDismissesProgress() async throws {
+            continueAfterFailure = false
+            let app = try await launchLiveTVFixture(route: "libraries")
+            defer { app.terminate() }
+            let library = app.buttons["Live TV"].firstMatch
+            XCTAssertTrue(library.waitForExistence(timeout: 15))
+            library.tap()
+            let first = app.descendants(matching: .any).matching(identifier: "LiveTV.channel.46010000000000000000000000000001").firstMatch
+            XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 15))
+
+            let refresh = try XCTUnwrap(URL(string: "http://127.0.0.1:5064/fixture/refresh-next-lineup"))
+            _ = try await URLSession.shared.data(from: refresh)
+            let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = start.withOffset(CGVector(dx: 0, dy: app.frame.maxY - first.frame.midY - 90))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.4)
+            // XCTest waits for native refresh to settle before returning from the drag.
+            let updated = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Refreshed Channel")).firstMatch
+            XCTAssertTrue(updated.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.descendants(matching: .any)["Refreshing"].exists)
+            XCTAssertTrue(app.activityIndicators.firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(first.isHittable)
+        }
+
         func testLiveTVChannelAndGuideStopAtEdges() async throws {
             continueAfterFailure = false
             let app = try await launchLiveTVFixture(route: "libraries")

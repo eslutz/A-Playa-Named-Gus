@@ -30,7 +30,7 @@ struct AlbumDetailView: View {
         ) {
             ArtworkDetailPage { albumHeader } sections: { trackList }
         }
-        .refreshable { await loadTracks() }
+        .nativeRefreshable { await loadTracks() }
         .navigationTitle(album.displayTitle)
         .toolbarTitleDisplayMode(.inline)
         .gusTVDetailTitle()

@@ -91,6 +91,7 @@ struct SeerrPersonView: View {
                 content(person)
             }
         }
+        .nativeRefreshable { await model.load(id: personID, store: store) }
         .navigationTitle(model.revision == store.revision ? model.person?.name ?? String(localized: "Person") : String(localized: "Person"))
         .toolbarTitleDisplayMode(.inline)
         .task(id: accessRevision) { await model.load(id: personID, store: store) }
@@ -113,12 +114,11 @@ struct SeerrPersonView: View {
         } sections: {
             credits
         }
-        .refreshable { await model.load(id: personID, store: store) }
     }
 
     @ViewBuilder private var credits: some View {
         if model.creditsState == .loading {
-            ProgressView("Loading credits")
+            InlineRefreshProgress { ProgressView("Loading credits") }
         } else if case let .failed(message) = model.creditsState {
             Text(message).foregroundStyle(.secondary)
             Button("Retry Credits") { Task { await model.loadCredits(id: personID, store: store) } }

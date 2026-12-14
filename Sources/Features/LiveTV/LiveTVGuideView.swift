@@ -16,6 +16,7 @@ struct LiveTVGuideView: View {
         @AccessibilityFocusState private var accessibleProgram: String?
         @State private var focusTime: Date?
     #endif
+    @State private var refreshingSchedule = false
     @State private var now = Date.now
     @State private var selection: LiveTVGuideProgram?
     @State private var playbackAfterDismissal: ItemRef?
@@ -125,7 +126,8 @@ struct LiveTVGuideView: View {
             let rows = rows
             LoadingStateView(
                 state: guideState, isEmpty: rows.isEmpty, emptyTitle: LiveTVSection.guide.emptyTitle,
-                emptySymbol: "calendar", retryAction: { Task { await refresh() } }, preservesContent: true
+                emptySymbol: "calendar", retryAction: { Task { await refresh() } }, preservesContent: true,
+                showsRefreshIndicator: !refreshingSchedule
             ) {
                 if let window = store.guide.window, window.day == selectedDay {
                     Group {
@@ -322,6 +324,13 @@ struct LiveTVGuideView: View {
         await store.guide.load(window, session: store.session)
     }
 
+    private func refreshSchedule() async {
+        guard !refreshingSchedule else { return }
+        refreshingSchedule = true
+        defer { refreshingSchedule = false }
+        await refresh()
+    }
+
     private func refresh() async {
         // Keep the current viewport and its time origin on a refresh.
         let date = selectedDay
@@ -365,7 +374,7 @@ struct LiveTVGuideView: View {
         #else
             List(rows) { row in scheduleSection(row, rows: rows) }
                 .listStyle(.plain)
-                .refreshable { await refresh() }
+                .refreshable { await refreshSchedule() }
                 .accessibilityIdentifier("LiveTV.guide.list")
         #endif
     }

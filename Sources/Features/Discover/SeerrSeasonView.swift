@@ -33,6 +33,7 @@ struct SeerrSeasonView: View {
                 }
             }
         }
+        .nativeRefreshable { await load(refresh: true) }
         .navigationTitle(authorizedSeason?.season.seerrName ?? String(localized: "Season"))
         .toolbarTitleDisplayMode(.inline)
         .task(id: accessRevision) { await load() }
@@ -74,7 +75,6 @@ struct SeerrSeasonView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .refreshable { await load(refresh: true) }
     }
 
     @MainActor private func load(refresh: Bool = false) async {

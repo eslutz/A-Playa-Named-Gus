@@ -42,7 +42,7 @@ struct SeerrIssuesView: View {
                     }
                 }
                 if loading {
-                    ProgressView()
+                    InlineRefreshProgress { ProgressView() }
                 } else if offset < total {
                     Button("Load More") { Task { await load(reset: false) } }
                 } else if items.isEmpty, message == nil {
@@ -60,7 +60,7 @@ struct SeerrIssuesView: View {
             }
         }
         .task(id: "\(store.revision):\(filter.rawValue)") { await load(reset: true) }
-        .refreshable { await load(reset: true) }
+        .nativeRefreshable { await load(reset: true) }
         .sheet(isPresented: $showingReport, onDismiss: { Task { await load(reset: true) } }) {
             if let title {
                 SeerrReportIssueView(title: title)

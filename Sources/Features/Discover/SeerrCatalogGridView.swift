@@ -289,7 +289,7 @@ struct SeerrCatalogGridView: View {
         SeerrCatalogResults(catalog: catalog, store: store, toolbarTitle: title, filtersAction: catalog.supportsFilters ? { showingFilters = true } : nil)
             .navigationTitle(title)
             .task(id: "\(store.revision):\(contentPolicy.revision)") { await catalog.load(store: store) }
-            .refreshable { await catalog.load(store: store, refresh: true) }
+            .nativeRefreshable { await catalog.load(store: store, refresh: true) }
             .onDisappear { featuredCatalog?.includeViewedTrending(catalog, calendar: calendar, store: store) }
             .toolbar {
                 #if !os(tvOS)
@@ -457,7 +457,7 @@ struct SeerrCatalogResults: View {
                         Text("No matching titles on this page").foregroundStyle(.secondary)
                     }
                     if catalog.state == .loading {
-                        ProgressView("Updating results")
+                        InlineRefreshProgress { ProgressView("Updating results") }
                     }
                     if listPresentation {
                         LazyVStack(alignment: .leading, spacing: ContentSpacing.group) {

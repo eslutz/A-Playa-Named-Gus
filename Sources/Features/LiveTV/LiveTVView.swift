@@ -11,6 +11,7 @@ struct LiveTVView: View {
     @State private var store: LiveTVStore?
     @State private var playerItem: ItemRef?
     @State private var section: LiveTVSection
+    @State private var refreshingLists: Set<LiveTVSection> = []
     @State private var guideDay: Date?
     #if os(tvOS)
         @State private var channelJump: LiveTVEnd?
@@ -129,13 +130,24 @@ struct LiveTVView: View {
         }
     }
 
+    private func refreshList(_ section: LiveTVSection, store: LiveTVStore) async {
+        guard refreshingLists.insert(section).inserted else { return }
+        defer { refreshingLists.remove(section) }
+        await store.reload(section)
+    }
+
     private func sectionContent(_ store: LiveTVStore) -> some View {
-        LoadingStateView(state: store.sectionState(section), isEmpty: store.isEmpty(section), emptyTitle: section.emptyTitle, emptySymbol: "antenna.radiowaves.left.and.right", retryAction: { Task { await store.reload(section) } }, preservesContent: true) {
+        LoadingStateView(
+            state: store.sectionState(section), isEmpty: store.isEmpty(section),
+            emptyTitle: section.emptyTitle, emptySymbol: "antenna.radiowaves.left.and.right",
+            retryAction: { Task { await store.reload(section) } }, preservesContent: true,
+            showsRefreshIndicator: !refreshingLists.contains(section)
+        ) {
             switch section {
             case .channels: channelList(store)
             case .guide: EmptyView()
-            case .recordings: recordingList(store).refreshable { await store.reload(.recordings) }
-            case .scheduled: timerList(store).refreshable { await store.reload(.scheduled) }
+            case .recordings: recordingList(store).refreshable { await refreshList(.recordings, store: store) }
+            case .scheduled: timerList(store).refreshable { await refreshList(.scheduled, store: store) }
             }
         }
         #if os(tvOS)
@@ -198,7 +210,7 @@ struct LiveTVView: View {
             .listStyle(.plain)
             .accessibilityIdentifier("LiveTV.channels")
             .visionReadingWidth()
-            .refreshable { await store.reload(.channels) }
+            .refreshable { await refreshList(.channels, store: store) }
         #endif
     }
 

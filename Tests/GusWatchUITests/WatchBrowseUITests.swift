@@ -10,21 +10,17 @@ final class WatchBrowseUITests: XCTestCase {
         app.launchArguments = ["--gus-demo-server"]
         app.launch()
         defer { app.terminate() }
+        _ = openBrowse(app)
+        // A full swipe can turn the page instead of revealing the next few libraries.
         let music = app.buttons["Music"].firstMatch
-        for _ in 0 ..< 8 {
-            if music.exists {
+        for _ in 0 ..< 6 {
+            if music.exists, music.isHittable {
                 break
             }
-            if app.navigationBars["Browse"].exists, music.waitForExistence(timeout: 15) {
-                break
-            }
-            if app.navigationBars["Settings"].exists || app.navigationBars["Downloads"].exists {
-                app.swipeDown(velocity: .slow)
-            } else {
-                app.swipeUp(velocity: .slow)
-            }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -75)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        XCTAssertTrue(music.waitForExistence(timeout: 10))
+        XCTAssertTrue(music.wait(for: \.isHittable, toEqual: true, timeout: 5))
         music.tap()
         let album = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "PUBLIC DOMAIN")).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 15))
@@ -53,19 +49,7 @@ final class WatchBrowseUITests: XCTestCase {
         app.launchArguments = ["--gus-demo-server"]
         app.launch()
         defer { app.terminate() }
-        let searchLink = app.buttons["Watch.Browse.search"]
-        for _ in 0 ..< 8 {
-            if searchLink.waitForExistence(timeout: 2), searchLink.isHittable {
-                break
-            }
-            if app.navigationBars["Settings"].exists || app.navigationBars["Downloads"].exists {
-                app.swipeDown(velocity: .slow)
-            } else {
-                app.swipeUp(velocity: .slow)
-            }
-        }
-        XCTAssertTrue(searchLink.waitForExistence(timeout: 8))
-        searchLink.tap()
+        openBrowse(app).tap()
         XCTAssertTrue(app.navigationBars["Search library"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["Natural language"].exists)
     }
@@ -93,6 +77,22 @@ final class WatchBrowseUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.navigationBars["Remote"].waitForExistence(timeout: 20))
         XCTAssertFalse(title.waitForExistence(timeout: 2))
+    }
+
+    private func openBrowse(_ app: XCUIApplication) -> XCUIElement {
+        let searchLink = app.buttons["Watch.Browse.search"]
+        for _ in 0 ..< 8 {
+            if searchLink.waitForExistence(timeout: 2), searchLink.isHittable {
+                break
+            }
+            if app.navigationBars["Settings"].exists || app.navigationBars["Downloads"].exists {
+                app.swipeDown(velocity: .slow)
+            } else {
+                app.swipeUp(velocity: .slow)
+            }
+        }
+        XCTAssertTrue(searchLink.waitForExistence(timeout: 8))
+        return searchLink
     }
 
     private func capture(_ app: XCUIApplication, _ name: String) {

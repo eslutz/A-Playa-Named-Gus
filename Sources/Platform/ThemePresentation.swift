@@ -47,6 +47,20 @@ extension View {
     }
 }
 
+/// Keep indeterminate progress in system colors even when the app has a custom accent.
+private struct SystemSpinnerStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        if configuration.fractionCompleted == nil {
+            ProgressView(configuration)
+                .progressViewStyle(.circular)
+                .tint(nil)
+                .accentColor(nil)
+        } else {
+            ProgressView(configuration).progressViewStyle(.automatic)
+        }
+    }
+}
+
 private struct GusThemeModifier: ViewModifier {
     #if os(iOS) || os(tvOS)
         @AppStorage(ThemePreference.defaultsKey) private var mode = ThemePreference.gus.rawValue
@@ -77,6 +91,7 @@ private struct GusThemeModifier: ViewModifier {
                 let content = content.environment(\.gusSwitchTrack, apple ? .green : base.switchTrack(onDark: dark).color)
             #endif
             content.tint(tint)
+                .progressViewStyle(SystemSpinnerStyle())
                 .accentColor(tint)
                 .environment(\.gusThemeFill, fill)
                 .environment(\.gusThemeForeground, foreground)

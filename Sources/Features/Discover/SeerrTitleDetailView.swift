@@ -100,6 +100,7 @@ struct SeerrTitleDetailView: View {
                 }
             }
         }
+        .nativeRefreshable { await detail.load(store: store) }
         .navigationTitle(authorizedTitle?.displayTitle ?? String(localized: "Title"))
         .toolbarTitleDisplayMode(.inline)
         .gusTVDetailTitle()
@@ -214,7 +215,6 @@ struct SeerrTitleDetailView: View {
                 store: store
             )
         }
-        .refreshable { await detail.load(store: store) }
     }
 
     @ViewBuilder private func summary(_ title: SeerrTitle) -> some View {
