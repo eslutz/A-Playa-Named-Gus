@@ -231,7 +231,7 @@ struct PlaybackLifecyclePolicyTests {
 
     @Test("a timed out report releases the queue and records its outcome")
     func reportTimeout() async {
-        let queue = PlaybackReportQueue(timeout: .milliseconds(10))
+        let queue = PlaybackReportQueue(timeout: .milliseconds(10), boundaryTimeout: .milliseconds(10))
         let id = UUID()
         var stopped = false
         queue.enqueue(.start, sessionID: id) { try await Task.sleep(for: .seconds(2)) }
@@ -242,9 +242,23 @@ struct PlaybackLifecyclePolicyTests {
         #expect(queue.succeededCount == 1)
     }
 
+    @Test("Start and stop have a separate deadline from progress")
+    func reportBoundaryBudget() async {
+        let queue = PlaybackReportQueue(timeout: .milliseconds(10), boundaryTimeout: .seconds(1))
+        let id = UUID()
+        queue.enqueue(.start, sessionID: id) { try await Task.sleep(for: .milliseconds(30)) }
+        await queue.flush()
+        queue.enqueue(.progress, sessionID: id) { try await Task.sleep(for: .seconds(1)) }
+        await queue.flush()
+        queue.enqueue(.stop, sessionID: id) { try await Task.sleep(for: .milliseconds(30)) }
+        await queue.flush()
+        #expect(queue.succeededCount == 2)
+        #expect(queue.timedOutCount == 1)
+    }
+
     @Test("A reading status barrier waits for an audiobook transport after the reporting deadline")
     func readingStatusWaitsForTransport() async {
-        let queue = PlaybackReportQueue(timeout: .milliseconds(10))
+        let queue = PlaybackReportQueue(timeout: .milliseconds(10), boundaryTimeout: .milliseconds(10))
         let reportID = UUID()
         var release: CheckedContinuation<Void, Never>?
         var transportFinished = false
