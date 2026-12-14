@@ -180,7 +180,7 @@ struct ConnectServerView: View {
                 Button(action: connect) {
                     HStack {
                         if isConnecting {
-                            ProgressView().tint(.white)
+                            ProgressView()
                         }
                         Text("Connect").frame(maxWidth: .infinity)
                     }

@@ -65,7 +65,8 @@ class Handler(BaseHTTPRequestHandler):
             data = item.setdefault("UserData", {})
             if position is not None:
                 data["PlaybackPositionTicks"] = position
-                data["PlayedPercentage"] = 100 * position / item["RunTimeTicks"]
+                if item.get("RunTimeTicks"):
+                    data["PlayedPercentage"] = 100 * position / item["RunTimeTicks"]
             if played is not None:
                 data["Played"] = played
             return self.respond(dict(data))
@@ -477,6 +478,7 @@ class LiveTVHandler(Handler):
     timers = {}
     lock = Lock()
     media = None
+    refresh_next_lineup = Event()
     movie_playback_gate = None
 
     @classmethod
@@ -534,8 +536,16 @@ class LiveTVHandler(Handler):
             return self.respond({"IsEnabled": True, "EnabledUsers": [self.user["Id"], self.viewer_id]})
         if path == "/UserViews" or path.endswith("/Views"):
             return self.respond({"Items": [self.library], "TotalRecordCount": 1})
+        if path == "/fixture/refresh-next-lineup":
+            self.refresh_next_lineup.set()
+            return self.respond({})
         if path == "/LiveTv/Channels":
             channels = [{**self.channels[0], "CurrentProgram": self.programs()[0]}, *self.channels[1:]]
+            if self.refresh_next_lineup.is_set():
+                self.refresh_next_lineup.clear()
+                # Keep the native pull indicator visible in the UI test recording.
+                Event().wait(4)
+                channels[0]["Name"] = "Refreshed Channel"
             return self.respond({"Items": channels, "TotalRecordCount": len(channels)})
         if path == "/LiveTv/Recordings":
             return self.respond({"Items": [self.recording], "TotalRecordCount": 1})

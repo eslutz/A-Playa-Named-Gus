@@ -208,7 +208,7 @@ struct SignInView: View {
                 Button(action: signIn) {
                     HStack {
                         if isSigningIn {
-                            ProgressView().tint(.white)
+                            ProgressView()
                         }
                         Text("Sign In").frame(maxWidth: .infinity)
                     }

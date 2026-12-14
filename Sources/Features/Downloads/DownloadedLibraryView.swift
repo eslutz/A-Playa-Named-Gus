@@ -53,13 +53,9 @@ struct DownloadedLibraryView: View {
         let visibleTransfers = transfers
         let hasRows = !visibleSections.isEmpty || !visibleTransfers.isEmpty
         return List {
-            if hasRows {
-                if case let .failed(message) = downloads.loadState {
-                    Text(message).foregroundStyle(.secondary)
-                    Button("Try Again", action: reload)
-                } else if downloads.loadState == .loading {
-                    ProgressView().accessibilityLabel("Refreshing")
-                }
+            if hasRows, case let .failed(message) = downloads.loadState {
+                Text(message).foregroundStyle(.secondary)
+                Button("Try Again", action: reload)
             }
             transferRows(
                 active: visibleTransfers.filter { $0.status.isActive },

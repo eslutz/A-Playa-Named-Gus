@@ -101,7 +101,8 @@ struct SeerrCategoryGrid: View {
             isEmpty: directory.categories.isEmpty,
             emptyTitle: String(localized: "No categories in this feed"),
             emptySymbol: "rectangle.stack",
-            retryAction: { Task { await directory.load(store: store, refresh: true) } }
+            retryAction: { Task { await directory.load(store: store, refresh: true) } },
+            preservesContent: directory.revision == store.revision
         ) {
             ScrollView {
                 LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
@@ -117,7 +118,7 @@ struct SeerrCategoryGrid: View {
         }
         .navigationTitle(directory.kind.title)
         .task(id: store.revision) { await directory.load(store: store) }
-        .refreshable { await directory.load(store: store, refresh: true) }
+        .nativeRefreshable { await directory.load(store: store, refresh: true) }
     }
 }
 

@@ -44,7 +44,7 @@ struct CollectionsView: View {
                     Button("Retry") { Task { await store.loadLibrary(libraryID) } }
                 }
                 if store.state == .loading || (store.state == .loaded && !finishedFiltering && store.errorMessage == nil && libraryError == nil) {
-                    ProgressView()
+                    InlineRefreshProgress { ProgressView() }
                 }
                 if visible.isEmpty, store.state == .loaded, finishedFiltering, libraryError == nil {
                     if format == .all {
@@ -72,7 +72,7 @@ struct CollectionsView: View {
             NavigationStack { CollectionEditor(onCreate: { format = .all }) }
         }
         .task(id: libraryID == nil ? nil : store.revision) { await store.loadLibrary(libraryID) }
-        .refreshable {
+        .nativeRefreshable {
             await store.load(force: true)
             if let libraryID {
                 await store.loadLibrary(libraryID)

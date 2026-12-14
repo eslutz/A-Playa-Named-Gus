@@ -47,7 +47,7 @@ struct WatchBrowseView: View {
                 WatchLibraryView(library: library)
             }
         }
-        .refreshable { await load() }
+        .nativeRefreshable { await load() }
         .navigationTitle("Browse")
         .task {
             await load()
@@ -102,7 +102,7 @@ struct WatchLibraryView: View {
                 }
             }
         }
-        .refreshable { await load() }
+        .nativeRefreshable { await load() }
         .navigationTitle(library.name ?? "Library")
         .task {
             await load()
@@ -241,7 +241,7 @@ struct WatchAlbumView: View {
                 }
             }
         }
-        .refreshable { await load() }
+        .nativeRefreshable { await load() }
         .navigationTitle(album.displayTitle)
         .task {
             await load()

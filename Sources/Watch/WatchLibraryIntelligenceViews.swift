@@ -165,10 +165,10 @@ struct WatchForYouView: View {
     var body: some View {
         List {
             if context.recommendationsEnabled, !shelf.canDisplay(context, session: session) {
-                ProgressView()
+                InlineRefreshProgress { ProgressView() }
             } else if shelf.canDisplay(context, session: session) {
                 if shelf.isLoading, shelf.picks.isEmpty {
-                    ProgressView()
+                    InlineRefreshProgress { ProgressView() }
                 }
                 if let error = shelf.error {
                     Text(error)
@@ -186,7 +186,7 @@ struct WatchForYouView: View {
         }
         .navigationTitle("For You")
         .task(id: context) { await shelf.load(context, session: session) }
-        .refreshable { await shelf.load(context, session: session, refresh: true) }
+        .nativeRefreshable { await shelf.load(context, session: session, refresh: true) }
         .navigationDestination(for: WatchItemRoute.self) { route in
             if context.recommendationsEnabled, shelf.canDisplay(context, session: session),
                let item = shelf.picks.first(where: { $0.item.id == route.id })?.item, ContentRatingGate.admitsStored(item)

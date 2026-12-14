@@ -55,7 +55,7 @@ struct SeerrRequestsView: View {
                     }
                 }
                 if isLoading {
-                    ProgressView("Loading Requests")
+                    InlineRefreshProgress { ProgressView("Loading Requests") }
                 }
                 if canLoadMore, !isLoading {
                     Button("Load More Requests") { Task { await load(reset: false) } }
@@ -79,7 +79,7 @@ struct SeerrRequestsView: View {
         .lookToScroll(.vertical)
         .navigationTitle(managing ? "Manage Requests" : "My Requests")
         .task(id: "\(store.revision):\(filter.rawValue):\(refreshID)") { await load(reset: true) }
-        .refreshable { await load(reset: true) }
+        .nativeRefreshable { await load(reset: true) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 #if os(tvOS)
@@ -299,7 +299,7 @@ private struct SeerrRequestDetailView: View {
                 Section { Text(statusMessage).foregroundStyle(.secondary) }
             }
             if isLoading {
-                ProgressView("Loading Request Details")
+                InlineRefreshProgress { ProgressView("Loading Request Details") }
             }
             if let mutation {
                 ProgressView(mutation.progressTitle)
@@ -330,7 +330,7 @@ private struct SeerrRequestDetailView: View {
         .lookToScroll(.vertical)
         .navigationTitle(displayTitle)
         .task(id: accessRevision) { await load() }
-        .refreshable { await load() }
+        .nativeRefreshable { await load() }
         .onDisappear {
             if didMutate {
                 didChange()

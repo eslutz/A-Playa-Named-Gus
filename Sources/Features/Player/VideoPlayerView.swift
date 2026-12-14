@@ -242,6 +242,7 @@ struct VideoPlayerView: View {
             } else if store?.state != .ready {
                 ProgressView()
                     .controlSize(.large)
+                    .progressViewStyle(.circular)
                     .tint(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black)
