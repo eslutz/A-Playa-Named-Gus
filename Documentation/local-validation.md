@@ -201,13 +201,13 @@ python3 Tests/Fixtures/Servers/book-details-fixture.py --live-tv --live-media "$
 ```
 
 Add `--long-lineup` to the Live TV fixture command for
-`testLiveTVChannelAndGuideWrapping` and `testTVLiveChannelWrapAndBack`.
+`testLiveTVChannelAndGuideStopAtEdges` and `testTVLiveChannelWrapAndBack`.
 The last channel is Fixture Channel 50. The Guide ends at 49 because 50 has
-no listings. Run ten wraps in both directions, including after scrolling the
-timeline sideways. Verify time alignment, refresh at a middle channel, a
-reversed pull, momentum stopping at each edge, VoiceOver actions, large text,
-and Reduce Motion. Check wheel and trackpad bursts on Mac, remote paging and
-Back on Apple TV, and direct and indirect scrolling on Vision Pro. Restart
+no listings. On Apple TV, run ten wraps in both directions, including after
+scrolling the timeline sideways. Verify focus, time alignment, remote paging,
+Back, and VoiceOver actions. On iPhone, iPad, Mac, and Vision Pro, verify
+scrolling stops at both ends, including wheel and trackpad bursts on Mac.
+Check pull-to-refresh on iPhone and iPad, large text, and Reduce Motion. Restart
 without the flag for the original two-channel playback and DVR tests.
 
 For the Discover-to-Jellyfin handoff tests in `GusSeerrUITests`, run the Seerr

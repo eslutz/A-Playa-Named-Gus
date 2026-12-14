@@ -766,7 +766,6 @@
 		DB3E834364A31D9416AFE1E6 /* WatchDiagnosticSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2036BC435A5492FFE347A15C /* WatchDiagnosticSnapshotTests.swift */; };
 		DB580DF75172BB2A3F2992AD /* PlaybackLifecyclePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DFA47D483548FEE9068BEE2 /* PlaybackLifecyclePolicyTests.swift */; };
 		DBD59FC2C7FB86986CD93552 /* RepositoryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 293686C09FD6B3FE93827DAD /* RepositoryPolicyTests.swift */; };
-		DC0C1A7BFE8CA6FF0BB4FB27 /* LiveTVWheel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67F64B5906A78A5E9405910C /* LiveTVWheel.swift */; };
 		DC6C31934C712C2E3B664A05 /* NextUpRemovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2B2AB56CC280B83E71FC5B /* NextUpRemovalTests.swift */; };
 		DC790518F8A7A9A0F910BBA8 /* AdaptiveStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0F09D084FDDADAF92B442A8 /* AdaptiveStack.swift */; };
 		DCC95A1631610BAFDBE34ABE /* MediaProviderKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 226B2367745F72C7620BA5FA /* MediaProviderKind.swift */; };
@@ -1235,7 +1234,6 @@
 		65AE0123E7AC856E49E5A24A /* iPhonePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iPhonePresentation.swift; sourceTree = "<group>"; };
 		6652A79FE593F7E3E501E0D1 /* StringHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StringHelpers.swift; sourceTree = "<group>"; };
 		67ED777C5EAE577D6988874F /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
-		67F64B5906A78A5E9405910C /* LiveTVWheel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVWheel.swift; sourceTree = "<group>"; };
 		685919EA8A6E6B59F24C2F53 /* GusDesignCaptureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GusDesignCaptureUITests.swift; sourceTree = "<group>"; };
 		6A06E566445820AD3A77CC7A /* ItemDetailActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemDetailActionTests.swift; sourceTree = "<group>"; };
 		6AB81D2A3FBDDC1AB9F78DCE /* GlobalSearchSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalSearchSession.swift; sourceTree = "<group>"; };
@@ -2144,7 +2142,6 @@
 				6AB81D2A3FBDDC1AB9F78DCE /* GlobalSearchSession.swift */,
 				78781B16962609130ADB40AB /* GusCommands.swift */,
 				65AE0123E7AC856E49E5A24A /* iPhonePresentation.swift */,
-				67F64B5906A78A5E9405910C /* LiveTVWheel.swift */,
 				927CC3EF156F6A74F73A6E34 /* NativePlayerNavigation.swift */,
 				476CCC7249999F00EF684E73 /* NativeWindowReaders.swift */,
 				9E2E8AA430358D128BC82527 /* NavigationDestinations.swift */,
@@ -3691,7 +3688,6 @@
 				600C46E7C1AC8B59635C501C /* LiveTVGuideView.swift in Sources */,
 				91C32B4B65F422A56CF6E0C3 /* LiveTVRecordingScheduler.swift in Sources */,
 				B9216108F42DC09B68CDF26D /* LiveTVView.swift in Sources */,
-				DC0C1A7BFE8CA6FF0BB4FB27 /* LiveTVWheel.swift in Sources */,
 				9F052D1300CF19761D3F385D /* LoadState.swift in Sources */,
 				C0D5300336711730B3440E62 /* LoadingStateView.swift in Sources */,
 				1FD817F7BCB32BEB6E7E83B8 /* Logger+Gus.swift in Sources */,
