@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Browses saved metadata and verified completed files, including with an offline server.
+/// Shows current transfers and verified offline files for the signed-in library.
 struct DownloadedLibraryView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(RootNavigationState.self) private var rootState
@@ -25,8 +25,15 @@ struct DownloadedLibraryView: View {
     }
 
     private var sections: [DownloadedLibrarySection] {
-        _ = contentPolicy
-        return DownloadedLibrary.sections(records: completed, filter: filter, search: search)
+        DownloadedLibrary.sections(records: completed, filter: filter, search: search, admits: contentPolicy.admits)
+    }
+
+    private var transfers: [OfflineDownloadRecord] {
+        let current = downloads.records.filter {
+            $0.serverID == session.server.id && $0.userID == session.user.id &&
+                ($0.status.isActive || $0.status == .paused)
+        }
+        return DownloadedLibrary.matchingRecords(current, filter: filter, search: search, admits: contentPolicy.admits)
     }
 
     var body: some View {
@@ -43,8 +50,10 @@ struct DownloadedLibraryView: View {
 
     private var libraryContent: some View {
         let visibleSections = sections
+        let visibleTransfers = transfers
+        let hasRows = !visibleSections.isEmpty || !visibleTransfers.isEmpty
         return List {
-            if !visibleSections.isEmpty {
+            if hasRows {
                 if case let .failed(message) = downloads.loadState {
                     Text(message).foregroundStyle(.secondary)
                     Button("Try Again", action: reload)
@@ -52,10 +61,14 @@ struct DownloadedLibraryView: View {
                     ProgressView().accessibilityLabel("Refreshing")
                 }
             }
+            transferRows(
+                active: visibleTransfers.filter { $0.status.isActive },
+                paused: visibleTransfers.filter { $0.status == .paused }
+            )
             downloadRows(visibleSections)
         }
         .overlay {
-            if visibleSections.isEmpty {
+            if !hasRows {
                 LoadingStateView(state: downloads.loadState, retryAction: reload) {
                     ContentUnavailableView {
                         Label(search.isEmpty ? "No Downloads" : "No Results", systemImage: "arrow.down.circle")
@@ -109,6 +122,29 @@ struct DownloadedLibraryView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("The downloaded file is missing. Manage Downloads to download it again.")
+        }
+    }
+
+    @ViewBuilder
+    private func transferRows(active: [OfflineDownloadRecord], paused: [OfflineDownloadRecord]) -> some View {
+        if !active.isEmpty {
+            Section("In Progress") {
+                ForEach(active) { record in
+                    DownloadProgressRow(record: record, selecting: false, activity: downloads.activities[record.id] ?? record.activity) {
+                        guard let itemID = record.item.id else { return }
+                        Task { await downloads.pause(itemID: itemID) }
+                    }
+                }
+            }
+        }
+        if !paused.isEmpty {
+            Section("Paused") {
+                ForEach(paused) { record in
+                    DownloadPausedRow(record: record, selecting: false, activity: downloads.activities[record.id] ?? record.activity) {
+                        Task { await downloads.resume(record, session: session) }
+                    }
+                }
+            }
         }
     }
 
