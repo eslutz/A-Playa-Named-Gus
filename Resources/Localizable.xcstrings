@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Dolby Atmos": {},
+    "Dolby Vision": {},
+    "HDR": {},
     "Unavailable Library": {},
     "Allow Unrated Promotions": {},
     "Avoid Repeats (hours)": {},

@@ -1990,9 +1990,11 @@ final class GusAuthenticatedUITests: XCTestCase {
             capture(app, "tv-detail-play-focused")
 
             let common = ["Detail.nextUp", "Detail.favorite", "Detail.more"].map { app.buttons[$0] }
+            // Round secondary actions share Play's row and follow it.
             for button in common {
                 XCTAssertTrue(button.exists)
-                XCTAssertGreaterThan(button.frame.minY, play.frame.maxY)
+                XCTAssertEqual(button.frame.midY, play.frame.midY, accuracy: 2)
+                XCTAssertGreaterThan(button.frame.minX, play.frame.maxX)
             }
             let actionWindow = app.windows.firstMatch.frame
             let actionFrames = ["Detail.nextUp", "Detail.version", "Detail.favorite", "Detail.more"].compactMap { id -> (String, CGRect)? in

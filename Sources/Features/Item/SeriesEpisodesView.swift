@@ -118,6 +118,18 @@ private struct SeasonPicker: View {
     let store: SeriesDetailStore
 
     var body: some View {
+        #if os(tvOS)
+            if store.seasons.count > 1 {
+                TVSeasonChips(store: store)
+            } else if !store.seasons.isEmpty {
+                Text(selectedSeasonTitle)
+            }
+        #else
+            menuPicker
+        #endif
+    }
+
+    @ViewBuilder private var menuPicker: some View {
         if store.seasons.count > 1 {
             Picker("Season", selection: selectedSeason) {
                 ForEach(store.seasons, id: \.id) { season in
@@ -151,6 +163,47 @@ private struct SeasonPicker: View {
         return LocalizedStringKey(selected.displayTitle)
     }
 }
+
+#if os(tvOS)
+    /// Seasons as a row of chips, so every season is one swipe away instead of
+    /// behind a menu. The selected season shows as prominent.
+    private struct TVSeasonChips: View {
+        let store: SeriesDetailStore
+
+        var body: some View {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 20) {
+                    ForEach(store.seasons, id: \.id) { season in
+                        let isSelected = season.id == store.selectedSeasonID
+                        Button {
+                            guard let id = season.id, !isSelected else { return }
+                            Task { await store.selectSeason(id: id) }
+                        } label: {
+                            Text(season.displayTitle).font(.headline)
+                        }
+                        .gusTVSeasonChipStyle(isSelected: isSelected)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityIdentifier("Series.season." + (season.id ?? ""))
+                    }
+                }
+                .padding(.vertical, 20)
+            }
+            .scrollClipDisabled()
+            .focusSection()
+            .accessibilityIdentifier("Series.seasonPicker")
+        }
+    }
+
+    private extension View {
+        @ViewBuilder func gusTVSeasonChipStyle(isSelected: Bool) -> some View {
+            if isSelected {
+                buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            } else {
+                buttonStyle(.bordered).buttonBorderShape(.capsule)
+            }
+        }
+    }
+#endif
 
 // MARK: - Episode card
 

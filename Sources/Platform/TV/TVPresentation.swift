@@ -36,6 +36,14 @@ extension View {
         #endif
     }
 
+    @ViewBuilder func gusTVRoundButtonShape() -> some View {
+        #if os(tvOS)
+            buttonBorderShape(.circle)
+        #else
+            self
+        #endif
+    }
+
     @ViewBuilder func gusTVToolbarIcon() -> some View {
         #if os(tvOS)
             labelStyle(.iconOnly)
@@ -177,10 +185,13 @@ extension View {
         #endif
     }
 
+    /// TV secondary actions are round icon buttons, as in the TV app; the title
+    /// remains the spoken label.
     @ViewBuilder func gusDetailActionLabel() -> some View {
         #if os(tvOS)
-            labelStyle(TVDetailActionLabelStyle())
-                .frame(maxWidth: .infinity, minHeight: DetailActionMetrics.minimumLabelHeight)
+            labelStyle(.iconOnly)
+                .font(.title3)
+                .frame(width: TVLayoutMetrics.roundActionSize, height: TVLayoutMetrics.roundActionSize)
         #else
             labelStyle(.iconOnly)
                 .frame(maxWidth: .infinity, minHeight: DetailActionMetrics.minimumLabelHeight)
@@ -241,18 +252,6 @@ extension View {
             content
                 .focusScope(namespace)
                 .environment(\.gusTVFocusNamespace, namespace)
-        }
-    }
-
-    private struct TVDetailActionLabelStyle: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            VStack(spacing: 10) {
-                configuration.icon.font(.title3).frame(height: 48)
-                configuration.title.font(.caption2)
-                    .lineLimit(1)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(width: 112)
         }
     }
 
@@ -341,6 +340,7 @@ extension View {
     enum TVLayoutMetrics {
         static let sideMargin: CGFloat = 80
         static let captionFocusOffset: CGFloat = 16
+        static let roundActionSize: CGFloat = 56
     }
 
     private struct TVFocusedCaption: ViewModifier {

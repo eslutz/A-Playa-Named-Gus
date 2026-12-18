@@ -446,7 +446,7 @@ extension MediaProviderSession {
         let backdrop = backdropImageURL(for: item, maxWidth: request.maxWidth)
         switch request.role {
         case .photo, .avatar: return primary.map { [$0] } ?? []
-        case .chapter: return []
+        case .chapter, .logo: return []
         case .poster, .square: return ArtworkRequestSequence.unique([primary, backdrop].compactMap { $0 })
         case .episodeStill, .backdrop, .libraryThumbnail: return ArtworkRequestSequence.unique([backdrop, primary].compactMap { $0 })
         }

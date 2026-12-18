@@ -86,13 +86,13 @@ struct CinematicDetailHero<Accessory: View>: View {
             synopsis
         }
         .gusTVDetailHero(item: item, backdropURL: urls.first ?? backdropURL) {
-            VStack(alignment: .leading, spacing: 24) {
+            HStack(alignment: .center, spacing: 32) {
                 playButton
                 DetailActionRow {
                     upNextButton.gusTVDetailActionFocus(id: "nextUp", item: item)
                     accessory
                 }
-                .frame(maxWidth: DetailActionMetrics.maximumSecondaryRowWidth)
+                .frame(maxWidth: DetailActionMetrics.maximumSecondaryRowWidth, alignment: .leading)
                 .tvFocusSection()
             }
         }
@@ -480,7 +480,7 @@ struct HeroMetadataRow: View {
     }
 }
 
-/// Secondary hero action with a visible caption on TV and a spoken label elsewhere.
+/// Secondary hero action: a round icon button on TV, an icon with a spoken label elsewhere.
 struct ItemUserActionButton: View {
     let title: LocalizedStringKey
     var compactTitle: LocalizedStringKey? = nil
@@ -509,6 +509,7 @@ extension View {
     /// Secondary detail buttons and menu triggers share native sizing and treatment.
     func gusDetailActionControlStyle() -> some View {
         gusGlassButtonStyle()
+            .gusTVRoundButtonShape()
             .controlSize(.regular)
             .frame(minWidth: 44, minHeight: 44)
             .visionHoverEffect(Capsule())

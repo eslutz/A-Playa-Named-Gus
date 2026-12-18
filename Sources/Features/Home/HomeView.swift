@@ -105,6 +105,12 @@ struct HomeView: View {
             }
     }
 
+    /// What the TV header shows before any card takes focus: the first Next Up
+    /// item, else the newest addition.
+    private func featureFallback(_ store: HomeStore) -> MediaItem? {
+        store.unifiedNextUp.first?.item ?? store.latestSections.first?.items.first
+    }
+
     private var shelfContext: ForYouShelfState.Context {
         .current(session: session, policy: contentPolicy, activityRevision: playbackRefresh.revision)
     }
@@ -233,6 +239,9 @@ struct HomeView: View {
         ) {
             ScrollView {
                 VStack(alignment: .leading, spacing: ContentSpacing.section) {
+                    #if os(tvOS)
+                        TVHomeFeatureHeader(fallback: featureFallback(store))
+                    #endif
                     if let message = activity.errorMessage {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Recent Activity Unavailable", systemImage: "exclamationmark.triangle").font(.headline)
@@ -286,6 +295,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .gusTVBrowseViewport()
+            .gusTVHomeFeature(fallback: featureFallback(store))
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y <= -geometry.contentInsets.top + 2
             } action: { _, atTop in

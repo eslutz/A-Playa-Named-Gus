@@ -358,6 +358,24 @@ struct UILayoutMetricsTests {
         #endif
     }
 
+    @Test("Format badges come from the first media source's streams")
+    func mediaFormatBadges() {
+        let streams = [
+            MediaStreamInfo(type: .video, width: 3840, height: 2160, videoRange: "HDR"),
+            MediaStreamInfo(isDefault: true, type: .audio, channels: 6),
+            MediaStreamInfo(type: .subtitle),
+        ]
+        let item = MediaItem(mediaSources: [MediaSource(mediaStreams: streams)])
+        #expect(MediaFormatBadge.badges(for: item) == [.uhd, .hdr, .surround51, .subtitles])
+
+        let vision = MediaItem(mediaSources: [MediaSource(mediaStreams: [
+            MediaStreamInfo(displayTitle: "1080p HEVC Dolby Vision", type: .video, width: 1920, height: 1080, videoRange: "HDR"),
+            MediaStreamInfo(title: "TrueHD Atmos 7.1", type: .audio, channels: 8),
+        ])])
+        #expect(MediaFormatBadge.badges(for: vision) == [.hd, .dolbyVision, .dolbyAtmos])
+        #expect(MediaFormatBadge.badges(for: MediaItem()).isEmpty)
+    }
+
     @Test("about cards use one fixed tile size")
     func aboutCardsUseOneFixedTileSize() {
         #expect(AboutCardMetrics.cardWidth > 0)
