@@ -333,7 +333,9 @@ struct SeerrCreditsSection: View {
                         NavigationLink(value: store.navigationRoute(.person(id: person.id, name: person.name))) {
                             VStack(alignment: .leading, spacing: ContentSpacing.caption) {
                                 SeerrArtworkView(path: person.profilePath, aspectRatio: 4.0 / 5.0, symbol: "person", width: "w185")
+                                    .posterHoverEffect()
                                 Text(person.name).font(.subheadline.weight(.medium))
+                                    .gusTVCardCaption()
                                 if let role = (person.character ?? person.job)?.trimmedNilIfEmpty {
                                     Text(role).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -364,9 +366,9 @@ private struct SeerrRelatedTitlesSection: View {
             if let catalog, catalog.isValid(for: store),
                !catalog.items.isEmpty || catalog.hasMore || catalog.errorMessage != nil
             {
-                HStack {
+                ShelfHeaderRow {
                     Text(heading).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Spacer()
+                } accessory: {
                     if !catalog.items.isEmpty || catalog.hasMore {
                         ShelfSeeAllLink(title: heading, route: store.navigationRoute(.catalog(name: heading, source: source)))
                             .accessibilityIdentifier(linkID)

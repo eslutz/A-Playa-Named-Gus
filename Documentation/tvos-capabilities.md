@@ -32,6 +32,13 @@ Preserve native Back, sidebar headers, focus and AVKit transport. Use accessible
 system toolbar symbols; keep descriptive labels for editor actions and content
 menus. Keep headings clear of system sidebar controls and pair key actions with
 the related focus section.
+Poster, landscape, cast and category lockups use the borderless button style: the
+artwork alone takes the system highlight and the caption sits below it without a
+platter, stepping down while the artwork is focused. Rails and grids follow the
+HIG's TV grid (seven 217 pt posters or four 410 pt landscape cards per rail; six
+poster or four landscape columns in grids; 40 pt gaps) inside an 80 pt side
+margin, and landscape art fills its card. A shelf's See All link sits right after
+its title, above the first card.
 Discover uses a dedicated search destination and direct Seerr request/settings
 destinations. Verify guide/confirmation content against the
 [Seerr design contract](Seerr-design.md).

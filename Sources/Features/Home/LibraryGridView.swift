@@ -287,7 +287,7 @@ struct LibraryGridView: View {
                     }
                 }
             } else {
-                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                     ForEach(albums, id: \.id) { album in
                         NavigationLink(value: GusRoute.item(.init(item: album))) {
                             PosterCard(title: album.displayTitle, subtitle: musicSubtitle(album), statusItem: album, imageURL: session.mediaProvider.primaryImageURL(for: album, context: .posterGrid), aspectRatio: 1, placeholderSymbol: "music.note", fallbackURLs: session.mediaProvider.artworkURLs(for: album, request: .init(role: .square, maxWidth: 360)))
@@ -342,7 +342,7 @@ struct LibraryGridView: View {
     }
 
     private func posterGrid(_ store: LibraryStore) -> some View {
-        LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+        LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
             ForEach(store.items, id: \.id) { item in
                 MediaItemNavigationLink(item: item) { PosterCard(item: item, imageURL: session.mediaProvider.primaryImageURL(for: item, context: .posterGrid), fallbackURLs: session.mediaProvider.artworkURLs(for: item, request: .init(role: .poster, maxWidth: 360))) }
                     .id(ItemRef(item: item).id)

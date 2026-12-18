@@ -97,17 +97,20 @@ extension View {
         #endif
     }
 
+    /// Browse pages ignore the horizontal safe area so rails can scroll to the
+    /// screen edge; this inset restores the HIG's 80 pt side margin for content.
     @ViewBuilder func gusTVPagePadding() -> some View {
         #if os(tvOS)
-            padding(.horizontal, 64).padding(.vertical, 32)
+            padding(.horizontal, TVLayoutMetrics.sideMargin).padding(.vertical, 32)
         #else
             gusPhonePagePadding()
         #endif
     }
 
+    /// Vertical room for the focused artwork to lift; cards align with the heading.
     @ViewBuilder func gusTVRailPadding() -> some View {
         #if os(tvOS)
-            padding(.vertical, 32).padding(.horizontal, 24)
+            padding(.vertical, 32)
         #else
             padding(.vertical, 4)
         #endif
@@ -132,10 +135,11 @@ extension View {
         #endif
     }
 
-    /// Inset labels within native artwork cards without adding a bezel around the image.
+    /// Captions sit below the artwork and step down while it is focused, so the
+    /// lifted artwork never covers them.
     @ViewBuilder func gusTVCardCaption() -> some View {
         #if os(tvOS)
-            padding(.horizontal, 16).padding(.bottom, 16)
+            modifier(TVFocusedCaption())
         #else
             self
         #endif
@@ -333,6 +337,23 @@ extension View {
 #endif
 
 #if os(tvOS)
+    /// Layout values from the tvOS Human Interface Guidelines (Layout › tvOS).
+    enum TVLayoutMetrics {
+        static let sideMargin: CGFloat = 80
+        static let captionFocusOffset: CGFloat = 16
+    }
+
+    private struct TVFocusedCaption: ViewModifier {
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func body(content: Content) -> some View {
+            content
+                .offset(y: isFocused ? TVLayoutMetrics.captionFocusOffset : 0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isFocused)
+        }
+    }
+
     private struct TVOpaqueCanvas: ViewModifier {
         @Environment(\.colorScheme) private var colorScheme
 

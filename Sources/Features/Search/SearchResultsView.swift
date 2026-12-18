@@ -96,7 +96,7 @@ struct SearchResultsView: View {
                 #if os(tvOS)
                     TVSearchCompletionRows()
                 #endif
-                LazyVGrid(columns: usesList ? [GridItem(.flexible())] : PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: usesList ? [GridItem(.flexible())] : PosterGrid.columns, alignment: .leading, spacing: usesList ? PosterGrid.spacing : PosterGrid.rowSpacing) {
                     ForEach(store.results, id: \.id) { item in
                         resultLink(item)
                             .navigationLinkIndicatorVisibility(usesList ? .visible : .automatic)

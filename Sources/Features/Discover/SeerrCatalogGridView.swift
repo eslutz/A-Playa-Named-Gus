@@ -468,7 +468,7 @@ struct SeerrCatalogResults: View {
                         }
                         .scrollTargetLayout()
                     } else {
-                        LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+                        LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                             ForEach(visibleItems, id: \.seerrCatalogID) { item in
                                 SeerrResultLink(title: item, store: store).id(item.seerrCatalogID)
                             }

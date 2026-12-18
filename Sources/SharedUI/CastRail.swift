@@ -42,17 +42,17 @@ struct CastRail: View {
         return ForEach(people, id: \.focusID) { person in
             if person.target.id != nil {
                 Button { navigation.openRelatedSearch(person.target, viewport: viewport?.location) } label: { card(person) }
-                    .buttonStyle(.plain)
+                    .posterNavigationStyle()
                     .accessibilityHint("Search for related titles")
                     .accessibilityIdentifier("Detail.related." + person.focusID)
                     .gusTVFocus(id: person.focusID, section: context + ":cast", ids: focusIDs, context: context)
             } else {
-                card(person).gusTVFocusableInfo()
+                card(person, highlightsArtwork: false).gusTVFocusableInfo()
             }
         }
     }
 
-    private func card(_ person: CastDisplayPerson) -> some View {
+    private func card(_ person: CastDisplayPerson, highlightsArtwork: Bool = true) -> some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(HStackLayout(alignment: .top, spacing: ContentSpacing.card))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: ContentSpacing.group))
@@ -72,7 +72,7 @@ struct CastRail: View {
             }
             .frame(width: portraitWidth, height: portraitWidth * portraitAspect)
             .clipShape(portraitShape)
-            .posterHoverEffect()
+            .posterHoverEffect(cornerRadius: portraitShape.cornerSize.width, isEnabled: highlightsArtwork)
 
             VStack(alignment: .leading, spacing: ContentSpacing.caption) {
                 Text(person.name)
@@ -87,6 +87,7 @@ struct CastRail: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .gusTVCardCaption()
         }
         .frame(width: typeSize.isAccessibilitySize ? nil : cardWidth, alignment: .leading)
         .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)

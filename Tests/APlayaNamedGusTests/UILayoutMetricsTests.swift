@@ -343,6 +343,21 @@ struct UILayoutMetricsTests {
         #endif
     }
 
+    @Test("Apple TV rails and grids follow the HIG grid widths")
+    func tvMediaGridFollowsHIG() {
+        #if os(tvOS)
+            let safeWidth: CGFloat = 1920 - 2 * TVLayoutMetrics.sideMargin
+            #expect(PosterGrid.spacing == 40)
+            #expect(PosterGrid.columns.count == 6)
+            #expect(PosterGrid.landscapeColumns.count == 4)
+            #expect(MediaRailMetrics.spacing(for: .poster) == 40)
+            // Seven posters or four landscape cards fill the safe width exactly.
+            #expect(7 * MediaRailMetrics.itemWidth(for: .poster) + 6 * 40 <= safeWidth)
+            #expect(4 * MediaRailMetrics.itemWidth(for: .backdrop) + 3 * 40 <= safeWidth)
+            #expect(MediaRailMetrics.landscapeContentMode == .fill)
+        #endif
+    }
+
     @Test("about cards use one fixed tile size")
     func aboutCardsUseOneFixedTileSize() {
         #expect(AboutCardMetrics.cardWidth > 0)

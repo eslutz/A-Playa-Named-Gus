@@ -55,9 +55,9 @@ struct SeerrCategoryShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ContentSpacing.card) {
-            HStack {
+            ShelfHeaderRow {
                 Text(directory.kind.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                Spacer()
+            } accessory: {
                 if directory.kind.isGenre {
                     ShelfSeeAllLink(title: directory.kind.title, route: store.navigationRoute(.categories(.init(store: directory))))
                         .accessibilityIdentifier("Seerr.feed.\(directory.kind.rawValue).showAll")
@@ -105,7 +105,7 @@ struct SeerrCategoryGrid: View {
             preservesContent: directory.revision == store.revision
         ) {
             ScrollView {
-                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: PosterGrid.landscapeColumns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                     ForEach(directory.categories) { category in
                         SeerrCategoryLink(category: category, kind: directory.kind, store: store)
                     }
@@ -142,8 +142,10 @@ private struct SeerrCategoryLink: View {
                 .padding(kind.isGenre ? 0 : 12)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .posterHoverEffect()
                 .accessibilityHidden(true)
                 Text(category.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    .gusTVCardCaption()
             }
         }
         .posterNavigationStyle()

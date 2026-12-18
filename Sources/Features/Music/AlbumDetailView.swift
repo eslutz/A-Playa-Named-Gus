@@ -247,7 +247,7 @@ struct ArtistAlbumsView: View {
                     }
                 }
             } sections: {
-                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                     ForEach(albums, id: \.id) { albumItem in
                         NavigationLink(value: GusRoute.item(.init(item: albumItem))) {
                             PosterCard(
