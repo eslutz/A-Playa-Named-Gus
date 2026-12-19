@@ -1296,6 +1296,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5062"
             app.launchArguments = ["--gus-demo-server", "--gus-skip-session-restore", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "settings"]
             app.launch()
+            try showTVSettingsCategory(app, "integrations")
             try focusTV(app, label: "Seerr")
             XCUIRemote.shared.press(.select)
             if app.buttons["Disconnect this device"].waitForExistence(timeout: 3) {
@@ -1798,6 +1799,8 @@ final class GusAuthenticatedUITests: XCTestCase {
             XCUIRemote.shared.press(.select)
             let edit = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", "Settings.profile")).firstMatch
             XCTAssertTrue(edit.waitForExistence(timeout: 5), app.debugDescription)
+            // Settings opens on its category list, so move focus to the profile row first.
+            try focusTV(app, identifier: "Settings.profile")
             XCUIRemote.shared.press(.select)
             let username = app.textFields["Username"]
             XCTAssertTrue(username.waitForExistence(timeout: 10), app.debugDescription)

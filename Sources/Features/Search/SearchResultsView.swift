@@ -136,6 +136,7 @@ struct RecentSearchesView: View {
 
 struct SearchResultsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(RootNavigationState.self) private var root
     @Environment(SessionStore.self) private var session
     let store: SearchStore
 
@@ -206,9 +207,13 @@ struct SearchResultsView: View {
                                         .frame(width: MediaRailMetrics.itemWidth(for: section.group == .genres ? .backdrop : .poster))
                                 }
                             }
+                            .scrollTargetLayout()
                             .gusTVRailPadding()
                         }
                         .scrollClipDisabled()
+                        // Each rail keeps its own horizontal position, so returning from a
+                        // detail can rebuild the focused card before focus restores to it.
+                        .scrollPosition(id: root.scrollBinding(for: RootNavigationState.searchID + ":rail:" + store.query + ":" + section.id))
                     }
                     .id("Search.group." + section.id)
                     .tvFocusSection()
