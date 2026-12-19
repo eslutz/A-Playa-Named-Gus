@@ -917,6 +917,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             defer { finish() }
             let app = launch("settings")
             XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 30))
+            try showTVSettingsCategory(app, "sync")
             XCUIRemote.shared.press(.right)
             for identifier in ["Intelligence.forYouSync", "Settings.resumeSync"] {
                 let toggle = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
@@ -942,6 +943,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             try prepare()
             defer { finish() }
             let app = launch("settings")
+            try showTVSettingsCategory(app, "playback")
             for (label, explanation) in [
                 ("About streaming quality", "Maximum lets compatible files play at original quality."),
                 ("About remembering episode tracks", "Gus remembers the audio and subtitle choices"),
@@ -973,6 +975,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             let controls = app.descendants(matching: .any)
             let navigation = controls.matching(NSPredicate(format: "label == %@", "Navigation")).firstMatch
             XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 30))
+            try showTVSettingsCategory(app, "appearance")
             XCUIRemote.shared.press(.right)
             _ = try descendToRow([navigation])
             try focusTV(app, label: "Navigation")
@@ -1055,7 +1058,9 @@ final class GusAuthenticatedUITests: XCTestCase {
             try focusTV(app, label: "Movies")
             XCUIRemote.shared.press(.select)
             XCTAssertTrue(app.buttons["Filter"].waitForExistence(timeout: 20), app.debugDescription)
-            XCTAssertEqual(app.buttons["Filter"].staticTexts.count, 0)
+            // The library header shows titled Sort and Filter capsules with their current choice.
+            XCTAssertTrue(app.buttons["Sort"].exists)
+            XCTAssertFalse((app.buttons["Filter"].value as? String ?? "").isEmpty)
             capture(app, "toolbar-library-filter")
             try focusTV(app, label: "Filter")
             XCUIRemote.shared.press(.select)
@@ -1291,6 +1296,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             app.launchEnvironment["GUS_DEMO_URL"] = "http://127.0.0.1:5062"
             app.launchArguments = ["--gus-demo-server", "--gus-skip-session-restore", "--gus-disable-cloud-sync", "--gus-intelligence-test-unsupported", "--gus-route", "settings"]
             app.launch()
+            try showTVSettingsCategory(app, "integrations")
             try focusTV(app, label: "Seerr")
             XCUIRemote.shared.press(.select)
             if app.buttons["Disconnect this device"].waitForExistence(timeout: 3) {
@@ -1489,6 +1495,7 @@ final class GusAuthenticatedUITests: XCTestCase {
             executionTimeAllowance = 360
             defer { finish() }
             let app = launch("settings")
+            try showTVSettingsCategory(app, "appearance")
             try focusTV(app, identifier: "Settings.theme")
             XCUIRemote.shared.press(.select)
             try focusTV(app, label: "Custom")
@@ -1595,6 +1602,12 @@ final class GusAuthenticatedUITests: XCTestCase {
             }
             let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in visible() }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed, app.debugDescription)
+        }
+
+        /// Settings on TV shows one category beside its list; focusing a category shows it.
+        private func showTVSettingsCategory(_ app: XCUIApplication, _ category: String) throws {
+            try focusTV(app, identifier: "Settings.category." + category)
+            XCUIRemote.shared.press(.select)
         }
 
         private func focusTV(_ app: XCUIApplication, identifier: String? = nil, label: String? = nil) throws {
@@ -1786,6 +1799,8 @@ final class GusAuthenticatedUITests: XCTestCase {
             XCUIRemote.shared.press(.select)
             let edit = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", "Settings.profile")).firstMatch
             XCTAssertTrue(edit.waitForExistence(timeout: 5), app.debugDescription)
+            // Settings opens on its category list, so move focus to the profile row first.
+            try focusTV(app, identifier: "Settings.profile")
             XCUIRemote.shared.press(.select)
             let username = app.textFields["Username"]
             XCTAssertTrue(username.waitForExistence(timeout: 10), app.debugDescription)

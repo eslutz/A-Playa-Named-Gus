@@ -11,6 +11,67 @@ struct RecentSearchesView: View {
         if entries.isEmpty {
             ContentUnavailableView("Search Library", systemImage: "magnifyingglass")
         } else {
+            #if os(tvOS)
+                tvRecentChips(entries, history: history)
+            #else
+                recentList(entries, history: history)
+            #endif
+        }
+    }
+
+    #if os(tvOS)
+        /// Recent searches as one row of capsules under the keyboard, with Clear
+        /// Search History at the end of the row.
+        private func tvRecentChips(_ entries: [SearchHistoryEntry], history: SearchHistoryStore) -> some View {
+            VStack(alignment: .leading, spacing: ContentSpacing.card) {
+                Text("Recent Searches")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: ContentSpacing.card) {
+                        ForEach(entries) { entry in
+                            Button { onSelect(entry) } label: { chipLabel(entry) }
+                                .accessibilityIdentifier("Search.recent." + entry.id)
+                                .contextMenu {
+                                    Button("Remove from History", systemImage: "trash", role: .destructive) { history.remove(entry) }
+                                }
+                                .accessibilityAction(named: "Remove from History") { history.remove(entry) }
+                        }
+                        Button("Clear Search History", systemImage: "trash", role: .destructive) { confirmsClear = true }
+                            .accessibilityIdentifier("Search.clearRecent")
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .padding(.vertical, ContentSpacing.section)
+                }
+                .scrollClipDisabled()
+            }
+            .focusSection()
+            .gusTVPagePadding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .alert("Clear Search History?", isPresented: $confirmsClear) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear Search History", role: .destructive) { history.clear() }
+            }
+        }
+
+        @ViewBuilder private func chipLabel(_ entry: SearchHistoryEntry) -> some View {
+            switch entry {
+            case let .typed(text):
+                Label(text, systemImage: "magnifyingglass")
+            case let .natural(text):
+                Label { Text(verbatim: text) } icon: { Image(systemName: "text.magnifyingglass") }
+                    .accessibilityValue(Text("Natural Language"))
+            case let .related(search):
+                Label(search.name, systemImage: search.kind.systemImage)
+                    .accessibilityValue(Text(search.kind.title))
+            }
+        }
+    #endif
+
+    private func recentList(_ entries: [SearchHistoryEntry], history: SearchHistoryStore) -> some View {
+        Group {
             List {
                 Section {
                     ForEach(entries) { entry in
@@ -75,6 +136,7 @@ struct RecentSearchesView: View {
 
 struct SearchResultsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(RootNavigationState.self) private var root
     @Environment(SessionStore.self) private var session
     let store: SearchStore
 
@@ -95,45 +157,104 @@ struct SearchResultsView: View {
             ScrollView {
                 #if os(tvOS)
                     TVSearchCompletionRows()
+                    if usesList {
+                        resultGrid
+                    } else {
+                        groupedResults
+                    }
+                #else
+                    resultGrid
                 #endif
-                LazyVGrid(columns: usesList ? [GridItem(.flexible())] : PosterGrid.columns, alignment: .leading, spacing: usesList ? PosterGrid.spacing : PosterGrid.rowSpacing) {
-                    ForEach(store.results, id: \.id) { item in
-                        resultLink(item)
-                            .navigationLinkIndicatorVisibility(usesList ? .visible : .automatic)
-                            .id(ItemRef(item: item).id)
-                            .posterNavigationStyle()
-                            .gusTVFocus(id: ItemRef(item: item).id, section: RootNavigationState.searchID, ids: store.results.map { ItemRef(item: $0).id }, item: item)
-                            .task { await store.loadMoreIfNeeded(currentItem: item) }
-                    }
-
-                    if store.isRefreshing {
-                        ProgressView().accessibilityLabel("Refreshing")
-                    }
-                    if let error = store.refreshError {
-                        VStack(spacing: ContentSpacing.group) {
-                            Text(error).foregroundStyle(.secondary)
-                            Button("Try Again") { Task { await store.search(store.query) } }
-                                .disabled(store.isRefreshing)
-                        }
-                    } else if let error = store.pageError {
-                        Text(error).foregroundStyle(.secondary)
-                    }
-                    if store.canLoadMore {
-                        Button("Continue Searching") { Task { await store.continueSearching() } }
-                            .disabled(store.isLoadingNextPage)
-                            .frame(minHeight: 44)
-                    }
-                    if store.isLoadingNextPage {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .scrollTargetLayout()
-                .gusTVPagePadding()
             }
             .gusVisibleContent(.search(RootNavigationState.searchID), isLoading: store.state.isLoading || store.isRefreshing || store.isLoadingNextPage)
             .searchResultsScroll(viewport: searchState.viewport, anchor: Bindable(searchState).scrollAnchor)
             .lookToScroll()
+        }
+    }
+
+    private var resultIDs: [String] {
+        store.results.map { ItemRef(item: $0).id }
+    }
+
+    private var resultGrid: some View {
+        LazyVGrid(columns: usesList ? [GridItem(.flexible())] : PosterGrid.columns, alignment: .leading, spacing: usesList ? PosterGrid.spacing : PosterGrid.rowSpacing) {
+            let ids = resultIDs
+            ForEach(store.results, id: \.id) { item in
+                resultCell(item, ids: ids)
+            }
+            resultFooter
+        }
+        .scrollTargetLayout()
+        .gusTVPagePadding()
+    }
+
+    #if os(tvOS)
+        /// The TV groups results by kind into rails, as the TV app does. Every card
+        /// keeps one search focus section, so focus restoration and paging still
+        /// follow the store's result order.
+        private var groupedResults: some View {
+            LazyVStack(alignment: .leading, spacing: ContentSpacing.section) {
+                let ids = resultIDs
+                ForEach(SearchResultSection.sections(for: store.results)) { section in
+                    VStack(alignment: .leading, spacing: ContentSpacing.card) {
+                        Text(section.group.title)
+                            .gusPhoneRailHeading()
+                            .accessibilityAddTraits(.isHeader)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .top, spacing: MediaRailMetrics.spacing(for: .poster)) {
+                                ForEach(section.items, id: \.id) { item in
+                                    resultCell(item, ids: ids)
+                                        .frame(width: MediaRailMetrics.itemWidth(for: section.group == .genres ? .backdrop : .poster))
+                                }
+                            }
+                            .scrollTargetLayout()
+                            .gusTVRailPadding()
+                        }
+                        .scrollClipDisabled()
+                        // Each rail keeps its own horizontal position, so returning from a
+                        // detail can rebuild the focused card before focus restores to it.
+                        .scrollPosition(id: root.scrollBinding(for: RootNavigationState.searchID + ":rail:" + store.query + ":" + section.id))
+                    }
+                    .id("Search.group." + section.id)
+                    .tvFocusSection()
+                }
+                resultFooter
+            }
+            .scrollTargetLayout()
+            .gusTVPagePadding()
+        }
+    #endif
+
+    private func resultCell(_ item: MediaItem, ids: [String]) -> some View {
+        resultLink(item)
+            .navigationLinkIndicatorVisibility(usesList ? .visible : .automatic)
+            .id(ItemRef(item: item).id)
+            .posterNavigationStyle()
+            .gusTVFocus(id: ItemRef(item: item).id, section: RootNavigationState.searchID, ids: ids, item: item)
+            .task { await store.loadMoreIfNeeded(currentItem: item) }
+    }
+
+    @ViewBuilder private var resultFooter: some View {
+        if store.isRefreshing {
+            ProgressView().accessibilityLabel("Refreshing")
+        }
+        if let error = store.refreshError {
+            VStack(spacing: ContentSpacing.group) {
+                Text(error).foregroundStyle(.secondary)
+                Button("Try Again") { Task { await store.search(store.query) } }
+                    .disabled(store.isRefreshing)
+            }
+        } else if let error = store.pageError {
+            Text(error).foregroundStyle(.secondary)
+        }
+        if store.canLoadMore {
+            Button("Continue Searching") { Task { await store.continueSearching() } }
+                .disabled(store.isLoadingNextPage)
+                .frame(minHeight: 44)
+        }
+        if store.isLoadingNextPage {
+            ProgressView()
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -161,6 +282,54 @@ struct SearchResultsView: View {
             }
             .mediaItemContextMenu(item: item)
             .accessibilityIdentifier("Search.result." + ItemRef(item: item).id)
+        }
+    }
+}
+
+/// A kind of search result, in the order the TV shows its rails.
+enum SearchResultGroup: CaseIterable, Hashable {
+    case genres, movies, series, episodes, music, books, collections, other
+
+    init(_ type: MediaItemType?) {
+        switch type {
+        case .genre: self = .genres
+        case .movie, .trailer: self = .movies
+        case .series, .season: self = .series
+        case .episode: self = .episodes
+        case .audio, .musicAlbum, .musicArtist, .playlist: self = .music
+        case .book, .audioBook: self = .books
+        case .boxSet: self = .collections
+        default: self = .other
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .genres: String(localized: "Genres")
+        case .movies: String(localized: "Movies")
+        case .series: String(localized: "Series")
+        case .episodes: String(localized: "Episodes")
+        case .music: String(localized: "Music")
+        case .books: String(localized: "Books")
+        case .collections: String(localized: "Collections")
+        case .other: String(localized: "Other")
+        }
+    }
+}
+
+/// One rail of search results. Items keep the store's order within their group.
+struct SearchResultSection: Identifiable {
+    let group: SearchResultGroup
+    let items: [MediaItem]
+
+    var id: String {
+        String(describing: group)
+    }
+
+    static func sections(for items: [MediaItem]) -> [SearchResultSection] {
+        let buckets = Dictionary(grouping: items) { SearchResultGroup($0.type) }
+        return SearchResultGroup.allCases.compactMap { group in
+            buckets[group].map { SearchResultSection(group: group, items: $0) }
         }
     }
 }
