@@ -376,9 +376,9 @@ private struct SeerrDiscoveryShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ContentSpacing.card) {
-            HStack {
+            ShelfHeaderRow {
                 Text(feed.seerrTitle).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                Spacer()
+            } accessory: {
                 ShelfSeeAllLink(title: feed.seerrTitle, route: store.navigationRoute(.catalog(
                     name: feed.seerrTitle, source: .feed(feed), featured: feed == .trending ? .init(store: catalog) : nil
                 )))

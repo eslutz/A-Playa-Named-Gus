@@ -56,10 +56,11 @@ struct PosterCard: View {
         )
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // Status belongs to the artwork, so it lifts with the focus highlight.
+        .gusTVArtworkStatus(item: statusItem)
         #if !os(visionOS)
             .posterHoverEffect()
         #endif
-            .gusTVArtworkStatus(item: statusItem)
     }
 
     private var captions: some View {
@@ -138,6 +139,35 @@ extension PosterCard {
             onExhausted: onExhausted
         )
         statusItem = item
+    }
+}
+
+/// A shelf heading with an optional See All link. On tvOS the link sits right after
+/// the title, directly above the shelf's first card, so moving up from the shelf
+/// lands on it; elsewhere it trails the row.
+struct ShelfHeaderRow<Title: View, Accessory: View>: View {
+    let title: Title
+    let accessory: Accessory
+
+    init(@ViewBuilder title: () -> Title, @ViewBuilder accessory: () -> Accessory) {
+        self.title = title()
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        #if os(tvOS)
+            HStack(spacing: 24) {
+                title
+                accessory
+                Spacer(minLength: 0)
+            }
+        #else
+            HStack {
+                title
+                Spacer()
+                accessory
+            }
+        #endif
     }
 }
 

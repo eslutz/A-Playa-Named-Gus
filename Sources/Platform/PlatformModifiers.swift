@@ -65,19 +65,25 @@ extension Scene {
 /// The handful of cross-platform UI tweaks. Keeping them in one place means feature views
 /// stay free of `#if os(...)` noise and read like ordinary SwiftUI.
 extension View {
-    /// Platform-appropriate hover/focus affordance for poster cards.
+    /// Platform-appropriate hover/focus affordance for poster artwork.
     ///
-    /// - iOS / visionOS: `.lift` (card lift with shadow) per HIG guidance for tappable
-    ///   content tiles — the system applies focus scale/parallax automatically on tvOS,
-    ///   so no explicit effect is needed there.
-    /// - tvOS / macOS: no-op (system card-scale is applied by the focus engine on tvOS;
-    ///   cursor change is sufficient on macOS).
+    /// - iOS: `.lift` per HIG guidance for tappable content tiles.
+    /// - visionOS: a hover shape matched to the rounded artwork.
+    /// - tvOS: the system highlight (lift, specular, gimbal) on the artwork alone,
+    ///   so the caption below stays unboxed, as in the TV app. Pair with
+    ///   `posterNavigationStyle()`, whose borderless button drives the effect.
+    /// - macOS: no-op; cursor change is sufficient.
     @ViewBuilder
-    func posterHoverEffect() -> some View {
+    /// - Parameter isEnabled: tvOS only; pass `false` when an enclosing focusable
+    ///   view already draws the highlight.
+    func posterHoverEffect(cornerRadius: CGFloat = 12, isEnabled: Bool = true) -> some View {
         #if os(visionOS)
-            visionHoverEffect(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            visionHoverEffect(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         #elseif os(iOS)
             hoverEffect(.lift)
+        #elseif os(tvOS)
+            contentShape(.hoverEffect, RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .hoverEffect(.highlight, isEnabled: isEnabled)
         #else
             self
         #endif
@@ -105,11 +111,12 @@ extension View {
         #endif
     }
 
-    /// Native TV cards lift artwork without the default button's padded, opaque bezel.
+    /// TV lockups use the borderless style: the artwork carries the focus highlight
+    /// (see `posterHoverEffect()`) and the caption stays below it without a platter.
     @ViewBuilder
     func posterNavigationStyle() -> some View {
         #if os(tvOS)
-            buttonStyle(.card)
+            buttonStyle(.borderless)
         #else
             buttonStyle(.plain)
         #endif
@@ -194,13 +201,34 @@ extension View {
     }
 }
 
-/// Adaptive poster grid columns, tuned per platform/idiom.
+/// Poster grid columns, tuned per platform/idiom.
 enum PosterGrid {
+    /// tvOS uses the HIG's fixed six-column grid (260 pt at 40 pt gaps across the
+    /// 1760 pt safe width) so every row lines up; other platforms adapt to width.
     static var columns: [GridItem] {
         #if os(tvOS)
-            return [GridItem(.adaptive(minimum: 220, maximum: 280), spacing: 40)]
+            return Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top), count: 6)
         #else
             return [GridItem(.adaptive(minimum: minimumItemWidth, maximum: maximumItemWidth), spacing: spacing)]
+        #endif
+    }
+
+    /// Wide (16:9) tiles such as library covers: the HIG's four-column TV grid.
+    static var landscapeColumns: [GridItem] {
+        #if os(tvOS)
+            return Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top), count: 4)
+        #else
+            return columns
+        #endif
+    }
+
+    /// Space between rows. On tvOS it leaves room for the focused artwork to lift
+    /// and its caption to move down without touching the next row.
+    static var rowSpacing: CGFloat {
+        #if os(tvOS)
+            return 72
+        #else
+            return spacing
         #endif
     }
 

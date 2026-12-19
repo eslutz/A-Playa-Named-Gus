@@ -66,7 +66,7 @@ struct SeriesEpisodeRail: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             // Measure the tallest caption even when it belongs to a later
             // episode. Each card defers its artwork until it enters the viewport.
-            HStack(alignment: .top, spacing: ContentSpacing.card) {
+            HStack(alignment: .top, spacing: MediaRailMetrics.spacing(for: .backdrop)) {
                 ForEach(episodes, id: \.id) { episode in
                     VStack(alignment: .leading, spacing: ContentSpacing.caption) {
                         NavigationLink(value: GusRoute.item(.init(item: episode))) {
@@ -79,7 +79,6 @@ struct SeriesEpisodeRail: View {
                             DetailSynopsis(title: episode.displayTitle, overview: overview, moreIdentifier: "Episode.fullSynopsis", lines: overviewLineLimit)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                                .gusTVCardCaption()
                         }
                     }
                     .frame(width: episodeCardWidth)
@@ -104,7 +103,7 @@ struct SeriesEpisodeRail: View {
 
     private var episodeCardWidth: CGFloat {
         #if os(tvOS)
-            return 520
+            return MediaRailMetrics.itemWidth(for: .backdrop)
         #elseif os(visionOS)
             return 320
         #else
@@ -119,6 +118,18 @@ private struct SeasonPicker: View {
     let store: SeriesDetailStore
 
     var body: some View {
+        #if os(tvOS)
+            if store.seasons.count > 1 {
+                TVSeasonChips(store: store)
+            } else if !store.seasons.isEmpty {
+                Text(selectedSeasonTitle)
+            }
+        #else
+            menuPicker
+        #endif
+    }
+
+    @ViewBuilder private var menuPicker: some View {
         if store.seasons.count > 1 {
             Picker("Season", selection: selectedSeason) {
                 ForEach(store.seasons, id: \.id) { season in
@@ -153,6 +164,47 @@ private struct SeasonPicker: View {
     }
 }
 
+#if os(tvOS)
+    /// Seasons as a row of chips, so every season is one swipe away instead of
+    /// behind a menu. The selected season shows as prominent.
+    private struct TVSeasonChips: View {
+        let store: SeriesDetailStore
+
+        var body: some View {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 20) {
+                    ForEach(store.seasons, id: \.id) { season in
+                        let isSelected = season.id == store.selectedSeasonID
+                        Button {
+                            guard let id = season.id, !isSelected else { return }
+                            Task { await store.selectSeason(id: id) }
+                        } label: {
+                            Text(season.displayTitle).font(.headline)
+                        }
+                        .gusTVSeasonChipStyle(isSelected: isSelected)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityIdentifier("Series.season." + (season.id ?? ""))
+                    }
+                }
+                .padding(.vertical, 20)
+            }
+            .scrollClipDisabled()
+            .focusSection()
+            .accessibilityIdentifier("Series.seasonPicker")
+        }
+    }
+
+    private extension View {
+        @ViewBuilder func gusTVSeasonChipStyle(isSelected: Bool) -> some View {
+            if isSelected {
+                buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            } else {
+                buttonStyle(.bordered).buttonBorderShape(.capsule)
+            }
+        }
+    }
+#endif
+
 // MARK: - Episode card
 
 struct EpisodeCard: View {
@@ -169,7 +221,7 @@ struct EpisodeCard: View {
                         ArtworkTile(
                             url: session.mediaProvider.backdropImageURL(for: episode, maxWidth: artworkWidth),
                             aspectRatio: 16.0 / 9.0,
-                            contentMode: .fit,
+                            contentMode: MediaRailMetrics.landscapeContentMode,
                             placeholderSymbol: "play.rectangle",
                             fallbackURLs: session.mediaProvider.artworkURLs(for: episode, request: .init(role: .episodeStill, maxWidth: artworkWidth))
                         )
@@ -179,9 +231,6 @@ struct EpisodeCard: View {
                 }
                 .onScrollVisibilityChange(threshold: 0.01) { visible in loadsArtwork = visible }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            #if !os(visionOS)
-                .posterHoverEffect()
-            #endif
                 .gusTVArtworkStatus(item: episode)
                 .overlay(alignment: .topTrailing) {
                     if episode.userData?.isWatched == true {
@@ -191,6 +240,9 @@ struct EpisodeCard: View {
                             .accessibilityHidden(true)
                     }
                 }
+            #if !os(visionOS)
+                .posterHoverEffect(cornerRadius: 14)
+            #endif
 
             VStack(alignment: .leading, spacing: ContentSpacing.caption) {
                 if let locator = episode.episodeLocator {

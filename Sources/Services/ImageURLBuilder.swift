@@ -10,6 +10,8 @@ enum MediaArtworkRole: Equatable, Sendable {
     case square
     case photo
     case avatar
+    /// Title treatment artwork. Only an item's own logo; never a parent's.
+    case logo
     case chapter(index: Int, tag: String?)
 }
 
@@ -118,6 +120,8 @@ struct ImageURLBuilder {
             candidates = item.imageTags["Primary"] == nil ? [albumCover, ownPrimary, thumb, ownBackdrop] : [ownPrimary, albumCover, thumb, ownBackdrop]
         case .photo, .avatar:
             candidates = [ownPrimary]
+        case .logo:
+            candidates = [item.id.flatMap { id in item.imageTags["Logo"].flatMap { imageURL(itemID: id, type: .logo, tag: $0, maxWidth: maxWidth) } }]
         case .chapter:
             candidates = []
         }

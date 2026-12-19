@@ -33,4 +33,41 @@ struct TopShelfSnapshotTests {
         #expect(TopShelfSnapshot.load(from: fileURL) == nil)
         #expect(TopShelfSnapshot.load(from: nil) == nil)
     }
+    @Test("shelf actions resolve only for the current publication and its items")
+    func actionSelection() throws {
+        let snapshot = TopShelfSnapshot(
+            items: [TopShelfSnapshot.Item(id: "item-1", title: "Sintel", imageURL: nil, playbackProgress: 0.3)],
+            serverID: "server-a",
+            userID: "user-a"
+        )
+        let play = try #require(snapshot.actionURL(for: "item-1", play: true))
+        let more = try #require(snapshot.actionURL(for: "item-1", play: false))
+
+        let playSelection = try #require(snapshot.selection(for: play))
+        #expect(playSelection.id == "item-1")
+        #expect(playSelection.play)
+        #expect(playSelection.serverID == "server-a")
+        #expect(playSelection.userID == "user-a")
+        #expect(try #require(snapshot.selection(for: more)).play == false)
+
+        // A republished or withdrawn shelf no longer honours the old action.
+        var republished = snapshot
+        republished.publicationID = UUID()
+        #expect(republished.selection(for: play) == nil)
+        republished = snapshot
+        republished.items = []
+        #expect(republished.selection(for: play) == nil)
+        // Snapshots without an account publish no actions.
+        #expect(TopShelfSnapshot(items: snapshot.items).actionURL(for: "item-1", play: true) == nil)
+    }
+
+    @Test("tvOS opens shelf actions through the account that published them")
+    func navigationDispatchesShelfActions() throws {
+        let navigation = try String(contentsOf: RepositoryTestFixtures.url(for: "Sources/Platform/AppNavigationModel.swift"), encoding: .utf8)
+        let app = try String(contentsOf: RepositoryTestFixtures.url(for: "Sources/App/GusApp.swift"), encoding: .utf8)
+        #expect(navigation.contains("TopShelfSnapshot.load()?.selection(for: url)"))
+        #expect(navigation.contains("open(link, account: account)"))
+        // Launch keeps the snapshot so a cold launch can validate the action.
+        #expect(!app.contains("TopShelfSnapshot.clear()"))
+    }
 }

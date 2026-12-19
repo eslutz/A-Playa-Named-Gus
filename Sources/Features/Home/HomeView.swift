@@ -105,6 +105,12 @@ struct HomeView: View {
             }
     }
 
+    /// What the TV header shows before any card takes focus: the first Next Up
+    /// item, else the newest addition.
+    private func featureFallback(_ store: HomeStore) -> MediaItem? {
+        store.unifiedNextUp.first?.item ?? store.latestSections.first?.items.first
+    }
+
     private var shelfContext: ForYouShelfState.Context {
         .current(session: session, policy: contentPolicy, activityRevision: playbackRefresh.revision)
     }
@@ -233,6 +239,9 @@ struct HomeView: View {
         ) {
             ScrollView {
                 VStack(alignment: .leading, spacing: ContentSpacing.section) {
+                    #if os(tvOS)
+                        TVHomeFeatureHeader(fallback: featureFallback(store))
+                    #endif
                     if let message = activity.errorMessage {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Recent Activity Unavailable", systemImage: "exclamationmark.triangle").font(.headline)
@@ -286,6 +295,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .gusTVBrowseViewport()
+            .gusTVHomeFeature(fallback: featureFallback(store))
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y <= -geometry.contentInsets.top + 2
             } action: { _, atTop in
@@ -328,9 +338,9 @@ private struct NextUpRail: View {
     let store: HomeStore
     var body: some View {
         VStack(alignment: .leading, spacing: ContentSpacing.card) {
-            HStack {
+            ShelfHeaderRow {
                 Text("Next Up").gusPhoneRailHeading().accessibilityAddTraits(.isHeader)
-                Spacer()
+            } accessory: {
                 ShelfSeeAllLink(title: String(localized: "Next Up"), route: .nextUp)
                     .accessibilityIdentifier("NextUp.showAll")
                     .gusTVFocus(id: "all", section: "home.next.control", ids: ["all"], context: root.selectedSectionID)
@@ -536,12 +546,12 @@ private struct NextUpDestination: View {
         } else {
             VStack(alignment: .leading, spacing: ContentSpacing.group) {
                 if usesArtwork {
-                    ArtworkTile(url: entry.item.flatMap { session.mediaProvider.backdropImageURL(for: $0, maxWidth: 560) }, aspectRatio: 16.0 / 9.0, contentMode: .fit, placeholderSymbol: entry.playlist == nil ? "play.rectangle" : "list.bullet.rectangle", fallbackURLs: entry.item.map { session.mediaProvider.artworkURLs(for: $0, request: .init(role: $0.type == .episode ? .episodeStill : .backdrop, maxWidth: 560)) } ?? [])
+                    ArtworkTile(url: entry.item.flatMap { session.mediaProvider.backdropImageURL(for: $0, maxWidth: 560) }, aspectRatio: 16.0 / 9.0, contentMode: MediaRailMetrics.landscapeContentMode, placeholderSymbol: entry.playlist == nil ? "play.rectangle" : "list.bullet.rectangle", fallbackURLs: entry.item.map { session.mediaProvider.artworkURLs(for: $0, request: .init(role: $0.type == .episode ? .episodeStill : .backdrop, maxWidth: 560)) } ?? [])
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .gusTVArtworkStatus(item: entry.item, progressID: "NextUp.progress." + entry.id)
                     #if !os(visionOS)
                         .posterHoverEffect()
                     #endif
-                        .gusTVArtworkStatus(item: entry.item, progressID: "NextUp.progress." + entry.id)
                 }
                 VStack(alignment: .leading, spacing: ContentSpacing.group) {
                     Text(entry.playlist?.name ?? entry.item?.seriesName ?? entry.item?.displayTitle ?? "Video")
@@ -602,11 +612,11 @@ struct MediaRail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ContentSpacing.card) {
             if showsHeading {
-                HStack {
+                ShelfHeaderRow {
                     Text(title)
                         .gusPhoneRailHeading()
                         .accessibilityAddTraits(.isHeader)
-                    Spacer()
+                } accessory: {
                     if let latestKind {
                         ShelfSeeAllLink(title: title, route: .libraryGrid(.latest(latestKind)))
                             .gusTVFocus(id: "all", section: (focusKey ?? "latest:" + latestKind.rawValue) + ":control", ids: ["all"], context: focusContext ?? root.selectedSectionID)
@@ -735,9 +745,11 @@ enum MediaRailMetrics {
         }
     }
 
+    /// tvOS uses the HIG grid widths: seven posters (217 pt) or four landscape
+    /// cards (410 pt) across the 1760 pt safe width, 40 pt apart.
     static func itemWidth(for kind: MediaRailKind) -> CGFloat {
         #if os(tvOS)
-            return kind == .backdrop ? 420 : 240
+            return kind == .backdrop ? 410 : 217
         #elseif os(macOS) || os(visionOS)
             return kind == .backdrop ? 320 : 180
         #else
@@ -746,7 +758,21 @@ enum MediaRailMetrics {
     }
 
     static func spacing(for kind: MediaRailKind) -> CGFloat {
-        ContentSpacing.card
+        #if os(tvOS)
+            return PosterGrid.spacing
+        #else
+            return ContentSpacing.card
+        #endif
+    }
+
+    /// Landscape art fills its card on TV, as in the TV app; other platforms keep
+    /// the whole image visible.
+    static var landscapeContentMode: ContentMode {
+        #if os(tvOS)
+            return .fill
+        #else
+            return .fit
+        #endif
     }
 }
 
@@ -759,10 +785,10 @@ private struct BackdropCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ContentSpacing.group) {
-            ArtworkTile(url: imageURL, aspectRatio: MediaRailMetrics.aspectRatio(for: .backdrop), contentMode: .fit, placeholderSymbol: "play.rectangle", fallbackURLs: fallbackURLs, onExhausted: onExhausted)
+            ArtworkTile(url: imageURL, aspectRatio: MediaRailMetrics.aspectRatio(for: .backdrop), contentMode: MediaRailMetrics.landscapeContentMode, placeholderSymbol: "play.rectangle", fallbackURLs: fallbackURLs, onExhausted: onExhausted)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .posterHoverEffect()
                 .gusTVArtworkStatus(item: item)
+                .posterHoverEffect()
 
             VStack(alignment: .leading, spacing: ContentSpacing.caption) {
                 Text(title)
@@ -906,7 +932,7 @@ private struct LibrariesGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ContentSpacing.card) {
-            LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+            LazyVGrid(columns: PosterGrid.landscapeColumns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                 ForEach(libraries, id: \.id) { library in
                     let cover = LibraryCover(library: library)
                     let primary = session.mediaProvider.primaryImageURL(for: library, context: .posterGrid)
@@ -1012,7 +1038,7 @@ struct BrowseGridPlaceholder: View {
                     }
                 }
             } else {
-                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                     ForEach(0 ..< 12, id: \.self) { _ in BrowseCardPlaceholder(ratio: ratio) }
                 }
             }

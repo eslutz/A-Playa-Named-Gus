@@ -53,7 +53,7 @@ struct CollectionsView: View {
                         ContentUnavailableView("No Matching Collections", systemImage: "rectangle.stack", description: Text("Choose All to see every collection, including empty ones."))
                     }
                 }
-                LazyVGrid(columns: PosterGrid.columns, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: PosterGrid.columns, spacing: PosterGrid.rowSpacing) {
                     ForEach(visible) { collection in
                         CollectionLink(collection: collection, format: format == .all ? initialFormat : format)
                             .gusTVFocus(id: collection.id, section: "collections", ids: visible.map(\.id), initial: collection.id == visible.first?.id, item: collection.item)
@@ -269,7 +269,7 @@ struct MediaCollectionDetailView: View {
         if !members.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title).font(.title2.bold())
-                LazyVGrid(columns: PosterGrid.columns, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: PosterGrid.columns, spacing: PosterGrid.rowSpacing) {
                     ForEach(sort.sorted(members), id: \.id) { item in
                         let urls = session.mediaProvider.artworkURLs(for: item, request: .init(role: item.coverArtworkRole, maxWidth: 360))
                         NavigationLink(value: GusRoute.item(.init(item: item))) { PosterCard(item: item, imageURL: urls.first, fallbackURLs: Array(urls.dropFirst())) }

@@ -153,7 +153,7 @@ private struct SeerrPersonCreditSection: View {
                     }
                 }
             } else {
-                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+                LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                     ForEach(titles.filter { store.admits($0) }, id: \.seerrCatalogID) { title in
                         credit(title, usesList: false)
                     }

@@ -36,6 +36,14 @@ extension View {
         #endif
     }
 
+    @ViewBuilder func gusTVRoundButtonShape() -> some View {
+        #if os(tvOS)
+            buttonBorderShape(.circle)
+        #else
+            self
+        #endif
+    }
+
     @ViewBuilder func gusTVToolbarIcon() -> some View {
         #if os(tvOS)
             labelStyle(.iconOnly)
@@ -97,17 +105,20 @@ extension View {
         #endif
     }
 
+    /// Browse pages ignore the horizontal safe area so rails can scroll to the
+    /// screen edge; this inset restores the HIG's 80 pt side margin for content.
     @ViewBuilder func gusTVPagePadding() -> some View {
         #if os(tvOS)
-            padding(.horizontal, 64).padding(.vertical, 32)
+            padding(.horizontal, TVLayoutMetrics.sideMargin).padding(.vertical, 32)
         #else
             gusPhonePagePadding()
         #endif
     }
 
+    /// Vertical room for the focused artwork to lift; cards align with the heading.
     @ViewBuilder func gusTVRailPadding() -> some View {
         #if os(tvOS)
-            padding(.vertical, 32).padding(.horizontal, 24)
+            padding(.vertical, 32)
         #else
             padding(.vertical, 4)
         #endif
@@ -132,10 +143,11 @@ extension View {
         #endif
     }
 
-    /// Inset labels within native artwork cards without adding a bezel around the image.
+    /// Captions sit below the artwork and step down while it is focused, so the
+    /// lifted artwork never covers them.
     @ViewBuilder func gusTVCardCaption() -> some View {
         #if os(tvOS)
-            padding(.horizontal, 16).padding(.bottom, 16)
+            modifier(TVFocusedCaption())
         #else
             self
         #endif
@@ -173,10 +185,13 @@ extension View {
         #endif
     }
 
+    /// TV secondary actions are round icon buttons, as in the TV app; the title
+    /// remains the spoken label.
     @ViewBuilder func gusDetailActionLabel() -> some View {
         #if os(tvOS)
-            labelStyle(TVDetailActionLabelStyle())
-                .frame(maxWidth: .infinity, minHeight: DetailActionMetrics.minimumLabelHeight)
+            labelStyle(.iconOnly)
+                .font(.title3)
+                .frame(width: TVLayoutMetrics.roundActionSize, height: TVLayoutMetrics.roundActionSize)
         #else
             labelStyle(.iconOnly)
                 .frame(maxWidth: .infinity, minHeight: DetailActionMetrics.minimumLabelHeight)
@@ -237,18 +252,6 @@ extension View {
             content
                 .focusScope(namespace)
                 .environment(\.gusTVFocusNamespace, namespace)
-        }
-    }
-
-    private struct TVDetailActionLabelStyle: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            VStack(spacing: 10) {
-                configuration.icon.font(.title3).frame(height: 48)
-                configuration.title.font(.caption2)
-                    .lineLimit(1)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(width: 112)
         }
     }
 
@@ -333,12 +336,38 @@ extension View {
 #endif
 
 #if os(tvOS)
+    /// Layout values from the tvOS Human Interface Guidelines (Layout › tvOS).
+    enum TVLayoutMetrics {
+        static let sideMargin: CGFloat = 80
+        static let captionFocusOffset: CGFloat = 16
+        static let roundActionSize: CGFloat = 56
+
+        /// Page canvas. Light uses a soft grey, because full white glares on a TV.
+        static func canvas(for colorScheme: ColorScheme) -> Color {
+            colorScheme == .dark ? .black : Color(white: 0.92)
+        }
+    }
+
+    private struct TVFocusedCaption: ViewModifier {
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func body(content: Content) -> some View {
+            // The caption moves into space it already reserves, so focus never
+            // pushes it over the text that follows the card.
+            content
+                .offset(y: isFocused ? TVLayoutMetrics.captionFocusOffset : 0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isFocused)
+                .padding(.bottom, TVLayoutMetrics.captionFocusOffset)
+        }
+    }
+
     private struct TVOpaqueCanvas: ViewModifier {
         @Environment(\.colorScheme) private var colorScheme
 
         func body(content: Content) -> some View {
             content.background {
-                (colorScheme == .dark ? Color.black : Color.white).ignoresSafeArea()
+                TVLayoutMetrics.canvas(for: colorScheme).ignoresSafeArea()
             }
         }
     }

@@ -2,9 +2,9 @@
 
 Apple TV follows Gus's shared navigation state, feature stores, profile client, media-provider operations and playback coordinator. TV presentation and focus adaptations live in `Sources/Platform/TV`; they retain native SwiftUI navigation, keyboards and AVKit transport.
 
-Video details fade the backdrop or episode still into the title and actions. Books, audiobooks, albums, playlists and collections show the full cover. Episodes and tracks follow the header. Eligible video playlists put Next Up, Restart and Shuffle beneath Play. The menu contains editing actions. Ordinary details retain the selected section's stack and focus history. Multi-field authentication and editing tasks occupy the TV viewport; selection sheets remain native. Closing prepared audio returns to Now Playing without stopping it; Stop remains explicit. Photos reserve title/count space outside the image.
+Video details show the backdrop or episode still full-bleed behind a scrim, with the server's logo artwork as the title when it has one, format badges beside the metadata, the synopsis, and Play followed by round secondary actions in one row. Books, audiobooks, albums, playlists and collections show the full cover. Episodes and tracks follow the header. Eligible video playlists put Next Up, Restart and Shuffle beneath Play. The menu contains editing actions. Ordinary details retain the selected section's stack and focus history. Multi-field authentication and editing tasks occupy the TV viewport; selection sheets remain native. Closing prepared audio returns to Now Playing without stopping it; Stop remains explicit. Photos reserve title/count space outside the image.
 
-Theme and appearance are independent, device-local preferences. Gus Default, Apple Default and Custom use the existing storage format. Custom accents offer named presets and optional six-digit sRGB hex entry. Save commits an accent draft; Cancel discards it. Standard tvOS 26 controls retain readable untinted native styling; stored accent choices remain available to explicit Gus surfaces and previews. iPhone/iPad retain their system color picker and existing presentation.
+Top Shelf shows up to eight Continue Watching items with progress, Play and More Info, published by the app through the credential-free App Group snapshot only while personal history is on and the content restriction matches; otherwise it shows static Home, Search and Settings items. Two-profile isolation needs a physical Apple TV check before release. Browse pages draw on a black canvas in Dark and a soft grey one in Light, since full white glares on a television. Live TV channel rows mark the current program as Live. Theme and appearance are independent, device-local preferences. Gus Default, Apple Default and Custom use the existing storage format. Custom accents offer named presets and optional six-digit sRGB hex entry. Save commits an accent draft; Cancel discards it. Standard tvOS 26 controls retain readable untinted native styling; stored accent choices remain available to explicit Gus surfaces and previews. iPhone/iPad retain their system color picker and existing presentation.
 
 ## Isolated validation
 
@@ -20,7 +20,7 @@ Keep screenshots, result bundles and comparison manifests outside Git. Preserve 
 
 No new backend or runtime dependency is required. Respect existing provider permissions, restriction gates and mutation reconciliation. Requests with uncertain outcomes require readback before retry. Populated Live TV requires tuner/guide/channel data, subtitle switching requires subtitle-bearing media, and output routing/Top Shelf require suitable system or physical-device conditions. tvOS continues to exclude downloads and an EPUB reader; unsupported list/album toggles and nonexistent member-removal confirmations are not implied by presentation consistency.
 
-Season episode selection remains on the series detail through its season selector; a direct season item uses the generic detail surface. Inventory source mappings do not establish every action or proposal as accepted. VoiceOver, increased contrast and Reduce Motion still need assistive runtime review.
+Season episode selection remains on the series detail through a row of season chips; a direct season item uses the generic detail surface. Inventory source mappings do not establish every action or proposal as accepted. VoiceOver, increased contrast and Reduce Motion still need assistive runtime review.
 
 The deployment floor remains tvOS 26.0. Simulator results do not establish physical television rendering, Siri Remote acceptance, exact minimum-OS behavior or signed distribution readiness.
 
@@ -32,6 +32,13 @@ Preserve native Back, sidebar headers, focus and AVKit transport. Use accessible
 system toolbar symbols; keep descriptive labels for editor actions and content
 menus. Keep headings clear of system sidebar controls and pair key actions with
 the related focus section.
+Home opens with a header that follows the focused card (title or logo, metadata, two lines of synopsis) over that item's backdrop; before any card takes focus it shows the first Next Up item or the newest addition. Poster, landscape, cast and category lockups use the borderless button style: the
+artwork alone takes the system highlight and the caption sits below it without a
+platter, stepping down while the artwork is focused. Rails and grids follow the
+HIG's TV grid (seven 217 pt posters or four 410 pt landscape cards per rail; six
+poster or four landscape columns in grids; 40 pt gaps) inside an 80 pt side
+margin, and landscape art fills its card. A shelf's See All link sits right after
+its title, above the first card.
 Discover uses a dedicated search destination and direct Seerr request/settings
 destinations. Verify guide/confirmation content against the
 [Seerr design contract](Seerr-design.md).

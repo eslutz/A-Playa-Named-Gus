@@ -343,6 +343,39 @@ struct UILayoutMetricsTests {
         #endif
     }
 
+    @Test("Apple TV rails and grids follow the HIG grid widths")
+    func tvMediaGridFollowsHIG() {
+        #if os(tvOS)
+            let safeWidth: CGFloat = 1920 - 2 * TVLayoutMetrics.sideMargin
+            #expect(PosterGrid.spacing == 40)
+            #expect(PosterGrid.columns.count == 6)
+            #expect(PosterGrid.landscapeColumns.count == 4)
+            #expect(MediaRailMetrics.spacing(for: .poster) == 40)
+            // Seven posters or four landscape cards fill the safe width exactly.
+            #expect(7 * MediaRailMetrics.itemWidth(for: .poster) + 6 * 40 <= safeWidth)
+            #expect(4 * MediaRailMetrics.itemWidth(for: .backdrop) + 3 * 40 <= safeWidth)
+            #expect(MediaRailMetrics.landscapeContentMode == .fill)
+        #endif
+    }
+
+    @Test("Format badges come from the first media source's streams")
+    func mediaFormatBadges() {
+        let streams = [
+            MediaStreamInfo(type: .video, width: 3840, height: 2160, videoRange: "HDR"),
+            MediaStreamInfo(isDefault: true, type: .audio, channels: 6),
+            MediaStreamInfo(type: .subtitle),
+        ]
+        let item = MediaItem(mediaSources: [MediaSource(mediaStreams: streams)])
+        #expect(MediaFormatBadge.badges(for: item) == [.uhd, .hdr, .surround51, .subtitles])
+
+        let vision = MediaItem(mediaSources: [MediaSource(mediaStreams: [
+            MediaStreamInfo(displayTitle: "1080p HEVC Dolby Vision", type: .video, width: 1920, height: 1080, videoRange: "HDR"),
+            MediaStreamInfo(title: "TrueHD Atmos 7.1", type: .audio, channels: 8),
+        ])])
+        #expect(MediaFormatBadge.badges(for: vision) == [.hd, .dolbyVision, .dolbyAtmos])
+        #expect(MediaFormatBadge.badges(for: MediaItem()).isEmpty)
+    }
+
     @Test("about cards use one fixed tile size")
     func aboutCardsUseOneFixedTileSize() {
         #expect(AboutCardMetrics.cardWidth > 0)
@@ -642,7 +675,7 @@ struct UILayoutMetricsTests {
         #expect(!visionEntitlements.contains("com.apple.developer.declared-age-range"))
     }
 
-    @Test("tvOS retains Top Shelf signing and ships the static fallback")
+    @Test("tvOS retains Top Shelf signing and publishes Continue Watching with a static fallback")
     func tvOSAppGroupAndTopShelfEntitlementWiringAreRestored() throws {
         let tvOSEntitlements = try sourceFile(named: "Gus-tvOS.entitlements", under: "Config")
         let topShelfEntitlements = try sourceFile(named: "GusTopShelf.entitlements", under: "Config")
@@ -659,8 +692,14 @@ struct UILayoutMetricsTests {
         #expect(projectSource.contains("CODE_SIGN_ENTITLEMENTS: Config/GusTopShelf.entitlements"))
         #expect(snapshotSource.contains("containerURL(forSecurityApplicationGroupIdentifier"))
         let providerSource = try sourceFile(named: "TopShelfContentProvider.swift", under: "Sources/TopShelf")
+        // The app publishes only while personal history is on and the restriction
+        // matches, and clears the snapshot otherwise.
         #expect(homeStoreSource.contains("TopShelfSnapshot.clear()"))
-        #expect(!providerSource.contains("TopShelfSnapshot.load()"))
+        #expect(homeStoreSource.contains("personalHistoryEnabled else {"))
+        #expect(homeStoreSource.contains("TopShelfSnapshot(items:"))
+        // The extension reads the snapshot and keeps the static items as its fallback.
+        #expect(providerSource.contains("TopShelfSnapshot.load()"))
+        #expect(providerSource.contains("makeStaticSection()"))
     }
 
     private func iconLayerPixels(_ data: Data, width: Int, height: Int) throws -> [UInt8] {

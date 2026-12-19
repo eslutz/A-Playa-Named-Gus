@@ -26,7 +26,7 @@ struct BookShelfView: View {
             .scrollTargetLayout()
         } else {
             let ids = store.bookEntries.map(\.id)
-            LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.spacing) {
+            LazyVGrid(columns: PosterGrid.columns, alignment: .leading, spacing: PosterGrid.rowSpacing) {
                 ForEach(store.bookEntries) { entry in
                     link(entry)
                         .posterNavigationStyle()
@@ -92,8 +92,8 @@ private struct BookSeriesLabel: View {
                 .padding(.vertical, 8)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    covers
-                    caption
+                    covers.posterHoverEffect(cornerRadius: 8)
+                    caption.gusTVCardCaption()
                 }
             }
         }
