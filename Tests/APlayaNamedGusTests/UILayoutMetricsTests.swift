@@ -675,7 +675,7 @@ struct UILayoutMetricsTests {
         #expect(!visionEntitlements.contains("com.apple.developer.declared-age-range"))
     }
 
-    @Test("tvOS retains Top Shelf signing and ships the static fallback")
+    @Test("tvOS retains Top Shelf signing and publishes Continue Watching with a static fallback")
     func tvOSAppGroupAndTopShelfEntitlementWiringAreRestored() throws {
         let tvOSEntitlements = try sourceFile(named: "Gus-tvOS.entitlements", under: "Config")
         let topShelfEntitlements = try sourceFile(named: "GusTopShelf.entitlements", under: "Config")
@@ -692,8 +692,14 @@ struct UILayoutMetricsTests {
         #expect(projectSource.contains("CODE_SIGN_ENTITLEMENTS: Config/GusTopShelf.entitlements"))
         #expect(snapshotSource.contains("containerURL(forSecurityApplicationGroupIdentifier"))
         let providerSource = try sourceFile(named: "TopShelfContentProvider.swift", under: "Sources/TopShelf")
+        // The app publishes only while personal history is on and the restriction
+        // matches, and clears the snapshot otherwise.
         #expect(homeStoreSource.contains("TopShelfSnapshot.clear()"))
-        #expect(!providerSource.contains("TopShelfSnapshot.load()"))
+        #expect(homeStoreSource.contains("personalHistoryEnabled else {"))
+        #expect(homeStoreSource.contains("TopShelfSnapshot(items:"))
+        // The extension reads the snapshot and keeps the static items as its fallback.
+        #expect(providerSource.contains("TopShelfSnapshot.load()"))
+        #expect(providerSource.contains("makeStaticSection()"))
     }
 
     private func iconLayerPixels(_ data: Data, width: Int, height: Int) throws -> [UInt8] {
