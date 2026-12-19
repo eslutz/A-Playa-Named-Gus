@@ -586,9 +586,28 @@ final class HomeStore {
     }
 
     #if os(tvOS)
+        /// Publishes Continue Watching to the Top Shelf extension through the App Group
+        /// snapshot. It carries no credentials, only image URLs and `gus://` links, and
+        /// is cleared when personal history is off or the restriction doesn't match.
         func refreshTopShelf() {
             guard session.isActive, AppModel.shared.currentSession === session else { return }
-            TopShelfSnapshot.clear()
+            guard matchesRestriction, session.systemSurfacePreferences.personalHistoryEnabled else {
+                TopShelfSnapshot.clear()
+                TVTopShelfContentProvider.topShelfContentDidChange()
+                return
+            }
+            let provider = session.mediaProvider
+            let showSeriesProgress = UserDefaults.standard.bool(forKey: MediaItem.seriesProgressKey)
+            let shelfItems = systemNextItems.prefix(8).compactMap { item -> TopShelfSnapshot.Item? in
+                guard let id = item.id else { return nil }
+                return TopShelfSnapshot.Item(
+                    id: id,
+                    title: item.displayTitle,
+                    imageURL: provider.backdropImageURL(for: item, maxWidth: 1280),
+                    playbackProgress: item.cardProgress(showSeriesProgress: showSeriesProgress)
+                )
+            }
+            TopShelfSnapshot(items: Array(shelfItems), serverID: session.server.id, userID: session.user.id, restrictionRevision: restriction).save()
             TVTopShelfContentProvider.topShelfContentDidChange()
         }
     #endif
