@@ -341,6 +341,11 @@ extension View {
         static let sideMargin: CGFloat = 80
         static let captionFocusOffset: CGFloat = 16
         static let roundActionSize: CGFloat = 56
+
+        /// Page canvas. Light uses a soft grey, because full white glares on a TV.
+        static func canvas(for colorScheme: ColorScheme) -> Color {
+            colorScheme == .dark ? .black : Color(white: 0.92)
+        }
     }
 
     private struct TVFocusedCaption: ViewModifier {
@@ -359,7 +364,7 @@ extension View {
 
         func body(content: Content) -> some View {
             content.background {
-                (colorScheme == .dark ? Color.black : Color.white).ignoresSafeArea()
+                TVLayoutMetrics.canvas(for: colorScheme).ignoresSafeArea()
             }
         }
     }

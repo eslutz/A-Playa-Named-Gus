@@ -82,7 +82,7 @@ extension View {
         @Environment(\.colorScheme) private var colorScheme
 
         var body: some View {
-            let canvas = colorScheme == .dark ? Color.black : Color.white
+            let canvas = TVLayoutMetrics.canvas(for: colorScheme)
             ZStack {
                 LinearGradient(stops: [.init(color: canvas.opacity(0.85), location: 0), .init(color: canvas.opacity(0.45), location: 0.4), .init(color: .clear, location: 0.72)], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: canvas.opacity(0.7), location: 0.78), .init(color: canvas, location: 1)], startPoint: .top, endPoint: .bottom)

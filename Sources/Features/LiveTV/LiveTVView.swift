@@ -241,10 +241,22 @@ struct LiveTVView: View {
                     Text(channel.displayTitle)
                         .font(.headline)
                     if let program = channel.currentProgramName {
-                        Text(program)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        HStack(spacing: ContentSpacing.group) {
+                            #if os(tvOS)
+                                // Live content looks live at a glance (HIG: Live-viewing apps).
+                                Text("Live")
+                                    .textCase(.uppercase)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(.red, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            #endif
+                            Text(program)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
             }
