@@ -166,8 +166,17 @@ final class AppNavigationModel {
     func open(url: URL) {
         #if os(tvOS)
             if url.scheme == "gus", url.host == "top-shelf" {
-                // Retire previously cached personal actions with the static shelf.
-                open(.home)
+                // Only an action from the current publication opens its item, and only
+                // for the account that published it. Withdrawn or stale actions open Home.
+                if let selection = TopShelfSnapshot.load()?.selection(for: url) {
+                    let account = SessionCredential(serverID: selection.serverID, userID: selection.userID)
+                    let link: ContentLink = selection.play
+                        ? .play(id: selection.id, serverID: selection.serverID, provider: .jellyfin)
+                        : .item(id: selection.id, serverID: selection.serverID, provider: .jellyfin)
+                    open(link, account: account)
+                } else {
+                    open(.home)
+                }
                 return
             }
         #endif

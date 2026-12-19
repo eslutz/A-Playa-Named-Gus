@@ -334,11 +334,13 @@ struct SeerrCreditsSection: View {
                             VStack(alignment: .leading, spacing: ContentSpacing.caption) {
                                 SeerrArtworkView(path: person.profilePath, aspectRatio: 4.0 / 5.0, symbol: "person", width: "w185")
                                     .posterHoverEffect()
-                                Text(person.name).font(.subheadline.weight(.medium))
-                                    .gusTVCardCaption()
-                                if let role = (person.character ?? person.job)?.trimmedNilIfEmpty {
-                                    Text(role).font(.caption).foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: ContentSpacing.caption) {
+                                    Text(person.name).font(.subheadline.weight(.medium))
+                                    if let role = (person.character ?? person.job)?.trimmedNilIfEmpty {
+                                        Text(role).font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
+                                .gusTVCardCaption()
                             }
                             .frame(width: CastCardMetrics.width)
                         }

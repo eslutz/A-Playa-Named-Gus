@@ -353,9 +353,12 @@ extension View {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         func body(content: Content) -> some View {
+            // The caption moves into space it already reserves, so focus never
+            // pushes it over the text that follows the card.
             content
                 .offset(y: isFocused ? TVLayoutMetrics.captionFocusOffset : 0)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isFocused)
+                .padding(.bottom, TVLayoutMetrics.captionFocusOffset)
         }
     }
 

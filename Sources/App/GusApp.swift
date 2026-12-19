@@ -51,10 +51,9 @@ struct GusApp: App {
         DiagnosticsHub.shared.record(.appLaunched)
         DiagnosticsHub.shared.startMetricCollection()
         TVClientLogTransfer.shared.startReceiver()
-        #if os(tvOS)
-            TopShelfSnapshot.clear()
-            TVTopShelfContentProvider.topShelfContentDidChange()
-        #endif
+        // The Top Shelf snapshot survives launch so a cold launch from a shelf
+        // action can still validate it. Sign-out, withdrawn personal history and
+        // restriction changes clear it, and Home republishes it for the session.
         #if DEBUG
             let arguments = ProcessInfo.processInfo.arguments
             shouldRestoreLastSession = !arguments.contains("--gus-skip-session-restore")
