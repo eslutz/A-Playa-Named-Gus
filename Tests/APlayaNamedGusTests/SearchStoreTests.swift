@@ -364,4 +364,24 @@ struct SearchStoreTests {
         #expect(paging.nextStartIndex == 12)
         #expect(!paging.canLoadMore)
     }
+
+    @Test("TV search rails group results by kind and keep the store's order")
+    func resultGroups() {
+        let items = [
+            MediaItem(id: "e1", type: .episode),
+            MediaItem(id: "m1", type: .movie),
+            MediaItem(id: "g1", type: .genre),
+            MediaItem(id: "a1", type: .musicAlbum),
+            MediaItem(id: "m2", type: .movie),
+            MediaItem(id: "s1", type: .series),
+            MediaItem(id: "x1", type: .photo),
+            MediaItem(id: "b1", type: .audioBook),
+        ]
+        let sections = SearchResultSection.sections(for: items)
+        #expect(sections.map(\.group) == [.genres, .movies, .series, .episodes, .music, .books, .other])
+        #expect(sections.first { $0.group == .movies }?.items.map(\.id) == ["m1", "m2"])
+        #expect(sections.flatMap(\.items).count == items.count)
+        #expect(SearchResultSection.sections(for: []).isEmpty)
+        #expect(Set(sections.map(\.id)).count == sections.count)
+    }
 }

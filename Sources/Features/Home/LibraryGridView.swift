@@ -101,14 +101,23 @@ struct LibraryGridView: View {
             VStack(alignment: .leading, spacing: ContentSpacing.section) {
                 #if os(tvOS)
                     if searchResults == nil {
-                        HStack {
+                        // Sort, Filter and Collections sit in one focus row of titled
+                        // capsules under the title. They open the same native menus.
+                        VStack(alignment: .leading, spacing: ContentSpacing.card) {
                             Text(scope.title).font(.largeTitle.bold())
-                            Spacer()
-                            if let store {
-                                LibraryFilterMenu(store: store).disabled(store.isLoading)
+                                .accessibilityAddTraits(.isHeader)
+                            HStack(spacing: ContentSpacing.card) {
+                                if let store {
+                                    LibraryTVFilterBar(store: store).disabled(store.isLoading)
+                                }
+                                if let collectionFormat {
+                                    collectionsLink(collectionFormat)
+                                }
                             }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .focusSection()
                         }
-                        .focusSection()
                         .padding(.bottom, 24)
                     }
                 #endif
@@ -118,12 +127,15 @@ struct LibraryGridView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("Library.relatedKind")
                 }
-                if let collectionFormat {
-                    NavigationLink(value: GusRoute.collections(.init(scope: session.references.scope, format: collectionFormat, movieLibraryID: collectionFormat == .movies ? scope.parentID : nil))) {
-                        Label("Collections", systemImage: "rectangle.stack")
+                #if os(tvOS)
+                    if searchResults != nil, let collectionFormat {
+                        collectionsLink(collectionFormat)
                     }
-                    .accessibilityIdentifier("Library.collections")
-                }
+                #else
+                    if let collectionFormat {
+                        collectionsLink(collectionFormat)
+                    }
+                #endif
                 if let store, store.scope == effectiveScope, store.matchesRestriction {
                     if let message = store.refreshError {
                         VStack(spacing: 8) {
@@ -203,6 +215,13 @@ struct LibraryGridView: View {
         .searchResultsScroll(viewport: searchResults?.viewport, anchor: searchResults.map { Bindable($0).scrollAnchor } ?? navigationState.scrollBinding(for: "library:" + scope.storeIdentity))
         .lookToScroll()
         .refreshable { await store?.load() }
+    }
+
+    private func collectionsLink(_ format: CollectionFormat) -> some View {
+        NavigationLink(value: GusRoute.collections(.init(scope: session.references.scope, format: format, movieLibraryID: format == .movies ? scope.parentID : nil))) {
+            Label("Collections", systemImage: "rectangle.stack")
+        }
+        .accessibilityIdentifier("Library.collections")
     }
 
     @ViewBuilder private func grid(_ store: LibraryStore) -> some View {
@@ -366,6 +385,42 @@ struct LibraryGridView: View {
     }
 }
 
+#if os(tvOS)
+    /// Titled Sort and Filter capsules for the TV library header. Each shows its
+    /// current choice and opens the same picker as the shared filter menu.
+    private struct LibraryTVFilterBar: View {
+        let store: LibraryStore
+
+        var body: some View {
+            Menu {
+                Picker("Sort", selection: LibraryFilterMenu.sortSelection(store)) {
+                    ForEach(LibrarySortOption.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } label: {
+                Label(store.filter.sort.title, systemImage: "arrow.up.arrow.down")
+            }
+            .accessibilityLabel("Sort")
+            .accessibilityValue(store.filter.sort.title)
+            .accessibilityIdentifier("Library.sort")
+
+            Menu {
+                Picker("Filter", selection: LibraryFilterMenu.statusSelection(store)) {
+                    ForEach(LibraryStatusFilter.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } label: {
+                Label(store.filter.status.title, systemImage: store.filter.hasActiveFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+            }
+            .accessibilityLabel("Filter")
+            .accessibilityValue(store.filter.status.title)
+            .accessibilityIdentifier("Library.filter")
+        }
+    }
+#endif
+
 private struct LibraryFilterMenu: View {
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var widthClass
@@ -402,6 +457,14 @@ private struct LibraryFilterMenu: View {
     }
 
     private var sortSelection: Binding<LibrarySortOption> {
+        Self.sortSelection(store)
+    }
+
+    private var statusSelection: Binding<LibraryStatusFilter> {
+        Self.statusSelection(store)
+    }
+
+    static func sortSelection(_ store: LibraryStore) -> Binding<LibrarySortOption> {
         Binding {
             store.filter.sort
         } set: { sort in
@@ -411,7 +474,7 @@ private struct LibraryFilterMenu: View {
         }
     }
 
-    private var statusSelection: Binding<LibraryStatusFilter> {
+    static func statusSelection(_ store: LibraryStore) -> Binding<LibraryStatusFilter> {
         Binding {
             store.filter.status
         } set: { status in

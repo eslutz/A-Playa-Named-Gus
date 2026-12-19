@@ -39,6 +39,14 @@ HIG's TV grid (seven 217 pt posters or four 410 pt landscape cards per rail; six
 poster or four landscape columns in grids; 40 pt gaps) inside an 80 pt side
 margin, and landscape art fills its card. A shelf's See All link sits right after
 its title, above the first card.
+Library pages put titled Sort, Filter and Collections capsules in one focus row
+under the title; each shows its current choice and opens the same native menu.
+Search keeps the native keyboard and groups results by kind into rails (Genres,
+Movies, Series, Episodes, Music, Books, Collections, Other) in the store's order;
+Continue Searching still loads more. Recent searches are a row of capsules with
+Remove from History in their menu and Clear Search History at the end. Settings
+is a split view like the system app: focusing a category on the left shows its
+settings on the right.
 Discover uses a dedicated search destination and direct Seerr request/settings
 destinations. Verify guide/confirmation content against the
 [Seerr design contract](Seerr-design.md).
