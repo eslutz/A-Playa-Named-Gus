@@ -96,8 +96,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio-transport-services.git",
       "state" : {
-        "revision" : "67787bb645a5e67d2edcdfbe48a216cc549222d5",
-        "version" : "1.28.0"
+        "revision" : "5a9a588ad2b5cb6d563e97ba5640b0ef817eb911",
+        "version" : "1.28.1"
       }
     },
     {
